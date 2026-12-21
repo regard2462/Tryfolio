@@ -149,7 +149,7 @@ Files are in the [latest release](../../releases/latest).
 - iPhone and iPad (iOS 15 or later): unsigned `.ipa`, install with SideStore, AltStore or Sideloadly
 - Debian and Ubuntu: `.deb`, other Linux: `.tar.gz`
 
-The packages are not signed. Windows asks via SmartScreen on first start ("More info", then "Run anyway"). On macOS, open the app once, then choose "Open Anyway" under System Settings, Privacy & Security.
+The Android package is signed with the project's key, the desktop packages and the iOS file are not signed. Windows asks via SmartScreen on first start ("More info", then "Run anyway"). On macOS, open the app once, then choose "Open Anyway" under System Settings, Privacy & Security.
 
 <details>
 <summary><b>Data sources</b></summary>

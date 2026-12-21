@@ -11,6 +11,8 @@ local.properties
 *.csv
 # Ausnahme: erfundene Musterdateien fuer die Import-Tests
 !app/src/test/resources/import/*.csv
+# Ausnahme: mitgelieferte Zuordnungen der App (ISIN, SIC); ohne sie fehlen die Daten still in jedem Bau aus einem Klon
+!app/src/main/assets/*.csv
 
 # Xcode-Huelle der iOS-App
 build-ios/

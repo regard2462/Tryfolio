@@ -182,6 +182,9 @@ val browserExports = listOf("sun.awt", "sun.java2d", "sun.awt.windows", "sun.awt
 compose.desktop {
     application {
         mainClass = "app.tryfolio.desktop.MainKt"
+        // Das Paket bekommt immer die Laufzeit der Toolchain (Java 17), nicht die des Gradle-Aufrufs: Ab Java 19 erkennen regulaere
+        // Ausdruecke Wortgrenzen (\b) vor Umlauten nicht mehr, und die Einordnung deutscher Schlagzeilen wuerde ungenauer.
+        javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.absolutePath
         // sun.awt.X11 offen (add-opens): nur damit die App ihre Fensterklasse unter X11 und XWayland setzen kann
         jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Xmx1g", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED") + browserExports
         nativeDistributions {

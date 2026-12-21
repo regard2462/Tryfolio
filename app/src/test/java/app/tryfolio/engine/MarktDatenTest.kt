@@ -229,7 +229,7 @@ class MarktDatenTest {
     }
 
     private fun assetText(name: String): String {
-        val f = listOf("src/main/assets/$name", "app/src/main/assets/$name").map { java.io.File(it) }.first { it.exists() }
+        val f = listOf("src/main/assets/$name", "app/src/main/assets/$name", "../app/src/main/assets/$name").map { java.io.File(it) }.first { it.exists() }
         return f.readText()
     }
 

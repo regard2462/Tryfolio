@@ -176,7 +176,7 @@ class EtfProdukteTest {
 
     @Test
     fun mitgelieferteDateiIstLesbar() {
-        val f = listOf("src/main/assets/${EtfProdukte.DATEI}", "app/src/main/assets/${EtfProdukte.DATEI}").map { java.io.File(it) }.first { it.isFile }
+        val f = listOf("src/main/assets/${EtfProdukte.DATEI}", "app/src/main/assets/${EtfProdukte.DATEI}", "../app/src/main/assets/${EtfProdukte.DATEI}").map { java.io.File(it) }.first { it.isFile }
         val d = EtfProdukte.lesen(f.readText())
         assertNotNull(d)
         assertTrue(d!!.produkte.size > 3000)

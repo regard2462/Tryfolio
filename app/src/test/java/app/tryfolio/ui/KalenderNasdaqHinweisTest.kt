@@ -63,7 +63,7 @@ class KalenderNasdaqHinweisTest {
 
     // Die Vollseiten (Quartalszahlen, Dividenden, Wirtschaft ueber discover/...) zeigen denselben Hinweis wie die Maerkte-Seite
     @Test fun vollseitenZeigenDenHinweisMitSchalter() {
-        val ui = java.io.File("src/main/java/app/tryfolio/ui").takeIf { it.isDirectory } ?: java.io.File("app/src/main/java/app/tryfolio/ui")
+        val ui = listOf("src", "app/src", "../app/src").map { java.io.File("$it/main/java/app/tryfolio/ui") }.first { it.isDirectory }
         for (datei in listOf("NasdaqSeiten.kt", "QuartalszahlenSeite.kt")) {
             val text = java.io.File(ui, datei).readText()
             assertTrue(datei, text.contains("rememberNasdaqAus()") && text.contains("NasdaqKalenderHinweis(oeffnen)"))

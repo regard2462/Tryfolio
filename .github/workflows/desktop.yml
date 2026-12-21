@@ -38,12 +38,17 @@ jobs:
         id: f
         env:
           GH_TOKEN: ${{ github.token }}
+          # Eingaben nur ueber Umgebungsvariablen, nie als Text im Skript
+          REF_ART: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EIN_VEROEFFENTLICHEN: ${{ inputs.veroeffentlichen }}
+          EIN_SYSTEME: ${{ inputs.systeme }}
         run: |
           fassung=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           version=$(sed -n 's/^val tryfolioVersion = "\(.*\)"/\1/p' desktop/build.gradle.kts)
-          if [ "${{ github.ref_type }}" = tag ]; then
-            tag="${{ github.ref_name }}"; aus=true
-          elif [ "${{ inputs.veroeffentlichen }}" = true ]; then
+          if [ "$REF_ART" = tag ]; then
+            tag="$REF_NAME"; aus=true
+          elif [ "$EIN_VEROEFFENTLICHEN" = true ]; then
             tag="v$fassung"; aus=true
           else
             tag=""; aus=false
@@ -51,7 +56,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "veroeffentlichen=$aus" >> "$GITHUB_OUTPUT"
           # Nur die gewählten Systeme bauen (beim Tag alle)
-          wahl="${{ inputs.systeme }}"
+          wahl="$EIN_SYSTEME"
           [ -n "$wahl" ] || wahl="windows,linux,mac,mac-intel"
           matrix=$(python3 -c 'import json,sys; alle=[{"os":"windows-2022","name":"windows"},{"os":"ubuntu-22.04","name":"linux"},{"os":"macos-15","name":"mac"},{"os":"macos-15-intel","name":"mac-intel"}]; w=[s.strip() for s in sys.argv[1].split(",")]; print(json.dumps({"include":[a for a in alle if a["name"] in w]}))' "$wahl")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"

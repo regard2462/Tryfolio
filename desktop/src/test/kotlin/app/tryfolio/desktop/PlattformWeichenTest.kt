@@ -52,7 +52,8 @@ class PlattformWeichenTest {
         assertEquals(File(home, "Roaming").path, win.parent)
         assertTrue(win.name.startsWith("Tryfolio"))
         val winOhne = Plattform.ordnerFuer("Windows 10", home, null, null)
-        assertEquals(File(File(home, "AppData"), "Roaming").path, winOhne.parent)
+        // Der Windows-Pfad traegt auch auf anderen Systemen den umgekehrten Schraegstrich
+        assertEquals("$home\\AppData\\Roaming", winOhne.parent)
         val mac = Plattform.ordnerFuer("Mac OS X", home, null, null)
         assertEquals(File(File(home, "Library"), "Application Support").path, mac.parent)
         assertTrue(mac.name.startsWith("Tryfolio"))
