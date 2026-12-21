@@ -66,7 +66,7 @@ internal fun CompanyHistoryCard(state: AppState, symbol: String, name: String, m
                 indexListe = withContext(Dispatchers.IO) { indexEventsFromLists(symbol) }
                 val neu = state.companyStory(symbol, name)
                 if (neu != null) daten = neu
-                if (daten?.ereignisse?.any { it.taggenau } == true) kerzen = state.totalReturnHistory(symbol)
+                if (daten?.ereignisse?.any { it.taggenau } == true) kerzen = state.fullPriceHistory(symbol)
             } finally {
                 if (isActive) geladen = true
             }

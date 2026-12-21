@@ -147,7 +147,7 @@ private suspend fun loadLabSeries(state: AppState, symbol: String): Reihe {
     if (lang.size >= 300) {
         // Bitcoin: days before the first own price from the bundled file, at the same fixed rate into euros
         if (symbol == app.tryfolio.engine.BtcFrueh.SYMBOL) {
-            val faktor = app.tryfolio.engine.BtcFrueh.factorOf(runCatching { state.market.totalReturnHistory(symbol) }.getOrDefault(emptyList()), lang)
+            val faktor = app.tryfolio.engine.BtcFrueh.factorOf(runCatching { state.market.fullPriceHistory(symbol) }.getOrDefault(emptyList()), lang)
             val r = faktor?.let { app.tryfolio.engine.BtcFrueh.extendHistory(symbol, lang, btcFrueh, it) }
             if (r?.uebernahme != null) return Reihe(r.kerzen, false, fruehBis = r.uebernahme)
         }

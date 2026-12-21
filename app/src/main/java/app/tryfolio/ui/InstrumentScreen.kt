@@ -329,7 +329,7 @@ fun InstrumentScreen(
     var bilanzen by remember(symbol) { mutableStateOf(TrefferSpeicher.readFrom(symbol)) }
     LaunchedEffect(symbol, indGezeigt) {
         if (!indGezeigt || bilanzen != null) return@LaunchedEffect
-        val r = state.totalReturnHistory(symbol).takeIf { it.size > 250 } ?: tagesreihe?.takeIf { it.isNotEmpty() } ?: state.dailyCloses(symbol)
+        val r = state.fullPriceHistory(symbol).takeIf { it.size > 250 } ?: tagesreihe?.takeIf { it.isNotEmpty() } ?: state.dailyCloses(symbol)
         if (r.isNotEmpty()) bilanzen = withContext(Dispatchers.Default) { TrefferSpeicher.calculateIt(symbol, r) }
     }
     val marketOpen = state.marketOpen(symbol, null)

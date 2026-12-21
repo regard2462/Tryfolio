@@ -103,7 +103,7 @@ internal suspend fun loadRanges(
     val handel = quote.nativeCurrency
     val bericht = p.financialCurrency.ifBlank { jahre.lastOrNull()?.waehrung.orEmpty() }
     var faktor = Historie078.currencyFactor(handel, bericht)
-    var kurse = state.totalReturnHistory(symbol)
+    var kurse = state.fullPriceHistory(symbol)
     if (kurse.isEmpty()) return emptyList()
     var kurs = quote.nativePrice.takeIf { it > 0 } ?: return emptyList()
     var umgerechnet: String? = null
@@ -111,7 +111,7 @@ internal suspend fun loadRanges(
         // Trading and reporting currency differ: prices per day converted at the exchange rate of the same day into the reporting currency
         var gefunden: Pair<Historie078.FxPaar, List<Candle>>? = null
         for (paar in Historie078.fxPairs(handel, bericht)) {
-            val fx = state.totalReturnHistory(paar.symbol)
+            val fx = state.fullPriceHistory(paar.symbol)
             if (fx.size > 20) { gefunden = paar to fx; break }
         }
         val (paar, fx) = gefunden ?: return emptyList()
@@ -558,7 +558,7 @@ internal fun ShortHistoryCard(state: AppState, symbol: String, quote: Quote?, pr
     LaunchedEffect(symbol, nasdaq) {
         if (!nasdaq) return@LaunchedEffect
         leer = runCatching { Historie078Abruf.shortSaleData(symbol) }.getOrNull()
-        kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+        kurse = runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList())
         liste = runCatching { Historie078Abruf.regShoList(LocalDate.now(ZoneId.of("America/New_York"))) }.getOrNull()
     }
     LaunchedEffect(symbol, settings.secKontakt) {
@@ -634,7 +634,7 @@ internal fun ShortHistoryCard(state: AppState, symbol: String, quote: Quote?, pr
 
 private suspend fun loadHistories(state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, kontakt: String): Pair<List<Punkt>, List<Punkt>> {
     val kennung = SecInsider.identifierOf(kontakt)
-    val kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+    val kurse = runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList())
     val yahoo = Historie078Abruf.basesFromYahoo(symbol).orEmpty()
     var umsatz = yahoo.mapNotNull { b -> b.umsatz?.let { Punkt(b.tag, it) } }
     var basen = yahoo
@@ -698,7 +698,7 @@ internal fun ExportRows(state: AppState, symbol: String, profile: MarketApi.Prof
         mime = "text/csv",
     ) { _, ok -> state.showToast(if (ok) S.hqExportDone(finanzen.size) else S.exportFailed) }
     var kerzen by remember(symbol) { mutableStateOf<List<Candle>>(emptyList()) }
-    LaunchedEffect(symbol) { kerzen = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList()) }
+    LaunchedEffect(symbol) { kerzen = runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList()) }
     val kurseSichern = rememberTextSaver(
         inhalt = { Historie078.ohlcvCsv(kerzen, deutsch) },
         mime = "text/csv",

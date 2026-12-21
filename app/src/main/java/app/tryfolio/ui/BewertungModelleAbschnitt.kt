@@ -704,7 +704,7 @@ private suspend fun loadModelRawData(
     val k = async {
         val kurz = k0.await()
         if (s.await() == null) kurz
-        else kotlinx.coroutines.withTimeoutOrNull(20_000L) { rethrowCancellation { state.totalReturnHistory(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
+        else kotlinx.coroutines.withTimeoutOrNull(20_000L) { rethrowCancellation { state.fullPriceHistory(symbol) }.getOrNull().orEmpty() }?.takeIf { it.size > kurz.size } ?: kurz
     }
     // Dividend ex-dates (whole history): consecutive calendar years for Weiss and the sum of the last twelve months
     val d = async {

@@ -118,7 +118,7 @@ object VergleichZiele {
             "m" -> Portfolioverlauf.MASSSTAEBE.firstOrNull { it.id == id }?.symbol ?: return Daten(null)
             else -> return Daten(null)
         }
-        val kerzen = state.market.totalReturnHistory(symbol)
+        val kerzen = state.market.fullPriceHistory(symbol)
         if (kerzen.size < 2) return Daten(null)
         val mit = if (schluessel.startsWith("a:")) {
             val divs = runCatching { state.market.fullDividendsNative(symbol) }.getOrDefault(emptyList())
@@ -128,7 +128,7 @@ object VergleichZiele {
         val waehrung = state.market.tradingCurrency(symbol) ?: return Daten(null)
         val paar = app.tryfolio.engine.FinderTop20Ansicht.usdPairFor(waehrung)
         if (paar != null) {
-            val fx = state.market.totalReturnHistory(paar).map { it.t to it.close }
+            val fx = state.market.fullPriceHistory(paar).map { it.t to it.close }
             reihe = app.tryfolio.engine.FinderTop20Ansicht.toUsdSeries(reihe, fx)
             if (reihe.isEmpty()) return Daten(null)
         }

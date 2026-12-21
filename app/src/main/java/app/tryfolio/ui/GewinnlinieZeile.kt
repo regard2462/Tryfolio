@@ -41,7 +41,7 @@ internal suspend fun loadEarningsLineData(state: AppState, symbol: String, konta
         Historie078Abruf.secSeries(symbol, kennung, splits)?.let { quellen += it.basen }
     }
     val basen = quellen.maxByOrNull { q -> q.count { it.eps != null } }.orEmpty()
-    val kurse = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+    val kurse = runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList())
     return Gewinnlinie.daten(basen, kurse, faktor, euroJeEinheit)
 }
 

@@ -75,7 +75,7 @@ internal suspend fun AppState.priceVolume(): List<Pair<String, KursUmsatz.Ergebn
 
 // 16-week rhythm on the DAX over the whole price series; null without enough prices.
 internal suspend fun AppState.rhythm16(): Rhythmus16.Ergebnis? {
-    val kerzen = totalReturnHistory(MarktzeichenSpeicher.RHYTHMUS_INDEX)
+    val kerzen = fullPriceHistory(MarktzeichenSpeicher.RHYTHMUS_INDEX)
     return withContext(Dispatchers.Default) {
         Rhythmus16.evaluate(kerzen.map { Math.floorDiv(it.t, 86_400_000L) to it.close }, LocalDate.now(ZoneOffset.UTC).toEpochDay())
     }

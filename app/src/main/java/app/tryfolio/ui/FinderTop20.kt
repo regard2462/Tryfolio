@@ -90,7 +90,7 @@ private object Top20 {
     // "a:" stock or ETF with reinvested dividends, "i:" index that is itself total return (S&P 500 TR)
     suspend fun seriesOf(state: AppState, schluessel: String): VergleichZiele.Daten =
         if (schluessel.startsWith("i:")) {
-            val k = state.market.totalReturnHistory(schluessel.substringAfter(':')).map { it.t to it.close }
+            val k = state.market.fullPriceHistory(schluessel.substringAfter(':')).map { it.t to it.close }
             VergleichZiele.Daten(k.takeIf { it.size >= 2 })
         } else VergleichZiele.totalDollarData(state, schluessel)
 }

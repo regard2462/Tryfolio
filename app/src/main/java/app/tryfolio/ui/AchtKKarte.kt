@@ -53,7 +53,7 @@ internal fun EightKCard(state: AppState, symbol: String, merker: SeitenMerker? =
                 runCatching { AchtKAbruf.loadFrom(symbol, kennung, cik, LocalDate.now(ZoneOffset.UTC), datei) }.getOrNull()
             }
             erg = r
-            if (r != null && r.vorgaenge.isNotEmpty()) kerzen = runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+            if (r != null && r.vorgaenge.isNotEmpty()) kerzen = runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList())
         } finally {
             if (isActive) geladen = true
         }

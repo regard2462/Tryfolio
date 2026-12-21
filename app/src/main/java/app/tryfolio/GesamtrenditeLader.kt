@@ -20,7 +20,7 @@ internal object Gesamtreihen {
 
 internal suspend fun AppState.fetchLongTotalReturn(symbol: String): LangeGesamtreihe {
     val waehrung = runCatching { market.tradingCurrency(symbol) }.getOrNull()
-    val roh = totalReturnHistory(symbol)
+    val roh = fullPriceHistory(symbol)
     if (roh.size < 300) return LangeGesamtreihe(dailyTotalReturn(symbol), waehrung)
     val divs = if (Gesamtrendite.paysDividends(Symbols.typeOf(symbol))) {
         runCatching { market.fullDividendsNative(symbol) }.getOrDefault(emptyList()).map { it.exDate to it.amount }

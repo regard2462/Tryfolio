@@ -213,7 +213,7 @@ private const val HORIZONT = 12
 private suspend fun measureUp(state: AppState, k: Klima084.Kette): MessErgebnis {
     val richtung = if (k.signal == "ENSO_NINO") 1 else -1
     val index = runCatching { state.ensoIndex() }.getOrNull()?.lang.orEmpty()
-    val kerzen = runCatching { state.totalReturnHistory(k.symbol.orEmpty()) }.getOrDefault(emptyList()).filter { it.close.isFinite() && it.close > 0 }
+    val kerzen = runCatching { state.fullPriceHistory(k.symbol.orEmpty()) }.getOrDefault(emptyList()).filter { it.close.isFinite() && it.close > 0 }
     if (index.isEmpty() || kerzen.size < 100) return MessErgebnis(null, Klima084.Urteil.ZU_WENIG)
     val enden = Klima084.monthEndValues(LongArray(kerzen.size) { Math.floorDiv(kerzen[it].t, 86_400_000L) }, DoubleArray(kerzen.size) { kerzen[it].close })
     val starts = Klima084.eventList(Klima084.ensoMonths(index), richtung, Enso.SCHWELLE, Klima084.RONI_MIND)

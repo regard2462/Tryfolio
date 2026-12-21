@@ -1501,6 +1501,37 @@ engine.Ton$Wert ton: ArrayList<Double>
 engine.Trendverlauf$Archiv tage: LinkedHashMap<String,LinkedHashMap<Long,LinkedHashMap<String,Int>>> optional
 engine.Trendverlauf$Archiv namen: LinkedHashMap<String,String> optional
 engine.Trendverlauf$Archiv abgerufen: LinkedHashMap<String,Long> optional
+engine.ValuationBacktestStats$Group name: String
+engine.ValuationBacktestStats$Group months: Int
+engine.ValuationBacktestStats$Group excess: Double
+engine.ValuationBacktestStats$Group error: Double
+engine.ValuationBacktestStats$Group ahead: Double
+engine.ValuationBacktestStats$Group days: Int
+engine.ValuationBacktestStats$Group stocks: Int
+engine.ValuationBacktestStats$Group before: Double? optional
+engine.ValuationBacktestStats$Group since: Double? optional
+engine.ValuationBacktestStats$Report created: String optional
+engine.ValuationBacktestStats$Report from: String optional
+engine.ValuationBacktestStats$Report to: String optional
+engine.ValuationBacktestStats$Report days: Int optional
+engine.ValuationBacktestStats$Report members: Int optional
+engine.ValuationBacktestStats$Report measured: Int optional
+engine.ValuationBacktestStats$Report valued: Int optional
+engine.ValuationBacktestStats$Report level: Double? optional
+engine.ValuationBacktestStats$Report signals: ArrayList<engine.ValuationBacktestStats.Signal> optional
+engine.ValuationBacktestStats$Report models: ArrayList<engine.ValuationBacktestStats.Signal> optional
+engine.ValuationBacktestStats$Report ratings: ArrayList<engine.ValuationBacktestStats.Group> optional
+engine.ValuationBacktestStats$Report uncertainty: ArrayList<engine.ValuationBacktestStats.Signal> optional
+engine.ValuationBacktestStats$Signal name: String
+engine.ValuationBacktestStats$Signal months: Int
+engine.ValuationBacktestStats$Signal correlation: Double
+engine.ValuationBacktestStats$Signal error: Double
+engine.ValuationBacktestStats$Signal days: Int
+engine.ValuationBacktestStats$Signal stocks: Int
+engine.ValuationBacktestStats$Signal positive: Double
+engine.ValuationBacktestStats$Signal before: Double? optional
+engine.ValuationBacktestStats$Signal since: Double? optional
+engine.ValuationBacktestStats$Signal spread: Double? optional
 engine.Wahlen$Datum jahr: Int
 engine.Wahlen$Datum monat: Int optional
 engine.Wahlen$Datum tag: Int optional

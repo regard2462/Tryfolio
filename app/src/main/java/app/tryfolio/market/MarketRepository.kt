@@ -867,7 +867,7 @@ class MarketRepository(
     // All daily closing prices since the start of the listing in trading currency (for Apple since 1980), for the long-term
     // hit record of the indicators. With range=max Yahoo only delivers monthly candles, hence via period1=0. Cached for one
     // day, because the past does not change.
-    suspend fun totalReturnHistory(symbol: String): List<Candle> {
+    suspend fun fullPriceHistory(symbol: String): List<Candle> {
         val key = "$symbol|GESAMT"
         validSeries(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
         // Even after an error the older saved series applies, not only after an empty response
@@ -880,7 +880,7 @@ class MarketRepository(
     }
 
     // Daily closing prices of an index from the end of 1927 in trading currency (S&P 500 since 1928), for reviews over the whole 20th
-    // century: with period1=0 totalReturnHistory only starts in 1970. Cached for one day; empty without response.
+    // century: with period1=0 fullPriceHistory only starts in 1970. Cached for one day; empty without response.
     suspend fun longIndexHistory(symbol: String): List<Candle> {
         val key = "$symbol|LANG"
         validSeries(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, auchDatei = true)?.let { return it.candles }
@@ -893,13 +893,13 @@ class MarketRepository(
         return data.candles
     }
 
-    // Like totalReturnHistory, but in euros at today's rate (like daily). Cached for one day, empty without price
+    // Like fullPriceHistory, but in euros at today's rate (like daily). Cached for one day, empty without price
     // or exchange rate.
     suspend fun fullHistoryEur(symbol: String): List<Candle> {
         val key = "$symbol|GESAMTEUR"
         validSeries(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS)?.let { return it.candles }
         suspend fun oldOne() = validSeries(key, app.tryfolio.engine.Zeitgrenzen.GESAMTREIHE_MS, veraltetErlaubt = true)?.candles.orEmpty()
-        val roh = totalReturnHistory(symbol)
+        val roh = fullPriceHistory(symbol)
         if (roh.isEmpty()) return oldOne()
         val quote = _quotes.value[symbol] ?: refreshOne(symbol) ?: return oldOne()
         refreshFx()
@@ -917,7 +917,7 @@ class MarketRepository(
         return api.allDividends(symbol, System.currentTimeMillis() / 1000).map { if (rate == 1.0) it else it.copy(amount = it.amount / rate) }
     }
 
-    // Like fullDividends, but in trading currency without conversion, matching totalReturnHistory (review Top 20).
+    // Like fullDividends, but in trading currency without conversion, matching fullPriceHistory (review Top 20).
     suspend fun fullDividendsNative(symbol: String, interval: String = "1d"): List<MarketApi.DividendEvent> =
         api.allDividends(symbol, System.currentTimeMillis() / 1000, interval)
 
@@ -929,7 +929,7 @@ class MarketRepository(
         var voll = false
         return totalReturnLine(
             "$symbol|HEBEL" + if (mitDividenden) "" else "I", app.tryfolio.engine.Zeitgrenzen.GESAMTRENDITE_MS, symbol,
-            { totalReturnHistory(symbol).also { voll = it.isNotEmpty() }.ifEmpty { daily(symbol) } },
+            { fullPriceHistory(symbol).also { voll = it.isNotEmpty() }.ifEmpty { daily(symbol) } },
             if (mitDividenden) ({ if (voll) fullDividendsNative(symbol) else emptyList() }) else null,
         ).let { if (it.size >= 2) it else emptyList() }
     }

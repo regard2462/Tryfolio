@@ -153,6 +153,24 @@ tasks.register<JavaExec>("finderRueckblick") {
     )
 }
 
+// Look back at the valuation models of the stock page (tool, not part of the app), writes only metrics:
+// gradlew :desktop:valuationBacktest [-Pfacts=<companyfacts.zip>] [-PsecAgent=<client name for the SEC>] [-Pbericht=<file for tables>] [-Panzahl=<trial with n stocks>]
+tasks.register<JavaExec>("valuationBacktest") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("app.tryfolio.werkzeuge.BuildValuationBacktestKt")
+    systemProperty("java.awt.headless", "true")
+    systemProperty("tryfolio.daten", layout.buildDirectory.dir("werkzeugdaten").get().asFile.absolutePath)
+    maxHeapSize = "6g"
+    args(
+        providers.gradleProperty("ziel").map { file(it).absolutePath }.getOrElse(rootProject.file("app/src/main/assets/indikatoren/valuation_backtest.json").absolutePath),
+        rootProject.file("app/src/main/assets").absolutePath,
+        providers.gradleProperty("bericht").map { file(it).absolutePath }.getOrElse(""),
+        providers.gradleProperty("facts").map { file(it).absolutePath }.getOrElse(""),
+        providers.gradleProperty("secAgent").getOrElse(""),
+        providers.gradleProperty("anzahl").getOrElse(""),
+    )
+}
+
 // Look back at the top 20 per month (tool, not part of the app): top 20 per month end since 2012 and their total return to date,
 // writes assets/indikatoren/finder_top20.json (old reference dates stay frozen, new ones are added):
 // gradlew :desktop:finderTop20 [-Pcache=<folder>] [-Pfacts=<companyfacts.zip>]

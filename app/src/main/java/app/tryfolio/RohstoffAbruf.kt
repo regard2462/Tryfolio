@@ -66,7 +66,7 @@ internal suspend fun AppState.commodityInputs(symbol: String, schluessel: String
             .filter { it.close.isFinite() && it.close > 0 }.map { Math.floorDiv(it.t, 86_400_000L) to it.close }
     }
     val kurse = if (Treiber.TREND in treiber || Treiber.SAISON in treiber) async {
-        runCatching { totalReturnHistory(symbol).map { Math.floorDiv(it.t, 86_400_000L) to it.close } }.getOrNull()
+        runCatching { fullPriceHistory(symbol).map { Math.floorDiv(it.t, 86_400_000L) to it.close } }.getOrNull()
     } else null
     val position = asyncIfDriver(Treiber.POSITIONIERUNG) {
         RohstoffWaage.cotMarket(schluessel)?.let { m -> positioningData(nur = setOf(m)).firstOrNull { it.schluessel == m } }

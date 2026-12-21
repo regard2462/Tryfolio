@@ -10232,7 +10232,7 @@ class AppState(
         if (app.tryfolio.engine.Devisen.isForexPair(symbol)) app.tryfolio.engine.Devisen.invertedCandles(kerzen) else kerzen
 
     // All daily prices since the start of the listing (trading currency), empty without data.
-    suspend fun totalReturnHistory(symbol: String): List<Candle> = runCatching { market.totalReturnHistory(symbol) }.getOrDefault(emptyList())
+    suspend fun fullPriceHistory(symbol: String): List<Candle> = runCatching { market.fullPriceHistory(symbol) }.getOrDefault(emptyList())
 
     // Dividend dates of a security (ex-dates, EUR per share) of the last year. Like dividendPastPayments: an empty
     // response is remembered for only 30 minutes, an error not at all, a cancellation (page left) passes through.

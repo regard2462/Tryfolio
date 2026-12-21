@@ -575,8 +575,8 @@ internal object ExportBauer {
         }
         // The filings of this security are fetched as on the security's page (otherwise a fresh insider purchase that the news mentions is missing)
         val secJob = async { r.je("sec") { runCatching { state.loadSecInsiders(symbol = symbol, netz = bericht) }.getOrNull() } }
-        val langJob = if (bericht) async { r.je("lang") { runCatching { state.totalReturnHistory(symbol) }.getOrDefault(emptyList()) } } else null
-        val langMarktJob = if (bericht) async { r.je("langMarkt") { runCatching { state.totalReturnHistory("^GSPC") }.getOrDefault(emptyList()) } } else null
+        val langJob = if (bericht) async { r.je("lang") { runCatching { state.fullPriceHistory(symbol) }.getOrDefault(emptyList()) } } else null
+        val langMarktJob = if (bericht) async { r.je("langMarkt") { runCatching { state.fullPriceHistory("^GSPC") }.getOrDefault(emptyList()) } } else null
         val messJob = if (bericht) async { r.je("mess") { runCatching { state.scenarioMeasurements(listOf(symbol)) { _, _ -> } }.getOrDefault(emptyMap())[symbol] } } else null
 
         val p = profilJob.await()
