@@ -603,7 +603,7 @@ internal class ModellStand(
 ) {
     // Dispersion and "Uneinheitlich" (inconsistent) from the same values as median and range (Bewertungsmodelle085.auswerten), also in the report
     val streuFaktor: Double? by lazy {
-        app.tryfolio.engine.Runde17x.streuMass(Bewertungsmodelle085.kombinierteWerte(ergebnisse, erweitert, lage.eingabe.gattung))
+        Bewertungsmodelle085.spreadOf(gesamt, Bewertungsmodelle085.kombinierteWerte(ergebnisse, erweitert, lage.eingabe.gattung))
     }
     val uneinheitlich: Boolean get() = Bewertungsmodelle085.uneinheitlich(gesamt, streuFaktor)
 }
@@ -963,10 +963,10 @@ internal fun BewertungModelleAnzeige(
                 ) + "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.spanne", Fmt.pct(Bewertungsmodelle.SPANNE_MARGE_MIN, 0)) +
                     "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.uneinheitlich", Fmt.num(Bewertungsmodelle085.STREUUNG_UNEINHEITLICH, 0), Fmt.num(app.tryfolio.engine.Runde17x.QUARTIL_UNEINHEITLICH, 0)),
             )
-            // [0.90] Uncertainty level by number of models (from 6 normal, 4 to 5 elevated, 3 high), a short line below the rating
-            Bewertungsmodelle085.unsicherheit(gesamt.anzahl)?.let { u ->
+            // Uncertainty level by number of models, number of families and spread, a short line below the rating
+            uncertaintyText(gesamt)?.let { u ->
                 Text(
-                    app.tryfolio.i18n.Bewertung086Texte.t("unsicher." + u.name, gesamt.anzahl.toString()), style = MaterialTheme.typography.labelMedium,
+                    u, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
                 )
             }

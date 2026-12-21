@@ -5,8 +5,8 @@ package app.tryfolio.engine
 //
 // Roles: ZAEHLT = the value goes into median and range, NEBENWERT = the value is shown and does not count (floor, convention without study,
 // duplication),
-// AUS = the model does not fit the category and is not computed. The median stays unweighted: there are no weights (weights would be
-// untested parameters).
+// AUS = the model does not fit the category and is not computed. How the counting models are combined (families of related models, so that five
+// earnings multiples do not outvote one cash flow model) is stated in ValuationFamilies.
 //
 // Categories: bank and insurer (Yahoo industry with bank, insurance, mortgage, credit service; the table separates them as a precaution),
 // REIT (sector
@@ -42,7 +42,8 @@ package app.tryfolio.engine
 //   Total payout               Z    Z    Z    Z     Z     Z     secondary value as long as buybacks do not exceed the dividend
 //   Weiss                      N    N    -    N     N     N     REIT: payout is always above the 80 % limit
 //   Strict net-net (NNWC)      -    -    -    N     N     N
-//   Normalized earnings        -    -    -    -     N     -     cyclicals only
+//   Normalized earnings        -    -    -    -     Z     -     cyclicals only
+//   Growth that fades          -    -    -    Z     -     Z     own model; for cyclicals the starting earnings are those of one phase of the cycle
 //   10-Cap, Payback, Lao Tang  -    -    -    N     N     N     need owner earnings or free cash flow
 //   Sticker Price              N    N    -    N     N     N
 //   PR ratio                   N    N    -    -     -     N     per Ding Ning not for cyclicals and tech
@@ -104,7 +105,8 @@ object Bewertungsrouter {
         "TOTAL_PAYOUT" to "ZZZZZZ",
         "WEISS" to "NN-NNN",
         "NNWC" to "---NNN",
-        "NORMALISIERTER_GEWINN" to "----N-",
+        "NORMALISIERTER_GEWINN" to "----Z-",
+        "GROWTH_FADE" to "---Z-Z",
         "ZEHN_CAP" to "---NNN",
         "PAYBACK_ZEIT" to "---NNN",
         "LAO_TANG" to "---NNN",

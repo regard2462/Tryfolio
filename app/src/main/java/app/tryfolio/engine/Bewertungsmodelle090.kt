@@ -107,7 +107,7 @@ object Bewertungsmodelle090 {
     val NEBENWERTE = setOf(
         Bewertungsmodelle085.Modell.JUSTIFIED_PB, Bewertungsmodelle085.Modell.BV_OHNE_AOCI, Bewertungsmodelle085.Modell.BAZIN, Bewertungsmodelle085.Modell.RANKIA,
         // Package 4: the secondary values
-        Bewertungsmodelle085.Modell.WEISS, Bewertungsmodelle085.Modell.NNWC, Bewertungsmodelle085.Modell.NORMALISIERTER_GEWINN,
+        Bewertungsmodelle085.Modell.WEISS, Bewertungsmodelle085.Modell.NNWC,
         Bewertungsmodelle085.Modell.ZEHN_CAP, Bewertungsmodelle085.Modell.PAYBACK_ZEIT, Bewertungsmodelle085.Modell.LAO_TANG, Bewertungsmodelle085.Modell.STICKER_PREIS,
         Bewertungsmodelle085.Modell.PR_RATIO,
     )
@@ -125,7 +125,7 @@ object Bewertungsmodelle090 {
     // nebenwert: the value does not count toward the range (displayed as "Nebenwert", secondary value)
     private fun mit(m: Bewertungsmodelle085.Modell, wert: Double, a: List<Bewertungsmodelle085.Annahme>, nebenwert: Boolean = false): Bewertungsmodelle085.Ergebnis =
         if (wert.isFinite() && wert > 0.0) Bewertungsmodelle085.Ergebnis(m, wert, a, true, null, nebenwert)
-        else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a)
+        else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() && !nebenwert }, nebenwert = nebenwert)
 
     private fun letztes(e: Bewertungsmodelle.Eingabe): Qualitaet.Jahr? = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende }
 
@@ -403,7 +403,7 @@ object Bewertungsmodelle090 {
         if (!Bewertungsrouter.passt(e, Bewertungsmodelle.Modell.DCF)) return null
         val b = Bewertungsmodelle.dcfBasis(e).first ?: return null
         val r = b.satz.eigenkapital
-        val gt = Bewertungsmodelle.DCF_DAUERWACHSTUM
+        val gt = b.terminalGrowth
         val k = Bewertungsmodelle.dcfKern(b.basis, b.g, r, gt)
         val barwert = k.summe + k.ende
         if (!(barwert > 0.0)) return null
@@ -484,7 +484,7 @@ object Bewertungsmodelle090 {
         if (!Bewertungsrouter.passt(e, Bewertungsmodelle.Modell.DCF)) return null
         val b = Bewertungsmodelle.dcfBasis(e).first ?: return null
         val r = b.satz.eigenkapital
-        val gt = Bewertungsmodelle.DCF_DAUERWACHSTUM
+        val gt = b.terminalGrowth
         val basis = dcfWert(b, b.g, r, gt) ?: return null
         val baer = dcfWert(b, b.g - SZENARIO_STREUUNG, r, gt) ?: return null
         val bulle = dcfWert(b, b.g + SZENARIO_STREUUNG, r, gt) ?: return null

@@ -169,6 +169,8 @@ class ExportDaten(
         val warnung: String = "",
         // what the median of the models alone would have yielded (einstufung/einordnung), for the verdict "Uneinheitlich"
         val medianAussage: String = "",
+        // Upper to lower quartile of the weighted votes, the same number as on the page; null: from the rows shown
+        val spread: Double? = null,
     )
 
     // note: average of the analyst verdicts (1 to 5, 1 = best grade); targets in trading currency
@@ -437,7 +439,7 @@ object ExportBericht {
     // distance to the 200-day average below 0.05 % (fraction 0.0005): rounded 0.0 %, no above or below
     internal fun amSchnitt(abstand: Double): Boolean = abs(abstand) < 0.0005
 
-    internal fun streuung(d: ExportDaten): Double? = Runde17x.streuMass(d.modelle.mapNotNull { it.zahl })
+    internal fun streuung(d: ExportDaten): Double? = d.urteil?.spread ?: Runde17x.streuMass(d.modelle.mapNotNull { it.zahl })
 
     internal fun uneinheitlich(d: ExportDaten): Boolean = d.urteil?.einstufung?.isNotBlank() == true && (streuung(d) ?: 0.0) > Runde17x.schwelleUneinheitlich(d.modelle.count { it.zahl != null })
 

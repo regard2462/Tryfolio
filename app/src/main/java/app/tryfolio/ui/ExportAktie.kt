@@ -1127,7 +1127,7 @@ internal object ExportBauer {
             }
             val warnung = if (tragfaehig) streu?.takeIf { f -> f > Runde17x.STREUUNG_WARNUNG }?.let { f -> ExportTexte.text(de, "urteil.uneinig", listOf(ExportFormat.zahl(f, 1, de))) }.orEmpty() else ""
             // For Inconsistent (spread above the report's limit) the derivation ends in "Uneinheitlich" (Inconsistent) and names the median alone in one sentence
-            // The same spread as ExportBericht.streuung(d): the model values of the rows shown
+            // The same spread as ExportBericht.streuung(d)
             val streuBericht = aus.streuFaktor
             val uneinheitlichDa = tragfaehig && aus.uneinheitlich
             val medianAussage = if (!uneinheitlichDa) "" else (it.einstufung?.let { s -> bt("stufe." + s.name) }.orEmpty())
@@ -1149,7 +1149,7 @@ internal object ExportBauer {
                 grenzen = BewertungsmodelleTexte.grenzen(de) { v -> ExportFormat.prozent(v, 0, de) },
                 grenzeKurz = if (tragfaehig) BewertungsmodelleTexte.grenzeKurz(de, it.einordnung) else "",
                 spanneAlle = if (werteAlle.size >= 2) ExportFormat.preis(werteAlle.min(), de) + (if (de) " bis " else " to ") + ExportFormat.preis(werteAlle.max(), de) + " " + bericht else "",
-                grund = grund, anzahl = it.anzahl, warnung = warnung,
+                grund = grund, anzahl = it.anzahl, warnung = warnung, spread = aus.streuFaktor,
             )
         }
         return ModellErgebnis(zeilen, urteil, gruende, notizen)

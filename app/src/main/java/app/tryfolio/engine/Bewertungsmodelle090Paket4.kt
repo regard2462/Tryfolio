@@ -69,7 +69,7 @@ object Bewertungsmodelle090Paket4 {
     // nebenwert: the value does not count toward the range
     private fun mit(m: Bewertungsmodelle085.Modell, wert: Double, a: List<Bewertungsmodelle085.Annahme>, nebenwert: Boolean = false): Bewertungsmodelle085.Ergebnis =
         if (wert.isFinite() && wert > 0.0) Bewertungsmodelle085.Ergebnis(m, wert, a, true, null, nebenwert)
-        else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a)
+        else nicht(m, Bewertungsmodelle085.Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() && !nebenwert }, nebenwert = nebenwert)
 
     private fun letztes(e: Bewertungsmodelle.Eingabe): Qualitaet.Jahr? = Qualitaet.einheitBereinigt(e.jahre).maxByOrNull { it.ende }
 
@@ -125,14 +125,14 @@ object Bewertungsmodelle090Paket4 {
     // than on past ones,
     // https://business.columbia.edu/sites/default/files-efs/pubfiles/318/Equity_Valuation_Using_Multiples.pdf):
     //   value per share = expected EPS of next year times appropriate forward P/E.
-    // [0.90] The appropriate forward P/E is the page's own median (trailing P/E, band of own history) brought to a forward basis:
-    // median times earnings today divided by earnings next year, at most the median itself. Applying a trailing multiple to tomorrow's earnings
-    // would count growth twice (Apple $371, Microsoft $867 at prices of $340 and $430). If earnings grow, the value thus equals the P/E model
-    // of the history; if they fall, the value is below it (the expected earnings apply with the median itself). Expected earnings are price
-    // divided by the
-    // source's forward P/E (so the currency matches the price).
-    // Hand calculation: price 100, forward P/E 20 equals earnings 5, earnings today 4, median P/E 15: forward P/E 15 times 4 divided by 5
-    // equals 12, value 60.
+    // The page's own median is a trailing P/E: it belongs to earnings already made. In a normal year the earnings grew on by the usual rate, so the
+    // forward P/E that matched it was lower by exactly this rate: median divided by (1 plus usual growth). Usual growth is the median of the
+    // company's yearly growth rates, 0 to 15 percent, without them its growth so far, otherwise zero.
+    // The value thus says something the P/E model of the history does not: expected growth above the usual one lifts it, below lowers it. Until now the
+    // median was multiplied by earnings today divided by expected earnings, which cancelled out the expected earnings: for every growing company the
+    // model repeated the P/E model of the history and voted twice.
+    // Expected earnings are price divided by the source's forward P/E (so the currency matches the price).
+    // Hand calculation: price 100, forward P/E 20 equals earnings 5, median P/E 15, usual growth 10 %: 15 divided by 1.10 equals 13.64, value 68.18.
     fun forwardKgv(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
         val m = Bewertungsmodelle085.Modell.FORWARD_KGV
         if (!Bewertungsrouter.passt(e, m)) return nicht(m, Bewertungsmodelle085.Grund.UNPASSENDE_GATTUNG)
@@ -141,14 +141,15 @@ object Bewertungsmodelle090Paket4 {
         val (med, grund) = kgvMedian(e)
         if (med == null) return nicht(m, grund)
         val eps = kurs / fkgv
-        val heute = Bewertungsmodelle.gewinnJeAktie(e)
-        val angemessen = if (heute != null && heute > 0.0) minOf(med, med * heute / eps) else med
+        val usual = (Bewertungsmodelle.medianWachstum(e.jahre) ?: Bewertungsmodelle.wachstum(e) ?: 0.0).coerceIn(0.0, Bewertungsmodelle.WACHSTUM_MAX)
+        val angemessen = med / (1.0 + usual / 100.0)
         return mit(
             m, eps * angemessen,
             listOf(
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.GEWINN_ERWARTET, eps, true),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.KGV, angemessen, true),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.KGV_ERWARTET, fkgv),
+                Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.USUAL_GROWTH, usual),
             ) + listOfNotNull(kgvJahre(e)?.let { Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.JAHRE, it, true) }),
         )
     }
@@ -274,7 +275,7 @@ object Bewertungsmodelle090Paket4 {
     // cycle, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/normearn.htm):
     //   EPS = revenue per share times median of the net margin over at least seven years, value per share = these earnings times the median of own P/E.
     // For US companies the series comes from the SEC data, otherwise from the annual reports; Yahoo delivers only four years, so there is no value there.
-    // Secondary value for cyclicals (Lynch type cyclical).
+    // Counts for cyclicals: P/E models on today's earnings call them cheap at the peak and dear in the trough, this model is the counterweight.
     // Hand calculation: margins 2, 4, 6, 8, 10, 12, 14 percent (median 8), revenue 1000 with 100 shares (10 per share), median P/E 12: 10 times
     // 0.08 times 12 equals 9.6.
     fun normalisierterGewinn(e: Bewertungsmodelle.Eingabe): Bewertungsmodelle085.Ergebnis {
@@ -297,7 +298,6 @@ object Bewertungsmodelle090Paket4 {
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.JAHRE, margen.size.toDouble()),
                 Bewertungsmodelle085.Annahme(Bewertungsmodelle085.Art.GEWINN_JE_AKTIE, eps),
             ),
-            nebenwert = true,
         )
     }
 

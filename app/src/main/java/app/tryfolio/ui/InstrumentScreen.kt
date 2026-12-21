@@ -1285,6 +1285,17 @@ fun InstrumentScreen(
                 }
             }
 
+            // Fair value at a glance: price against the model families and the analysts, and the growth the price assumes. The details stay in the models section.
+            if (aktie && !extern && profile != null) item(key = "fair-value", contentType = "karte") {
+                AbschnittNah(nachChart == "fair-value") {
+                    val stand = rememberModellStand(state, symbol, quote, profile, seite, merker)
+                    val p = profile
+                    if (stand != null && p != null) {
+                        FairValueCard(stand, quote, p, seite) { zuAbschnitt("bewertung-modelle") }
+                    }
+                }
+            }
+
             // [0.81] Signals: one row per source with a rating (models, analysts, Levermann, insiders, scales)
             // The scaffold is there even before the profile (rows with placeholders), the ratings follow
             if (aktie && !extern) item(key = "signale-block", contentType = "karte") {

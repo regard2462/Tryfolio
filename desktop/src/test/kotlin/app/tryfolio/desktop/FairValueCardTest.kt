@@ -1,0 +1,92 @@
+package app.tryfolio.desktop
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.use
+import app.tryfolio.data.Candle
+import app.tryfolio.data.Lang
+import app.tryfolio.data.Quote
+import app.tryfolio.engine.Bewertungsmodelle
+import app.tryfolio.engine.Bewertungsmodelle085
+import app.tryfolio.engine.Qualitaet
+import app.tryfolio.i18n.I18n
+import app.tryfolio.market.MarketApi
+import app.tryfolio.ui.FairValueCard
+import app.tryfolio.ui.ModellLage
+import app.tryfolio.ui.ModellStand
+import app.tryfolio.ui.SeitenWaehrung
+import app.tryfolio.ui.TryfolioTheme
+import app.tryfolio.ui.impliedGrowthText
+import app.tryfolio.ui.uncertaintyText
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+
+// Draws the fair value card with a made-up company, without network. The images are in build/fairvalue for viewing.
+class FairValueCardTest {
+
+    private val years = (0 until 8).map { i ->
+        val f = Math.pow(1.1, i.toDouble())
+        Qualitaet.Jahr(
+            "${2018 + i}-12-31", nettogewinn = 400.0 * f, umsatz = 2000.0 * f, ebit = 500.0 * f, freierCashflow = 380.0 * f, aktien = 100.0, gesamtschulden = 500.0,
+            kasse = 900.0, steuersatz = 0.2, dividenden = 160.0 * f,
+        )
+    }
+    private val prices = years.map { Candle(LocalDate.parse(it.ende).toEpochDay() * 86_400_000L, 0.0, 0.0, 0.0, 22.0 * it.nettogewinn!! / 100.0) }
+
+    private fun state(price: Double): ModellStand {
+        val e = Bewertungsmodelle.Eingabe(
+            gattung = Bewertungsmodelle.Gattung.NORMAL, kurs = price, kgv = price / 7.8, verlust = false, jahre = years, aktien = 100.0, kasse = 900.0, schulden = 500.0,
+            ekRendite = 25.0, buchwertJeAktie = 31.0, dividendenrendite = 3.1 / price * 100.0, ausschuettung = 40.0, dividendenrendite5J = 2.0, beta = 1.0, risikofrei = 4.0,
+            anleihezins = 4.0, lynch = null, kursHistorie = prices, brancheKgv = 20.0, kgvErwartet = price / 8.6, dividendeJeAktie = 3.1,
+        )
+        val a = Bewertungsmodelle085.auswerten(e, null, false)
+        return ModellStand(ModellLage(e, "USD"), a.basis, a.gesamt, null, years, a.erweitert)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun draw(name: String, price: Double, dark: Boolean) {
+        val profile = MarketApi.Profile(financialCurrency = "USD", targetPrice = price * 1.12, targetLow = price * 0.8, targetHigh = price * 1.5, analystCount = 23)
+        val quote = Quote(symbol = "TEST", name = "Test Inc", price = price, nativePrice = price, currency = "USD", nativeCurrency = "USD")
+        ImageComposeScene(780, 1500, Density(2f)) {
+            TryfolioTheme(dark) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column { FairValueCard(state(price), quote, profile, SeitenWaehrung("USD", emptyMap())) {} }
+                }
+            }
+        }.use { scene ->
+            val png = scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes
+            File("build/fairvalue").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
+            assertTrue(png.size > 10_000)
+        }
+    }
+
+    @Test fun drawsTheCard() {
+        val before = I18n.lang
+        try {
+            I18n.lang = Lang.DE
+            draw("de_dark", 180.0, true)
+            I18n.lang = Lang.EN
+            draw("en_light", 90.0, false)
+        } finally { I18n.lang = before }
+    }
+
+    @Test fun textsMatchTheCalculation() {
+        val s = state(180.0)
+        val g = s.gesamt!!
+        assertNotNull(g.combined)
+        assertEquals(g.combined!!.spread, s.streuFaktor!!, 1e-9)
+        assertNotNull(uncertaintyText(g))
+        assertNotNull(impliedGrowthText(s.lage.eingabe))
+    }
+}

@@ -100,12 +100,15 @@ object Bewertungsmodelle085 {
         TOTAL_PAYOUT,
         WEISS(false),
         NNWC(false),
-        NORMALISIERTER_GEWINN(false),
+        // counts for cyclicals: their earnings of today are those of one phase of the cycle
+        NORMALISIERTER_GEWINN,
         ZEHN_CAP(false),
         PAYBACK_ZEIT(false),
         LAO_TANG(false),
         STICKER_PREIS(false),
         PR_RATIO(false),
+        // The app's own model (GrowthFade)
+        GROWTH_FADE,
     }
 
     enum class Grund {
@@ -188,6 +191,7 @@ object Bewertungsmodelle085 {
         KGV_ZUKUNFT(Bewertungsmodelle.Einheit.FAKTOR),
         FAKTOR_N(Bewertungsmodelle.Einheit.ZAHL),
         NNWC_JE_AKTIE(Bewertungsmodelle.Einheit.GELD),
+        USUAL_GROWTH(Bewertungsmodelle.Einheit.PROZENT),
     }
 
     // [0.90] The assumptions of the rate in uniform order; the country premium is shown (where available) as LAENDERPRAEMIE
@@ -210,6 +214,8 @@ object Bewertungsmodelle085 {
         // [0.90] The model has a value but does not count towards the range because another one on the same basis counts
         // (H-model next to Gordon: both calculate with the same dividend)
         val nebenwert: Boolean = false,
+        // Calculated value of a dropped model, see Bewertungsmodelle.Ergebnis.rawValue
+        val rawValue: Double? = null,
     ) {
         // counts towards the overall range
         val zaehlt: Boolean get() = modell.gesamt && !nebenwert
@@ -295,7 +301,7 @@ object Bewertungsmodelle085 {
     private fun nicht(m: Modell, g: Grund, a: List<Annahme> = emptyList()) = Ergebnis(m, null, a, false, g)
 
     private fun mit(m: Modell, wert: Double, a: List<Annahme>): Ergebnis =
-        if (wert.isFinite() && wert > 0.0) Ergebnis(m, wert, a, true, null) else nicht(m, Grund.WERT_NEGATIV, a)
+        if (wert.isFinite() && wert > 0.0) Ergebnis(m, wert, a, true, null) else nicht(m, Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() })
 
     private fun aktienZahl(e: Bewertungsmodelle.Eingabe): Double? =
         e.aktien?.takeIf { it > 0 && it.isFinite() }
@@ -518,9 +524,10 @@ object Bewertungsmodelle085 {
             ?: Bewertungsmodelle.wachstum(bereinigt)
             ?: return nicht(m, Grund.KEINE_DATEN)
         // [0.90] At most as high as the growth of the DCF history (15 %): at 20 % Nestle stood at 355 $, 3.5 times the price, the DCF at 98 $
-        val g = gRoh.coerceIn(0.0, minOf(FCF_WACHSTUM_MAX, Bewertungsmodelle.WACHSTUM_MAX))
+        val shrink = Bewertungsmodelle.shrinkRate(e)
+        val g = shrink ?: gRoh.coerceIn(0.0, minOf(FCF_WACHSTUM_MAX, Bewertungsmodelle.WACHSTUM_MAX))
         val r = maxOf(waccErg.wacc, FCF_DAUERWACHSTUM + 1.5)
-        val gt = FCF_DAUERWACHSTUM
+        val gt = if (shrink != null) Bewertungsmodelle.SHRINK_TERMINAL else FCF_DAUERWACHSTUM
 
         var cf = basisFcf
         var evSumme = 0.0
@@ -929,12 +936,12 @@ object Bewertungsmodelle085 {
                 reitAffo(e),
                 dividendHModel(e),
                 ruleOf40Bewertung(e),
-            ).plus(Bewertungsmodelle090.modelle(e)).plus(Bewertungsmodelle090Paket4.modelle(e)).map { r ->
+            ).plus(Bewertungsmodelle090.modelle(e)).plus(Bewertungsmodelle090Paket4.modelle(e)).plus(GrowthFade.evaluate(e)).map { r ->
                 val w = r.wertJeAktie
                 // [0.90] The band price divided by five to price times five also applies to side values (Weiss 3,333 $ at a price of 124 $, Bazin 0.44 $); only the
                 // strict lower limits (net-net, NNWC) lie far below the price by design
                 if (r.anwendbar && w != null && r.modell != Modell.NNWC && !Bewertungsmodelle.plausibel(w, e.kurs)) {
-                    nicht(r.modell, Grund.UNPLAUSIBEL, r.annahmen)
+                    nicht(r.modell, Grund.UNPLAUSIBEL, r.annahmen).copy(rawValue = w, nebenwert = r.nebenwert || Bewertungsrouter.rolle(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT)
                 } else if (r.anwendbar && !r.nebenwert && Bewertungsrouter.rolle(e, r.modell) == Bewertungsrouter.Rolle.NEBENWERT) r.copy(nebenwert = true)
                 // [0.90] History model with too short a series (fewer than HISTORIE_JAHRE_MIN years): shows its value but does not count
                 else if (r.anwendbar && !r.nebenwert && r.modell.name in Bewertungsrouter.HISTORIE_MODELLE &&
@@ -995,7 +1002,30 @@ object Bewertungsmodelle085 {
         val gefilterteBasis = basis.filterNot { it.modell in ersetzt(stand, gattung) }
         // For banks the excess return value counts for the bank trap like the residual income that it replaces in the range
         val bilanz = stand.modelle.firstOrNull { it.modell == Modell.EXCESS_RETURN && it.zaehlt && it.anwendbar }?.wertJeAktie
-        return Bewertungsmodelle.gesamt(gefilterteBasis, kurs, waage, kennzahlenFehlen, werte(stand), bilanz)
+        return Bewertungsmodelle.gesamt(
+            gefilterteBasis, kurs, waage, kennzahlenFehlen, werte(stand), bilanz, ValuationFamilies.combine(votes(gefilterteBasis, stand, kurs), kurs),
+        )
+    }
+
+    // The votes of all counting models (base without the replaced ones, and additional models), dropped ones at the edge of the plausible band
+    private fun votes(countingBase: List<Bewertungsmodelle.Ergebnis>, stand: Stand, price: Double?): List<ValuationFamilies.Vote> {
+        val base = countingBase.filter { it.modell.gesamt }
+        // A history from too few years never counts, so it has no vote at the edge either; the same for Gordon if the H-model counts instead of it
+        val hModel = stand.modelle.any { it.modell == Modell.DIVIDEND_H_MODEL && it.zaehlt && it.anwendbar }
+        val more = stand.modelle.filter { it.zaehlt }.filterNot {
+            !it.anwendbar && it.modell.name in Bewertungsrouter.HISTORIE_MODELLE && Bewertungsrouter.historieZuKurz(it.annahmen.firstOrNull { a -> a.art == Art.JAHRE }?.wert)
+        }
+        val shortHistory = { r: Bewertungsmodelle.Ergebnis ->
+            r.modell.name in Bewertungsrouter.HISTORIE_MODELLE &&
+                Bewertungsrouter.historieZuKurz(r.annahmen.firstOrNull { it.art == Bewertungsmodelle.Art.JAHRE }?.wert)
+        }
+        return ValuationFamilies.votes(
+            base.filter { it.anwendbar }.mapNotNull { r -> r.wertJeAktie?.let { r.modell.name to it } } +
+                more.filter { it.anwendbar }.mapNotNull { r -> r.wertJeAktie?.let { r.modell.name to it } },
+            base.filter { !it.anwendbar && !shortHistory(it) && !(hModel && it.modell == Bewertungsmodelle.Modell.GORDON) }.mapNotNull { r -> r.rawValue?.let { r.modell.name to it } } +
+                more.filter { !it.anwendbar }.mapNotNull { r -> r.rawValue?.let { r.modell.name to it } },
+            price,
+        )
     }
 
     // [0.90] Base models that a counting model of the additional list replaces in the range (same model family, otherwise counted twice):
@@ -1066,6 +1096,9 @@ object Bewertungsmodelle085 {
         else -> null
     }
 
+    // Spread for "Uneinheitlich": upper to lower quartile of the weighted votes, the same numbers as the shown range; without an overall value that of the values
+    fun spreadOf(gesamt: Bewertungsmodelle.Gesamt?, werte: List<Double>): Double? = gesamt?.combined?.spread ?: Runde17x.streuMass(werte)
+
     fun uneinheitlich(gesamt: Bewertungsmodelle.Gesamt?, streuFaktor: Double?): Boolean =
         gesamt != null && gesamt.einstufung != null && Runde17x.tragfaehig(gesamt.anzahl) && (streuFaktor ?: 0.0) > Runde17x.schwelleUneinheitlich(gesamt.anzahl)
 
@@ -1075,7 +1108,7 @@ object Bewertungsmodelle085 {
         val zaehlend = zaehlendeBasis(basis, erw, e.gattung)
         val werte = kombinierteWerte(basis, erw, e.gattung)
         val gesamt = gesamtMitErweiterung(basis, erw, e.gattung, e.kurs, waage, kennzahlenFehlen)
-        return Auswertung(basis, zaehlend, erw, werte, gesamt, Runde17x.streuMass(werte))
+        return Auswertung(basis, zaehlend, erw, werte, gesamt, spreadOf(gesamt, werte))
     }
 
     // Base models that can count towards the range (without the replaced ones, see ersetzt)

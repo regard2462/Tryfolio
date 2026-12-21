@@ -47,10 +47,12 @@ class Fassung0212BewertungKonsistenzTest {
         assertEquals(basisZaehlend + a.zaehlendeErweiterung.size, a.werte.size)
         assertEquals(a.werte.size, g!!.anzahl)
         assertTrue("Zusatzmodelle zaehlen mit", a.zaehlendeErweiterung.isNotEmpty())
-        // The median of the verdict is the median of exactly these values
-        val w = a.werte
-        val median = if (w.size % 2 == 1) w[w.size / 2] else (w[w.size / 2 - 1] + w[w.size / 2]) / 2.0
-        assertEquals(median, g.median, 1e-9)
+        // The median of the verdict is the weighted median of these models (ValuationFamilies: related models count less together)
+        val named = a.zaehlendeBasis.filter { it.anwendbar && it.modell.gesamt }.map { it.modell.name to it.wertJeAktie!! } + a.zaehlendeErweiterung.map { it.modell.name to it.wertJeAktie!! }
+        val sizes = named.groupingBy { ValuationFamilies.familyOf(it.first) }.eachCount()
+        assertEquals(0, g.combined!!.cappedLow + g.combined!!.cappedHigh)
+        val expected = ValuationFamilies.weightedQuantile(named.map { it.second to 2.0 / (sizes.getValue(ValuationFamilies.familyOf(it.first)) + 1) }, 0.5)!!
+        assertEquals(expected, g.median, 1e-9)
         // Basic models alone would give a different set than the page: that was the bug (13 against 9 models). Basic models with too short a series do not count (second round)
         assertTrue(a.werte.size > Bewertungsmodelle.werte(a.zaehlendeBasis).size)
     }

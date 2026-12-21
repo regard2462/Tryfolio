@@ -90,12 +90,17 @@ class Fassung090Bewertung4Test {
     // ---------------------------------------------------------------- forward P/E
 
     @Test fun forwardKgvHandrechnung() {
-        // [0.90] Price 100, P/E today 50 (earnings 2), expected P/E 20 (earnings 5), median P/E 15: forward P/E 15 times 2 divided by 5 equals 6, value 5 times 6 equals 30
+        // Price 100, expected P/E 20 (earnings 5), median P/E 15, earnings of the years unchanged (usual growth 0): value 5 times 15 equals 75. Before, the expected
+        // earnings cancelled out and the model repeated the P/E history (30)
         val e = ein(jahre4(), kurs = 100.0, kgv = 50.0, kurse = kurse15(), kgvErwartet = 20.0)
         val r = Bewertungsmodelle090Paket4.forwardKgv(e)
         assertTrue(r.anwendbar)
-        assertEquals(30.0, r.wertJeAktie!!, 1e-9)
+        assertEquals(75.0, r.wertJeAktie!!, 1e-9)
         assertTrue(r.zaehlt)
+        // Usual growth 10 %: the median belongs to earnings already made, on expected earnings it is 15 / 1.10 = 13.64, value 68.18
+        val growing = listOf(200.0, 220.0, 242.0, 266.2).mapIndexed { i, n -> Qualitaet.Jahr(enden4[i], nettogewinn = n, aktien = 100.0, umsatz = 2000.0) }
+        val prices = growing.map { Candle(tag(it.ende), 0.0, 0.0, 0.0, 15.0 * it.nettogewinn!! / 100.0) }
+        assertEquals(75.0 / 1.1, Bewertungsmodelle090Paket4.forwardKgv(ein(growing, kurs = 100.0, kgv = 50.0, kurse = prices, kgvErwartet = 20.0)).wertJeAktie!!, 1e-6)
         // Without expected P/E or without price history no value
         assertEquals(Bewertungsmodelle085.Grund.KEIN_ERWARTETER_GEWINN, Bewertungsmodelle090Paket4.forwardKgv(ein(jahre4(), kurse = kurse15())).grund)
         assertFalse(Bewertungsmodelle090Paket4.forwardKgv(ein(jahre4(), kgvErwartet = 20.0)).anwendbar)
@@ -191,7 +196,8 @@ class Fassung090Bewertung4Test {
         assertEquals(listOf(2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0).sorted(), Bewertungsmodelle090Paket4.nettomargen(e)!!.sorted().map { Math.round(it * 1e6) / 1e6 })
         val r = Bewertungsmodelle090Paket4.normalisierterGewinn(e)
         assertEquals(0.8 * 15.0, r.wertJeAktie!!, 1e-9)
-        assertTrue(r.nebenwert)
+        // Counts for cyclicals: counterweight to the P/E models on today's earnings
+        assertTrue(r.zaehlt)
         // Only six reference dates: no value (never zero)
         val sechs = ein(jahre4(), kurs = 30.0, kgv = 15.0, kurse = kurse15(), lynch = zykliker, basen = secBasen().drop(1), sec = true, umsatzTtm = 1000.0)
         assertEquals(Bewertungsmodelle085.Grund.ZU_WENIG_JAHRE_SIEBEN, Bewertungsmodelle090Paket4.normalisierterGewinn(sechs).grund)

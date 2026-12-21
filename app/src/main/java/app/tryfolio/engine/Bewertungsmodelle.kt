@@ -13,7 +13,7 @@ import kotlin.math.sqrt
 // Models (source in the explanation of the display):
 //  - DCF: free cash flow to shareholders, two phases (five years with the growth so far, five years fading towards
 //    terminal growth), cost of equity = risk-free rate plus premium times beta; [RM-1] plus cash per share
-//    (balance sheet status today, if missing: the last financial statement; for REITs only the cash).
+//    (balance sheet status today, if missing: the last financial statement; for REITs only the cash). A shrinking company shrinks on (shrinkRate).
 //  - Graham number: square root of 22.5 times earnings times book value per share (Benjamin Graham 1949/1962).
 //  - Graham formula: earnings times (8.5 plus 2 times growth) times 4.4 divided by the bond rate (Graham 1962, revised 1974).
 //  - Earnings power value without growth (EPV, Bruce Greenwald 2001): Ertragswert.kt.
@@ -155,7 +155,10 @@ object Bewertungsmodelle {
     data class Annahme(val art: Art, val wert: Double, val kurz: Boolean = false)
 
     // wertJeAktie null where the model is not calculated (anwendbar false, then the reason is given).
-    data class Ergebnis(val modell: Modell, val wertJeAktie: Double?, val annahmen: List<Annahme>, val anwendbar: Boolean, val grund: Grund?)
+    // rawValue: the calculated value of a model that was dropped because it is negative or implausibly far from the price (ValuationFamilies: vote at the edge)
+    data class Ergebnis(
+        val modell: Modell, val wertJeAktie: Double?, val annahmen: List<Annahme>, val anwendbar: Boolean, val grund: Grund?, val rawValue: Double? = null,
+    )
 
     // Input in the reporting currency of the financial statements. Percent values in percent (not as a share), 0 or null means: no
     // information, except where the field says otherwise.
@@ -254,7 +257,7 @@ object Bewertungsmodelle {
     private fun nicht(m: Modell, g: Grund, a: List<Annahme> = emptyList()) = Ergebnis(m, null, a, false, g)
 
     private fun mit(m: Modell, wert: Double, a: List<Annahme>): Ergebnis =
-        if (wert.isFinite() && wert > 0) Ergebnis(m, wert, a, true, null) else nicht(m, Grund.WERT_NEGATIV, a)
+        if (wert.isFinite() && wert > 0) Ergebnis(m, wert, a, true, null) else nicht(m, Grund.WERT_NEGATIV, a).copy(rawValue = wert.takeIf { it.isFinite() })
 
     internal fun aktienZahl(e: Eingabe): Double? =
         e.aktien?.takeIf { it > 0 && it.isFinite() } ?: e.jahre.lastOrNull()?.aktien?.takeIf { it > 0 && it.isFinite() }
@@ -301,6 +304,26 @@ object Bewertungsmodelle {
         fun aus(werte: List<Pair<String, Double>>): Double? = if (werte.size < WACHSTUM_MIN_JAHRE) null else ReverseDcf.bisherMitStichtag(werte)
         val g = aus(j.mapNotNull { x -> ok(x.nettogewinn)?.let { x.ende to it } }) ?: aus(j.mapNotNull { x -> ok(x.umsatz)?.let { x.ende to it } }) ?: return null
         return g.coerceIn(0.0, WACHSTUM_MAX)
+    }
+
+    // A company whose earnings and revenue both shrink: decline of the revenue per year in percent (at most SHRINK_MAX), null for all others. The growth of the
+    // models ends at zero below; for the two cash flow models that turned a shrinking company into a stable one that later even grows. Revenue instead of
+    // earnings, because earnings swing more. Not for cyclicals (there it is the cycle) and not with a detected base effect.
+    const val SHRINK_MAX = -5.0
+    const val SHRINK_TERMINAL = 0.0
+
+    fun shrinkRate(e: Eingabe): Double? {
+        val l = e.lynch
+        if (l != null && (l.basiseffekt || l.typ == LynchTyp.Typ.ZYKLIKER)) return null
+        if (BullBear.zyklisch(e.sektor, e.branche)) return null
+        val j = e.jahre.sortedBy { it.ende }.takeLast(WACHSTUM_JAHRE)
+        fun rate(pick: (Qualitaet.Jahr) -> Double?): Double? {
+            val w = j.mapNotNull { x -> ok(pick(x))?.let { x.ende to it } }
+            return if (w.size < WACHSTUM_MIN_JAHRE) null else ReverseDcf.bisherMitStichtag(w)
+        }
+        val earnings = rate { it.nettogewinn } ?: return null
+        val revenue = rate { it.umsatz } ?: return null
+        return if (earnings < 0.0 && revenue < 0.0) revenue.coerceAtLeast(SHRINK_MAX) else null
     }
 
     // [0.90] Growth for all growth-dependent models (DCF, Graham formula, Gordon, H-model, payback, Lao Tang, total payout, Lynch, Rankia,
@@ -386,7 +409,10 @@ object Bewertungsmodelle {
     // [0.90] Inputs of the DCF, separated from the calculation: the transparency, the matrix and the scenario (Bewertungsmodelle090) calculate with the same ones.
     // basis: average free cash flow of the last three years per share, g: growth of the first five years in percent, kasseJeAktie: cash (or 0)
     // sbcAnteil: deducted stock-based compensation in percent of cash flow before deduction (null without deduction)
-    internal class DcfBasis(val aktien: Double, val basis: Double, val g: Double, val satz: Kapitalkosten.Satz, val kasseJeAktie: Double, val sbcAnteil: Double? = null)
+    internal class DcfBasis(val aktien: Double, val basis: Double, val g: Double, val satz: Kapitalkosten.Satz, val kasseJeAktie: Double, val sbcAnteil: Double? = null,
+        // Growth after year ten in percent: DCF_DAUERWACHSTUM, for a shrinking company 0
+        val terminalGrowth: Double = DCF_DAUERWACHSTUM,
+    )
 
     // summe: present value of the ten cash flows, endwertRoh: terminal value in year ten (not discounted), ende: its present value, faktor: cash flow of year ten divided by base
     internal class DcfKern(val summe: Double, val endwertRoh: Double, val ende: Double, val faktor: Double)
@@ -422,12 +448,15 @@ object Bewertungsmodelle {
         val sbcAnteil = if (abzugSumme > 0.0 && rohSumme > 0.0) abzugSumme / rohSumme * 100.0 else null
         val basis = fcf.average() / a
         if (!(basis > 0)) return null to Grund.KEIN_CASHFLOW
-        val g = wachstum(e) ?: return null to Grund.KEIN_WACHSTUM
+        val shrink = shrinkRate(e)
+        val g = shrink ?: wachstum(e) ?: return null to Grund.KEIN_WACHSTUM
         // [RM-1] Cash per share (balance sheet today, otherwise last financial statement) is added to the present value of the cash flows.
         // The cash flow is FCFE (after interest) and is discounted with the cost of equity: the debt is already in the cash flow via interest, a deduction would count it twice.
         val letztes = e.jahre.maxByOrNull { it.ende }
         val netto = Bewertungsmodelle085.kasseAktuell(e, letztes) / a
-        return DcfBasis(a, basis, g, Kapitalkosten.satz(e), if (netto.isFinite()) netto else 0.0, sbcAnteil) to null
+        return DcfBasis(
+            a, basis, g, Kapitalkosten.satz(e), if (netto.isFinite()) netto else 0.0, sbcAnteil, if (shrink != null) SHRINK_TERMINAL else DCF_DAUERWACHSTUM,
+        ) to null
     }
 
     fun dcf(e: Eingabe): Ergebnis {
@@ -435,7 +464,7 @@ object Bewertungsmodelle {
         val (b, grund) = dcfBasis(e)
         if (b == null) return nicht(m, grund ?: Grund.KEINE_DATEN)
         val r = b.satz.eigenkapital
-        val gt = DCF_DAUERWACHSTUM
+        val gt = b.terminalGrowth
         val k = dcfKern(b.basis, b.g, r, gt)
         val nettoJeAktie = b.kasseJeAktie
         return mit(
@@ -474,7 +503,7 @@ object Bewertungsmodelle {
         val ew = Ertragswert.berechne(e.jahre, e.kasse, e.schulden, a, Bewertungsmodelle085.wacc(e).wacc) ?: return nicht(m, Grund.KEINE_DATEN)
         // The earnings power value takes the average EBIT margin of the last years (a loss year pulls it down) and deducts the debt:
         // with high debt it can be not positive despite a profit in the last year. That is shown with its own reason.
-        if (!(ew.jeAktie > 0)) return nicht(m, Grund.EPV_NICHT_POSITIV)
+        if (!(ew.jeAktie > 0)) return nicht(m, Grund.EPV_NICHT_POSITIV).copy(rawValue = ew.jeAktie.takeIf { it.isFinite() })
         return mit(
             m, ew.jeAktie,
             listOf(
@@ -744,7 +773,7 @@ object Bewertungsmodelle {
         val r = einzeln(m, e)
         val w = r.wertJeAktie
         // Net-net only names a lower limit far below the price and does not count
-        if (m != Modell.NETNET && r.anwendbar && w != null && !plausibel(w, e.kurs)) nicht(m, Grund.UNPLAUSIBEL, r.annahmen) else r
+        if (m != Modell.NETNET && r.anwendbar && w != null && !plausibel(w, e.kurs)) nicht(m, Grund.UNPLAUSIBEL, r.annahmen).copy(rawValue = w) else r
     }
 
     // [0.90] A history model individually (for checking the series length)
@@ -888,7 +917,12 @@ object Bewertungsmodelle {
         val kursziel: Double = median,
         val waage: Int? = null,
         val bankOhneBilanz: Boolean = false,
-        val herleitung: Herleitung? = sicherheitsmarge?.let { herleitung(it, waage, bankOhneBilanz, seiteFuer(ueberKurs, anzahl)) },
+        // Families of models, votes at the edge and spread (ValuationFamilies); null for a plain median without families
+        val combined: ValuationFamilies.Combined? = null,
+        val herleitung: Herleitung? = sicherheitsmarge?.let {
+            // "Price above all models" must also hold for the models that vote at the edge
+            herleitung(it, waage, bankOhneBilanz, if (combined != null) seiteFuer(combined.abovePrice, combined.votes) else seiteFuer(ueberKurs, anzahl))
+        },
         val einstufung: Einstufung? = herleitung?.ergebnis,
         // The classification follows the rating (with the scale), so that „Fair bewertet“ and „Kaufen“ never stand side by side
         val einordnung: Einordnung? = herleitung?.let { ordnungFuer(it.ergebnis) },
@@ -920,13 +954,15 @@ object Bewertungsmodelle {
         zusatzWerte: List<Double> = emptyList(),
         // [0.90] Value of a balance-sheet-based model that replaces residual income in the range for banks (excess return): it counts for the bank trap like the latter
         bilanzModell: Double? = null,
+        // Weighted combination by families; without it every value counts the same
+        combined: ValuationFamilies.Combined? = null,
     ): Gesamt? {
         val w = (werte(ergebnisse) + zusatzWerte.filter { it > 0 && it.isFinite() }).sorted()
         if (w.size < SPANNE_MIN_MODELLE) return null
-        val med = median(w) ?: return null
+        val med = combined?.median ?: median(w) ?: return null
         if (Runde20.medianUnplausibel(med, kurs, kennzahlenFehlen)) return null
-        val unten = if (w.size >= VIERTEL_AB) quantil(w, 0.25) else w.first()
-        val oben = if (w.size >= VIERTEL_AB) quantil(w, 0.75) else w.last()
+        val unten = combined?.lower ?: if (w.size >= VIERTEL_AB) quantil(w, 0.25) else w.first()
+        val oben = combined?.upper ?: if (w.size >= VIERTEL_AB) quantil(w, 0.75) else w.last()
         val k = kurs?.takeIf { it > 0 && it.isFinite() }
         val lage = k?.let { if (it < unten) Lage.UNTER_SPANNE else if (it > oben) Lage.UEBER_SPANNE else Lage.IN_SPANNE }
         // [RM-11] Bank recognized by the reason BANK of the excluded models (alle()); residual income is balance-sheet-based
@@ -937,7 +973,7 @@ object Bewertungsmodelle {
         return Gesamt(
             w.size, k?.let { kk -> w.count { it > kk } }, med, unten, oben, (oben - unten) / med * 100.0,
             lage, k?.let { (it / med - 1.0) * 100.0 }, k?.let { (1.0 - it / med) * 100.0 }, waage = waage,
-            bankOhneBilanz = bankOhneBilanz,
+            bankOhneBilanz = bankOhneBilanz, combined = combined,
         )
     }
 

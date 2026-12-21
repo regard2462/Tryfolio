@@ -96,9 +96,10 @@ class Fassung090BefundeTest {
 
     @Test fun forwardKgvLiegtImBereichDerAnderenModelle() {
         val h = mapOf(Historie078.Art.KGV to spanne(20.0))
-        // Price 100, P/E today 20 (earnings 5), expected 16.67 (earnings 6): median on forward basis 20 times 5 divided by 6 equals 16.67, value 100
+        // Price 100, P/E today 20 (earnings 5), expected 16.67 (earnings 6), usual growth unknown (0): 6 times median 20 equals 120. The model may differ from the
+        // P/E history (100): that is the information in the expected earnings
         val wachst = Bewertungsmodelle090Paket4.forwardKgv(ein(kgv = 20.0, kgvErwartet = 100.0 / 6.0, historie = h))
-        assertEquals(100.0, wachst.wertJeAktie!!, 1e-9)
+        assertEquals(120.0, wachst.wertJeAktie!!, 1e-9)
         // If earnings fall (expected 4): at most the median itself, value 4 times 20 equals 80
         val faellt = Bewertungsmodelle090Paket4.forwardKgv(ein(kgv = 20.0, kgvErwartet = 25.0, historie = h))
         assertEquals(80.0, faellt.wertJeAktie!!, 1e-9)
