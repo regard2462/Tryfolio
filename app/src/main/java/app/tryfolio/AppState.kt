@@ -5068,11 +5068,15 @@ class AppState(
     // CIK of an offering with a symbol from the symbol list of the SEC (only with contact address), for the prospectuses.
     suspend fun ipoCik(symbol: String?): String? {
         val s = symbol?.takeIf { it.isNotBlank() } ?: return null
+        return secTickers()?.let { app.tryfolio.market.SecFormen.cikFromTickers(it, s) }
+    }
+
+    // List of the companies at the SEC (ticker, number, name), remembered until restart; null without contact address or answer
+    suspend fun secTickers(): String? {
         val kennung = app.tryfolio.market.SecInsider.identifierOf(settingsFlow.value.secKontakt) ?: return null
-        val t = secKuerzel ?: runCatching {
+        return secKuerzel ?: runCatching {
             secNetz.buildRequest(app.tryfolio.market.SecFormen.KUERZEL, mapOf("User-Agent" to kennung, "Accept" to "*/*")).takeIf { it.ok }?.text
         }.getOrNull()?.also { secKuerzel = it }
-        return t?.let { app.tryfolio.market.SecFormen.cikFromTickers(it, s) }
     }
 
     // Provider of the earnings calendar according to the keys under Zugaenge; null without key.
@@ -5795,12 +5799,6 @@ class AppState(
     fun setStockNote(symbol: String, text: String) {
         val t = text.trim().take(app.tryfolio.data.NOTIZ_MAX)
         store.update { it.copy(notizen = if (t.isEmpty()) it.notizen - symbol else it.notizen + (symbol to t)) }
-    }
-
-    // Tick a topic of the annual report as checked by hand, or take the tick back. report: filing date of the report, "" if unknown
-    fun setOwnCheck(symbol: String, topic: app.tryfolio.engine.ReportReading.Topic, on: Boolean, report: String) {
-        val day = java.time.LocalDate.now().toString()
-        store.update { it.copy(ownChecks = app.tryfolio.engine.OwnChecks.toggle(it.ownChecks, symbol, topic, on, day, report)) }
     }
 
     // ------------------------------------------------------------ Investment thesis and own rules (since 5.91)

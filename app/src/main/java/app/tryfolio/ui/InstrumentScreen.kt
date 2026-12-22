@@ -1296,7 +1296,7 @@ fun InstrumentScreen(
             // What the numbers do not show: product, management, contracts and risks from the filings, read only when expanded
             if (aktie && !extern) item(key = "report-reading", contentType = "karte") {
                 CloseSection(nachChart == "report-reading") {
-                    ReportReadingSection(state, symbol, name, profile?.mehr?.insider, account.ownChecks[symbol].orEmpty(), usWert, merker, onOpenRoute)
+                    ReportReadingSection(state, symbol, name, profile, beschreibung, usWert, merker, onOpenRoute)
                 }
             }
 

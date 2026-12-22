@@ -9,22 +9,24 @@ import app.tryfolio.market.RisikoVergleich
 import app.tryfolio.market.SecBericht
 import app.tryfolio.market.Verguetung
 import app.tryfolio.engine.ReportReading.Topic
-import app.tryfolio.engine.ReportReading.Weight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
 class ReportReadingTest {
     private val today = LocalDate.parse("2026-12-22")
-    private fun of(s: ReportReading.Sources) = ReportReading.findings(s, today)
+    private val none = ReportReading.Profile()
+    private fun of(s: ReportReading.Sources, p: ReportReading.Profile = none) = ReportReading.sections(s, p, today).flatMap { it.facts }
+    private fun section(t: Topic, s: ReportReading.Sources, p: ReportReading.Profile = none) = ReportReading.sections(s, p, today).single { it.topic == t }
     private fun keys(s: ReportReading.Sources) = of(s).map { it.key }
     private fun filing(art: AchtK.Art, day: String, role: AchtK.Rolle = AchtK.Rolle.KEINE) = AchtK.Warnzeichen(art, day, role, "a", "b")
     private fun year(y: Int, ceo: Double?, stock: Double?) = Verguetung.Jahr(y, ceo, null, null, stock)
     private fun customers(vararg p: SecBericht.Posten) = ReportReading.Sources(report = SecBericht.Auswertung(kunden = p.toList()))
     private fun risks(status: RisikoVergleich.Status, new: List<String> = emptyList()) = RisikoVergleich.Ergebnis(status.ordinal, neu = new)
 
-    @Test fun withoutSourcesNothingIsClaimed() = assertEquals(emptyList<String>(), keys(ReportReading.Sources()))
+    @Test fun withoutSourcesNothingIsClaimed() = assertTrue(ReportReading.sections(ReportReading.Sources(), none, today).all { it.empty })
 
     @Test fun onlyRecentChangesAtTheTopCount() {
         val f = AchtK.Art.FUEHRUNG
@@ -34,24 +36,26 @@ class ReportReadingTest {
     }
 
     @Test fun payStandsOutOnlyAgainstAFallingStock() {
-        fun key(before: Double?, now: Double, stock: Double?) = of(ReportReading.Sources(pay = Verguetung.Ergebnis(listOfNotNull(before?.let { year(2024, it, 5.0) }, year(2025, now, stock))))).single()
-        assertEquals("pay.against" to Weight.ALERT, key(10e6, 13e6, -20.0).let { it.key to it.weight })
-        assertEquals("pay.both" to Weight.NOTE, key(10e6, 13e6, 20.0).let { it.key to it.weight })
-        assertEquals("pay.both", key(10e6, 11e6, -20.0).key)
-        assertEquals("pay", key(null, 13e6, -20.0).key)
+        fun facts(before: Double?, now: Double, stock: Double?) = of(ReportReading.Sources(pay = Verguetung.Ergebnis(listOfNotNull(before?.let { year(2024, it, 5.0) }, year(2025, now, stock)))))
+        val against = facts(10e6, 13e6, -20.0)
+        assertEquals(listOf("pay" to false, "pay.stock" to true), against.map { it.key to it.alert })
+        assertEquals(30.0, against[0].values[2] as Double, 1e-9)
+        assertEquals(listOf("pay"), facts(10e6, 13e6, 20.0).map { it.key })
+        assertEquals(listOf("pay"), facts(10e6, 11e6, -20.0).map { it.key })
+        assertEquals(2, facts(null, 13e6, -20.0).single().values.size)
         // A gap in the years is not a previous year
-        assertEquals("pay", of(ReportReading.Sources(pay = Verguetung.Ergebnis(listOf(year(2022, 5e6, 1.0), year(2025, 13e6, -20.0))))).single().key)
+        assertEquals(2, of(ReportReading.Sources(pay = Verguetung.Ergebnis(listOf(year(2022, 5e6, 1.0), year(2025, 13e6, -20.0))))).single().values.size)
     }
 
     @Test fun oneCustomerAndAGroupAreKeptApart() {
         val large = of(customers(SecBericht.Posten("Customer A", 0.31, k = 1, nr = "A"), SecBericht.Posten("Customer B", 0.12, k = 1, nr = "B"))).single()
-        assertEquals(Weight.ALERT, large.weight)
+        assertTrue(large.alert)
         assertEquals(31.0, large.values.single() as Double, 1e-9)
-        assertEquals(Weight.NOTE, of(customers(SecBericht.Posten("Customer A", 0.12, k = 1))).single().weight)
+        assertFalse(of(customers(SecBericht.Posten("Customer A", 0.12, k = 1))).single().alert)
         // A group is named as a group and never as one customer
         assertEquals(listOf("customers"), keys(customers(SecBericht.Posten("Five customers", 0.6, k = 2, nr = "5"), SecBericht.Posten("Customer A", 0.05, k = 1))))
         val named = of(customers(SecBericht.Posten("Three Largest Customers", 0.43, k = 2, nr = "3"), SecBericht.Posten("Dell Inc", 0.19), SecBericht.Posten("HP Inc.", 0.12)))
-        assertEquals(listOf("customer.name", "customers"), named.map { it.key })
+        assertEquals(listOf("customer", "customers"), named.map { it.key })
         assertEquals("Dell Inc", named[0].values[1])
     }
 
@@ -77,42 +81,35 @@ class ReportReadingTest {
 
     @Test fun shrinkingBacklogStandsOut() {
         fun p(v: Double) = Auftragsbestand.Punkt("", "2026-09-30", v, "10-Q", "")
-        fun weight(before: Double) = of(ReportReading.Sources(backlog = Auftragsbestand.Ergebnis(p(80.0), emptyList(), p(before), null, null))).single().weight
-        assertEquals(Weight.ALERT, weight(100.0))
-        assertEquals(Weight.NOTE, weight(75.0))
+        fun alert(before: Double) = of(ReportReading.Sources(backlog = Auftragsbestand.Ergebnis(p(80.0), emptyList(), p(before), null, null))).single().alert
+        assertTrue(alert(100.0))
+        assertFalse(alert(75.0))
     }
 
     @Test fun risksComeFromTheComparisonOrFromTheReport() {
         val text = BerichtText.Firmentext("10-K", "2026-02-01", risiken = listOf("a", "b", "c", "d"))
-        val new = of(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.OK, listOf("n1", "n2", "n3", "n4")))).single()
-        assertEquals("new.n", new.key); assertEquals(4, new.values.single()); assertEquals(3, new.quotes.size)
-        assertEquals(listOf("same", "first"), keys(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.OK))))
-        assertEquals(listOf("new.1"), keys(ReportReading.Sources(risks = risks(RisikoVergleich.Status.OK, listOf("n1")))))
-        assertEquals(listOf("new.all"), keys(ReportReading.Sources(risks = risks(RisikoVergleich.Status.OK, listOf("n1", "n2")))))
+        fun quotes(s: ReportReading.Sources) = section(Topic.RISKS, s).let { it.new to it.quotes.map { q -> q.text } }
+        assertEquals(true to listOf("n1", "n2"), quotes(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.OK, listOf("n1", "n2")))))
+        assertEquals(false to listOf("a", "b", "c", "d"), quotes(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.OK))))
         // Without a reliable comparison nothing is said about last year
-        assertEquals(listOf("first"), keys(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.NICHT_VERGLEICHBAR))))
-        assertEquals(listOf("doubt", "weakness", "first"), keys(ReportReading.Sources(text = text, findings = Jahresbericht.Befund(zweifel = true, schwaeche = true))))
+        assertEquals(false, quotes(ReportReading.Sources(text = text, risks = risks(RisikoVergleich.Status.NICHT_VERGLEICHBAR, listOf("n1")))).first)
+        // A report without recognized chapters: the risks found in the free text
+        assertEquals(false to listOf("x"), quotes(ReportReading.Sources(findings = Jahresbericht.Befund(risiken = listOf("x")))))
+        assertEquals(listOf("doubt", "weakness"), keys(ReportReading.Sources(text = text, findings = Jahresbericht.Befund(zweifel = true, schwaeche = true))))
     }
 
-    @Test fun whatStandsOutComesFirstWithinATopic() {
-        val s = ReportReading.Sources(filings = listOf(filing(AchtK.Art.FUEHRUNG, "2026-10-01", AchtK.Rolle.CEO)), text = BerichtText.Firmentext("10-K", "", geschaeft = listOf("We sell.")))
-        assertEquals(listOf(Topic.PRODUCT to "business", Topic.MANAGEMENT to "leaves.CEO", Topic.MANAGEMENT to "stake"), ReportReading.findings(s, today, 4.0).map { it.topic to it.key })
-    }
-
-    @Test fun aNewReportOpensTheTopicsAgain() {
-        val one = OwnChecks.toggle(emptyMap(), "NVDA", Topic.RISKS, true, "2026-05-01", "2026-02-20")
-        assertEquals(setOf(Topic.RISKS), OwnChecks.valid(one["NVDA"].orEmpty(), "2026-02-20"))
-        assertEquals(setOf(Topic.RISKS), OwnChecks.valid(one["NVDA"].orEmpty(), ""))
-        assertEquals(emptySet<Topic>(), OwnChecks.valid(one["NVDA"].orEmpty(), "2027-02-20"))
-        assertTrue(OwnChecks.toggle(one, "NVDA", Topic.RISKS, false, "2026-05-02", "").isEmpty())
-        val later = OwnChecks.toggle(emptyMap(), "NVDA", Topic.RISKS, true, "2027-03-01", "2027-02-20")
-        assertEquals("2027-03-01", OwnChecks.merge(one, later)["NVDA"]!!.single().day)
-        assertEquals("2027-03-01", OwnChecks.merge(later, one)["NVDA"]!!.single().day)
+    @Test fun theProfileFillsOnlyWhatTheReportLeavesOpen() {
+        val p = ReportReading.Profile("Test AG makes pumps for ships and factories. It was founded in 1901.", false, "Kim Doe", 4.0)
+        assertEquals(listOf("Test AG makes pumps for ships and factories." to "from.profile"), section(Topic.PRODUCT, ReportReading.Sources(), p).quotes.map { it.text to it.origin })
+        val own = ReportReading.Sources(text = BerichtText.Firmentext("10-K", "", geschaeft = listOf("We sell pumps.")), findings = Jahresbericht.Befund(wettbewerb = "We compete with many."))
+        assertEquals(listOf("We sell pumps." to "", "We compete with many." to ""), section(Topic.PRODUCT, own, p).quotes.map { it.text to it.origin })
+        val s = ReportReading.Sources(filings = listOf(filing(AchtK.Art.FUEHRUNG, "2026-10-01", AchtK.Rolle.CEO)))
+        assertEquals(listOf("leaves.CEO", "chief", "stake"), section(Topic.MANAGEMENT, s, p).facts.map { it.key })
     }
 
     @Test fun bothLanguagesHaveTheSameTexts() {
         assertEquals(ReportReadingTexts.keys(true), ReportReadingTexts.keys(false))
-        for (g in listOf(true, false)) for (t in Topic.entries) for (p in listOf("t.", "q.")) assertTrue(ReportReadingTexts.text(g, p + t.name).isNotBlank())
+        for (g in listOf(true, false)) for (t in Topic.entries) assertTrue(ReportReadingTexts.text(g, "t." + t.name).isNotBlank())
         for (k in ReportReadingTexts.keys(true)) {
             fun marks(g: Boolean) = Regex("\\{\\d}").findAll(ReportReadingTexts.text(g, k)).map { it.value }.toSet()
             assertEquals(k, marks(true), marks(false))

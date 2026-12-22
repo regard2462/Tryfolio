@@ -83,7 +83,6 @@ data.Account wiederanlage: LinkedHashMap<String,Boolean> optional
 data.Account herkunftWahl: LinkedHashMap<String,String> optional
 data.Account bindungen: ArrayList<data.Bindung> optional
 data.Account cfds: ArrayList<data.CfdPosition> optional
-data.Account ownChecks: LinkedHashMap<String,ArrayList<data.OwnCheck>> optional
 data.Backup$DepotSicherung id: String
 data.Backup$DepotSicherung name: String
 data.Backup$DepotSicherung account: data.Account
@@ -253,9 +252,6 @@ data.Order reason: String optional
 data.Order paar: String optional
 data.Order limitAnzeige: Double optional
 data.Order limitWaehrung: String optional
-data.OwnCheck topic: String optional
-data.OwnCheck day: String optional
-data.OwnCheck report: String optional
 data.Position key: String
 data.Position name: String
 data.Position symbol: String
@@ -2024,6 +2020,8 @@ market.Jahresbericht$Befund schwaeche: Boolean optional
 market.Jahresbericht$Befund cams: ArrayList<String> optional
 market.Jahresbericht$Befund verfahren: ArrayList<market.Jahresbericht.Verfahren> optional
 market.Jahresbericht$Befund kunde: Int optional
+market.Jahresbericht$Befund wettbewerb: String optional
+market.Jahresbericht$Befund risiken: ArrayList<String> optional
 market.Jahresbericht$Verfahren titel: String
 market.Jahresbericht$Verfahren stelle: String optional
 market.Jahresbericht$Verfahren jahr: Int optional
@@ -2201,6 +2199,7 @@ market.MarketApi$Profile esefFelder: ArrayList<String> optional
 market.MarketApi$Profile jeAktieGesperrt: Boolean optional
 market.MarketApi$Profile kgvAbgeglichen: Boolean optional
 market.MarketApi$Profile revisionen: ArrayList<engine.Revisionen.Eingabe> optional
+market.MarketApi$Profile chief: String optional
 market.MarketApi$QuoteEnvelope quoteResponse: market.MarketApi.QuoteResult? optional
 market.MarketApi$QuoteResult result: ArrayList?<market.MarketApi.YahooQuote> optional
 market.MarketApi$RawValue raw: Double? optional

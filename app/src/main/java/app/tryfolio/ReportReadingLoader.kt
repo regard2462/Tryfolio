@@ -19,20 +19,22 @@ import java.time.ZoneOffset
 // Reads the filings for the section on product, management, contracts and risks. Every part has its own fetcher with its own store (shared with the cards further
 // down), so nothing is read twice. One after the other, small answers first, because the SEC limits the requests.
 
-// NO_CONTACT: no contact address for the SEC, NOT_US: the company does not file with the SEC
-enum class ReportState { LOADING, DONE, NO_CONTACT, NOT_US, FAILED }
+// NO_CONTACT: no contact address for the SEC, NO_REPORT: the company does not file with the SEC
+enum class ReportState { LOADING, DONE, NO_CONTACT, NO_REPORT, FAILED }
 
 // report: filing date of the latest annual report, address: its original at the SEC, both "" if unknown. incomplete: at least one source did not answer
 class ReportAnswer(val state: ReportState, val sources: ReportReading.Sources = ReportReading.Sources(), val report: String = "", val incomplete: Boolean = false, val address: String = "")
 
 suspend fun AppState.reportReading(symbol: String, name: String, usStock: Boolean, onPart: (ReportAnswer) -> Unit): ReportAnswer = withContext(Dispatchers.IO) {
     val start = ReportReading.Sources()
-    if (!usStock) return@withContext ReportAnswer(ReportState.NOT_US, start)
     val agent = SecInsider.identifierOf(settingsFlow.value.secKontakt) ?: return@withContext ReportAnswer(ReportState.NO_CONTACT, start)
     var incomplete = false
     suspend fun <T> part(block: suspend () -> T): T? = try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) { incomplete = true; null }
     fun file(n: String) = runCatching { SichereDatei(File(store.ordner, n)) }.getOrNull()
-    val cik = part { ipoCik(symbol) } ?: return@withContext ReportAnswer(ReportState.FAILED, start, incomplete = true)
+    // A US ticker leads to the company directly. Others are found by name: many foreign companies file a report with the SEC (form 20-F) under another ticker.
+    // Only the company's own name counts, a quote from the parent's report would be attributed to the wrong company.
+    val list = part { secTickers() } ?: return@withContext ReportAnswer(ReportState.FAILED, start)
+    val cik = (if (usStock) part { ipoCik(symbol) } else null) ?: SecBericht.cikFromList(list, symbol, name) ?: return@withContext ReportAnswer(ReportState.NO_REPORT, start)
     val today = LocalDate.now(ZoneOffset.UTC)
 
     val pay = part { VerguetungAbruf.loadFrom(cik, agent) }

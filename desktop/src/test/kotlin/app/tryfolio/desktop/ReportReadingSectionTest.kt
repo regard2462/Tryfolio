@@ -22,7 +22,8 @@ import app.tryfolio.market.SecBericht
 import app.tryfolio.market.Verguetung
 import app.tryfolio.ui.ReportReadingContent
 import app.tryfolio.ui.TryfolioTheme
-import app.tryfolio.ui.findingText
+import app.tryfolio.ui.alertText
+import app.tryfolio.ui.factRow
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,19 +47,21 @@ class ReportReadingSectionTest {
         filings = listOf(AchtK.Warnzeichen(AchtK.Art.FUEHRUNG, "2026-09-14", AchtK.Rolle.CFO, "", "")),
     )
 
+    private val profile = ReportReading.Profile("Test Instruments AG makes measuring instruments for laboratories and factories.", false, "Kim Doe", 3.4)
+
     @Test fun drawsTheTopics() {
         val before = I18n.lang
         val full = ReportAnswer(ReportState.DONE, sources, "2026-02-20")
         try {
             for ((name, lang, answer) in listOf(
-                Triple("full_de", Lang.DE, full), Triple("full_en", Lang.EN, full), Triple("contact_de", Lang.DE, ReportAnswer(ReportState.NO_CONTACT)), Triple("foreign_de", Lang.DE, ReportAnswer(ReportState.NOT_US)),
+                Triple("full_de", Lang.DE, full), Triple("full_en", Lang.EN, full), Triple("contact_de", Lang.DE, ReportAnswer(ReportState.NO_CONTACT)), Triple("foreign_de", Lang.DE, ReportAnswer(ReportState.NO_REPORT)),
             )) {
                 I18n.lang = lang
-                ReportReading.findings(sources, today, 3.4).forEach { f -> findingText(f).let { assertTrue(f.key, it.isNotBlank()); assertFalse(it, it.contains('{')) } }
-                ImageComposeScene(780, 3000, Density(2f)) {
+                ReportReading.sections(sources, profile, today).flatMap { it.facts }.forEach { f -> (if (f.alert) alertText(f).toList() else factRow(f).let { listOf(it.title, it.value.ifBlank { it.hint }) }).forEach { assertTrue(f.key, it.isNotBlank()); assertFalse(it, it.contains('{')) } }
+                ImageComposeScene(780, 2200, Density(2f)) {
                     TryfolioTheme(lang == Lang.DE) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                            Column { ReportReadingContent(answer, 3.4, setOf(ReportReading.Topic.PRODUCT), today, { it }, {}, {}) { _, _ -> } }
+                            Column { ReportReadingContent(answer, profile, today, "https://example.org", { it }, {}) {} }
                         }
                     }
                 }.use { scene ->

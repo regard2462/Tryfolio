@@ -119,7 +119,6 @@ object Zusammenfuehren {
         watchMeta = neu.watchMeta + alt.watchMeta,
         notizen = mergedNotes(alt.notizen, neu.notizen),
         thesen = mergedTheses(alt.thesen, neu.thesen),
-        ownChecks = OwnChecks.merge(alt.ownChecks, neu.ownChecks),
         depotRegeln = mergedRules(alt.depotRegeln, neu.depotRegeln),
         theseZaehler = TheseZaehler(
             alt.theseZaehler.kaeufe + neu.theseZaehler.kaeufe, alt.theseZaehler.mitThese + neu.theseZaehler.mitThese,

@@ -35,6 +35,9 @@ object Jahresbericht {
         val verfahren: List<Verfahren> = emptyList(),
         // Share of the largest single customer in the revenue of the latest year in percent, 0 if no sentence says so
         val kunde: Int = 0,
+        // Read without chapters (FreeFormReport), for reports whose chapters are not recognized: a sentence on competition and headings of risks, verbatim
+        val wettbewerb: String = "",
+        val risiken: List<String> = emptyList(),
     )
 
     // ------------------------------------------------------------ HTML to text as a stream
@@ -391,7 +394,8 @@ object Jahresbericht {
     // Everything from the text
     fun evaluate(text: String, heute: Int): Befund = parseAuditorChange(text).let {
         val plain = MARKEN.replaceSparingly(text) { m -> m.groupValues[2] }
-        it.copy(verfahren = parseProceedings(plain, heute), kunde = largestCustomer(plain, heute))
+        val free = FreeFormReport.read(plain)
+        it.copy(wettbewerb = free.competition, risiken = free.risks, verfahren = parseProceedings(plain, heute), kunde = largestCustomer(plain, heute))
     }
 
     // ------------------------------------------------------------ Largest customer

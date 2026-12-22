@@ -30,7 +30,7 @@ object JahresberichtAbruf {
     private class Datei(val werte: Map<String, Stand> = emptyMap())
 
     // Increment with every change to the reading rules, then it is read anew
-    private const val LESE_STAND = 2
+    private const val LESE_STAND = 3
     private const val MAX_WERTE = 150
     private const val GUELTIG_MS = 12 * 3_600_000L
     // The size of the list counts the whole filing; the document itself limits the reading (Jahresbericht.MAX_ZEICHEN)
@@ -77,7 +77,8 @@ object JahresberichtAbruf {
                     val t = try {
                         FirmaSec.streamOf(url, kennung) { Jahresbericht.toPlainText(it) } ?: return@withLock null
                     } catch (_: Jahresbericht.ZuGross) { null }
-                    t?.let { Jahresbericht.evaluate(it, heute) }
+                    // The chapters on proceedings are those of a 10-K; in other forms the same words head tables and other notes
+                    t?.let { Jahresbericht.evaluate(it, heute) }?.let { if (jb.form.startsWith("10-K")) it else it.copy(verfahren = emptyList()) }
                 }
                 stand[cik] = Stand(jb.acc, jb.form, jb.eingang, jb.stichtag, dok.datei, LESE_STAND, befund)
                 writeOut(datei)

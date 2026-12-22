@@ -591,8 +591,6 @@ data class Account(
     @SerialName("notizen") val notizen: Map<String, String> = emptyMap(),
     // Since 5.91: investment thesis per security (symbol), the reason for purchase is in notizen.
     @SerialName("thesen") val thesen: Map<String, These> = emptyMap(),
-    // Topics of the annual report the person has checked by hand, per security (symbol).
-    @SerialName("ownChecks") val ownChecks: Map<String, List<OwnCheck>> = emptyMap(),
     // Since 5.91: own portfolio rules, checked as a warning on purchase.
     @SerialName("depotRegeln") val depotRegeln: DepotRegeln = DepotRegeln(),
     // Since 5.91: counters for the evaluation of theses and rules.
@@ -635,14 +633,6 @@ data class Account(
     // Stocks of symbol that cover sold calls.
     fun boundShares(symbol: String): Double = bindungen.filter { it.symbol == symbol }.sumOf { it.stueck }
 }
-
-// A topic of the annual report (ReportReading.Topic by name) checked by hand: day of the tick and filing date of the report it was based on ("" if unknown)
-@Serializable
-data class OwnCheck(
-    @SerialName("topic") val topic: String = "",
-    @SerialName("day") val day: String = "",
-    @SerialName("report") val report: String = "",
-)
 
 // Investment thesis for a security (since 5.91). The reason for purchase is in the security's note (Account.notizen), here
 // are exit condition, upper limit and review date.

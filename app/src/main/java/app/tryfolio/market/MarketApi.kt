@@ -52,6 +52,17 @@ class OhneSecKontakt : IOException("SEC ohne Kontakt")
 class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
 
     companion object {
+        // Chief executive among the officers of the profile (title with CEO or chief executive, not of a division); the salutation is dropped
+        internal fun chiefFrom(profile: JsonObject?): String = (profile?.get("companyOfficers") as? JsonArray).orEmpty().firstNotNullOfOrNull { e ->
+            val o = e as? JsonObject
+            val title = (o?.get("title") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val name = (o?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            if (name.isBlank() || !CHIEF.containsMatchIn(title)) null else name.replace(SALUTATION, "").replace(Regex("\\s+"), " ").trim()
+        }.orEmpty()
+
+        private val CHIEF = Regex("(?i)^(?!.*\\b(?:former|deputy|regional|division|assistant|advisor)\\b).*(?:\\bCEO\\b(?! of\\b)|chief executive officer(?! of\\b)|\\bgroup chief executive\\b)")
+        private val SALUTATION = Regex("^(?:(?:Mr|Ms|Mrs|Dr|Prof|Sir|Dame|Ing|Dipl)\\.? (?:-?Ing\\.? )?)+")
+
         // Maximum number of securities in a spark query (schlusskurse); quoteChunks splits longer lists
         const val SPARK_MAX = 20
         fun quoteChunks(symbole: List<String>): List<List<String>> = symbole.chunked(SPARK_MAX)
@@ -946,6 +957,8 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         val marketCap: Double = 0.0,
         // 5.92: further metrics for the sheet „Alle Kennzahlen“ (fractions in percent as above)
         val mehr: MehrKennzahlen = MehrKennzahlen(),
+        // Name of the chief executive from the company profile, "" if the source names none
+        val chief: String = "",
         // 5.97: expectations for the next quarterly figures and history of the last ones (Quartalsblick)
         val quartal: Quartalsblick.Daten? = null,
         // [0.81] Fields that Yahoo left empty and that are computed from the SEC statements (SecRueckfall.Feld); empty if everything comes from Yahoo
@@ -1155,6 +1168,7 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
             country = str(ap, "country"),
             website = str(ap, "website"),
             irWebsite = str(ap, "irWebsite"),
+            chief = chiefFrom(ap),
             employees = raw(ap, "fullTimeEmployees").toInt(),
             targetPrice = raw(fin, "targetMeanPrice"),
             targetLow = raw(fin, "targetLowPrice"),

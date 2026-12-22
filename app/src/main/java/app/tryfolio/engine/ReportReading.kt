@@ -1,6 +1,5 @@
 package app.tryfolio.engine
 
-import app.tryfolio.data.OwnCheck
 import app.tryfolio.market.AchtK
 import app.tryfolio.market.Auftragsbestand
 import app.tryfolio.market.BerichtText
@@ -11,21 +10,23 @@ import app.tryfolio.market.SecInsider
 import app.tryfolio.market.Verguetung
 import java.time.LocalDate
 
-// What the numbers do not show: product, management, contracts and risks. Collects what the filings of a company say about four questions and marks what stands
-// out. The app does not answer the questions: whether the product is good or the management honest is for the reader to decide, so every topic has a question and
-// can be ticked off by hand (OwnChecks). Pure calculation; nothing is guessed, a missing source leaves its line out.
+// What the numbers do not show: product, management, contracts and risks. Per topic a few facts (name and value) and quotes in the company's own words, first from
+// the filings, where they are missing from the company profile. The app does not judge whether the product is good or the management honest. Pure calculation;
+// nothing is guessed, a missing source leaves its line out.
 object ReportReading {
 
     enum class Topic { PRODUCT, MANAGEMENT, CONTRACTS, RISKS }
 
-    // ALERT: a finding that has cost shareholders money before and should be read first; NOTE: worth knowing
-    enum class Weight { ALERT, NOTE }
+    // key: name of the line in ReportReadingTexts; values are formatted by the interface. alert: has cost shareholders money before. link: address of the filing
+    class Fact(val key: String, val values: List<Any>, val alert: Boolean = false, val link: String = "")
 
-    // key: text in ReportReadingTexts; values are formatted by the interface. quotes: in the company's own words (English)
-    // links: day of a filing and its address
-    class Finding(
-        val topic: Topic, val key: String, val weight: Weight, val values: List<Any> = emptyList(), val quotes: List<String> = emptyList(), val links: List<Pair<String, String>> = emptyList(),
-    )
+    // origin: key of the line that names the source, "" for the annual report
+    class Quote(val text: String, val origin: String = "")
+
+    // new: the quotes are risks that were not in last year's report
+    class Section(val topic: Topic, val facts: List<Fact>, val quotes: List<Quote> = emptyList(), val new: Boolean = false) {
+        val empty: Boolean get() = facts.isEmpty() && quotes.isEmpty()
+    }
 
     // Sources, each null if it was not reachable or the company does not report it
     class Sources(
@@ -39,6 +40,9 @@ object ReportReading {
         val cik: String = "",
     )
 
+    // From the page's profile, not from the filings: description of the business, chief executive, share of the insiders in percent
+    class Profile(val description: String = "", val wikipedia: Boolean = false, val chief: String = "", val insiderShare: Double? = null)
+
     // One customer from this share of revenue is named (the SEC asks companies to report it from 10 %), from CUSTOMER_ALERT it stands out
     const val CUSTOMER_NOTE = 10.0
     const val CUSTOMER_ALERT = 25.0
@@ -49,53 +53,55 @@ object ReportReading {
     const val SEGMENT_NOTE = 50.0
     // Filings of the last twelve months count as current
     private const val RECENT_DAYS = 365L
-    private const val MAX_QUOTES = 3
+    private const val MAX_QUOTES = 4
+    private const val MAX_FILINGS = 3
 
-    // insiderShare: share of the insiders in the company in percent; it comes with the page's profile, not from the filings
-    fun findings(s: Sources, today: LocalDate, insiderShare: Double? = null): List<Finding> {
-        val out = ArrayList<Finding>()
-        fun add(t: Topic, key: String, w: Weight, values: List<Any> = emptyList(), quotes: List<String> = emptyList(), links: List<Pair<String, String>> = emptyList()) {
-            out += Finding(t, key, w, values, quotes, links)
-        }
-        fun links(l: List<AchtK.Warnzeichen>) = l.sortedBy { it.tag }.takeLast(MAX_QUOTES).map { it.tag to if (s.cik.isBlank()) "" else SecInsider.filingArchiveUrl(s.cik, it.accession, it.datei) }
+    // The four topics in fixed order, also the empty ones
+    fun sections(s: Sources, p: Profile, today: LocalDate): List<Section> {
         val recent = s.filings.filter { f -> runCatching { LocalDate.parse(f.tag) }.getOrNull()?.let { !it.isBefore(today.minusDays(RECENT_DAYS)) } == true }
+        fun filings(l: List<AchtK.Warnzeichen>, key: (AchtK.Warnzeichen) -> String) = l.sortedByDescending { it.tag }.take(MAX_FILINGS).map {
+            Fact(key(it), listOf(it.tag), true, if (s.cik.isBlank()) "" else SecInsider.filingArchiveUrl(s.cik, it.accession, it.datei))
+        }
+        return listOf(product(s, p), management(s, p, filings(recent.filter { it.art == AchtK.Art.FUEHRUNG && it.rolle in LEADERS }) { "leaves." + it.rolle.name }),
+            contracts(s, filings(recent.filter { it.art == AchtK.Art.KUENDIGUNG }) { "cancelled" }), risks(s))
+    }
 
-        // Product: what the company sells, how much hangs on the largest segment, who competes
-        s.text?.geschaeft?.takeIf { it.isNotEmpty() }?.let { add(Topic.PRODUCT, "business", Weight.NOTE, quotes = it.take(MAX_QUOTES)) }
+    private fun product(s: Sources, p: Profile): Section {
+        val facts = ArrayList<Fact>()
         s.report?.let { r ->
             val largest = r.segmente.maxByOrNull { it.w }
             val sum = r.segmente.sumOf { it.w }
-            if (largest != null && r.segmente.size >= 2 && sum > 0.0 && largest.w / sum * 100.0 >= SEGMENT_NOTE)
-                add(Topic.PRODUCT, "segment", Weight.NOTE, listOf(largest.l.ifBlank { largest.n }, largest.w / sum * 100.0))
+            if (largest != null && r.segmente.size >= 2 && sum > 0.0 && largest.w / sum * 100.0 >= SEGMENT_NOTE) facts += Fact("segment", listOf(largest.l.ifBlank { largest.n }, largest.w / sum * 100.0))
         }
-        s.text?.let { t ->
-            if (t.wettbewerber.isNotEmpty()) add(Topic.PRODUCT, "competitors", Weight.NOTE, listOf(t.wettbewerber.joinToString(", ")))
-            else if (t.wettbewerbSatz.isNotBlank()) add(Topic.PRODUCT, "competition", Weight.NOTE, quotes = listOf(t.wettbewerbSatz))
-        }
+        val named = s.text?.wettbewerber.orEmpty()
+        if (named.isNotEmpty()) facts += Fact("competitors", listOf(named.joinToString(", ")))
+        val business = s.text?.geschaeft.orEmpty().map { Quote(it) }.ifEmpty { listOfNotNull(firstSentence(p.description)?.let { Quote(it, if (p.wikipedia) "from.wikipedia" else "from.profile") }) }
+        val competition = if (named.isNotEmpty()) "" else s.text?.wettbewerbSatz.orEmpty().ifBlank { s.findings?.wettbewerb.orEmpty() }
+        return Section(Topic.PRODUCT, facts, (business + Quote(competition)).filter { it.text.isNotBlank() }.take(MAX_QUOTES))
+    }
 
-        // Management: who leaves, pay against the stock, own stake
-        // The app recognizes departures, not a successor or a return; the text says so and leads to every filing
-        recent.filter { it.art == AchtK.Art.FUEHRUNG && it.rolle in LEADERS }.takeIf { it.isNotEmpty() }?.let { l ->
-            val ceo = l.any { it.rolle != AchtK.Rolle.CFO }
-            val cfo = l.any { it.rolle != AchtK.Rolle.CEO }
-            add(Topic.MANAGEMENT, "leaves." + (if (ceo && cfo) "CEO_CFO" else if (ceo) "CEO" else "CFO"), Weight.ALERT, links = links(l))
-        }
-        s.pay?.let { p ->
-            val now = p.aktuell
-            val before = p.jahre.firstOrNull { it.jahr == now.jahr - 1 }?.ceo?.takeIf { it > 0.0 }
-            val pay = now.ceo
-            if (pay != null) {
-                val change = before?.let { (pay / it - 1.0) * 100.0 }
-                val stock = now.rendite
-                if (change != null && stock != null) {
-                    val alert = change >= PAY_UP && stock <= STOCK_DOWN
-                    add(Topic.MANAGEMENT, if (alert) "pay.against" else "pay.both", if (alert) Weight.ALERT else Weight.NOTE, listOf(now.jahr, pay, change, stock))
-                } else add(Topic.MANAGEMENT, "pay", Weight.NOTE, listOf(now.jahr, pay))
-            }
-        }
-        insiderShare?.takeIf { it > 0.0 && it <= 100.0 }?.let { add(Topic.MANAGEMENT, "stake", Weight.NOTE, listOf(it)) }
+    // First sentence of a description, null if there is none that ends
+    internal fun firstSentence(description: String): String? =
+        BerichtText.sentencesOf(description.replace(Regex("\\s+"), " ").trim()).firstOrNull()?.takeIf { it.length in 30..600 && it.last() in ".!?" }
 
-        // Contracts: dependence on customers, committed revenue, cancelled agreements
+    private fun management(s: Sources, p: Profile, leaves: List<Fact>): Section {
+        val facts = ArrayList(leaves)
+        if (p.chief.isNotBlank()) facts += Fact("chief", listOf(p.chief))
+        s.pay?.let { pay ->
+            val now = pay.aktuell
+            val amount = now.ceo ?: return@let
+            val change = pay.jahre.firstOrNull { it.jahr == now.jahr - 1 }?.ceo?.takeIf { it > 0.0 }?.let { (amount / it - 1.0) * 100.0 }
+            val stock = now.rendite
+            facts += Fact("pay", listOfNotNull(now.jahr, amount, change))
+            // A line of its own only if pay and stock went in opposite directions
+            if (change != null && stock != null && change >= PAY_UP && stock <= STOCK_DOWN) facts += Fact("pay.stock", listOf(now.jahr, stock), true)
+        }
+        p.insiderShare?.takeIf { it > 0.0 && it <= 100.0 }?.let { facts += Fact("stake", listOf(it)) }
+        return Section(Topic.MANAGEMENT, facts)
+    }
+
+    private fun contracts(s: Sources, cancelled: List<Fact>): Section {
+        val facts = ArrayList(cancelled)
         // Customers by name (k = 0), as "customer A" (k = 1) and as a group with a count (k = 2); w is the share of revenue (0 to 1). Some companies state it only
         // in a sentence of the report.
         val customers = s.report?.kunden.orEmpty()
@@ -103,54 +109,25 @@ object ReportReading {
         val share = maxOf((largest?.w ?: 0.0) * 100.0, s.findings?.kunde?.toDouble() ?: 0.0)
         if (share in CUSTOMER_NOTE..100.0) {
             val named = largest?.takeIf { it.k == 0 && it.w * 100.0 >= share }?.let { it.l.ifBlank { it.n } }
-            add(Topic.CONTRACTS, if (named != null) "customer.name" else "customer", if (share >= CUSTOMER_ALERT) Weight.ALERT else Weight.NOTE, listOfNotNull(share, named))
+            facts += Fact("customer", listOfNotNull(share, named), share >= CUSTOMER_ALERT)
         }
-        customers.filter { it.k == 2 && it.w > 0.0 && it.w <= 1.0 }.minByOrNull { it.nr.toIntOrNull() ?: Int.MAX_VALUE }?.takeIf { it.nr.isNotBlank() }?.let {
-            add(Topic.CONTRACTS, "customers", Weight.NOTE, listOf(it.nr, it.w * 100.0))
-        }
-        s.backlog?.let { b ->
-            val change = b.aenderung
-            if (change == null) add(Topic.CONTRACTS, "backlog", Weight.NOTE, listOf(b.aktuell.wert))
-            else add(Topic.CONTRACTS, "backlog.change", if (change <= BACKLOG_DOWN) Weight.ALERT else Weight.NOTE, listOf(b.aktuell.wert, change))
-        }
-        recent.filter { it.art == AchtK.Art.KUENDIGUNG }.takeIf { it.isNotEmpty() }?.let { add(Topic.CONTRACTS, "cancelled", Weight.ALERT, links = links(it)) }
-
-        // Risks: the auditor's doubts first, then what is new compared with last year
-        s.findings?.let { f ->
-            if (f.zweifel) add(Topic.RISKS, "doubt", Weight.ALERT)
-            if (f.schwaeche) add(Topic.RISKS, "weakness", Weight.ALERT)
-        }
-        val compared = s.risks?.takeIf { it.art == RisikoVergleich.Status.OK }
-        if (compared != null && compared.neu.isNotEmpty()) add(Topic.RISKS, "new." + countKey(compared.neu.size), Weight.NOTE, listOf(compared.neu.size), compared.neu.take(MAX_QUOTES))
-        else {
-            if (compared != null) add(Topic.RISKS, "same", Weight.NOTE)
-            s.text?.risiken?.takeIf { it.isNotEmpty() }?.let { add(Topic.RISKS, "first", Weight.NOTE, quotes = it.take(MAX_QUOTES)) }
-        }
-        s.findings?.verfahren?.takeIf { it.isNotEmpty() }?.let { add(Topic.RISKS, "case." + countKey(it.size), Weight.NOTE, listOf(it.size), it.map { v -> v.titel }.take(MAX_QUOTES)) }
-
-        // Within a topic what stands out comes first
-        return out.sortedWith(compareBy({ it.topic }, { it.weight }))
+        customers.filter { it.k == 2 && it.w > 0.0 && it.w <= 1.0 && it.nr.isNotBlank() }.minByOrNull { it.nr.toIntOrNull() ?: Int.MAX_VALUE }?.let { facts += Fact("customers", listOf(it.nr, it.w * 100.0)) }
+        s.backlog?.let { b -> facts += Fact("backlog", listOfNotNull(b.aktuell.wert, b.aenderung), (b.aenderung ?: 0.0) <= BACKLOG_DOWN) }
+        return Section(Topic.CONTRACTS, facts)
     }
 
-    // One, all of them shown, or only the first of many
-    private fun countKey(n: Int) = if (n == 1) "1" else if (n <= MAX_QUOTES) "all" else "n"
+    private fun risks(s: Sources): Section {
+        val facts = ArrayList<Fact>()
+        s.findings?.let { f ->
+            if (f.zweifel) facts += Fact("doubt", emptyList(), true)
+            if (f.schwaeche) facts += Fact("weakness", emptyList(), true)
+            if (f.verfahren.isNotEmpty()) facts += Fact("cases", listOf(f.verfahren.size))
+        }
+        val new = s.risks?.takeIf { it.art == RisikoVergleich.Status.OK }?.neu.orEmpty()
+        val named = s.text?.risiken.orEmpty().ifEmpty { s.findings?.risiken.orEmpty() }
+        return if (new.isNotEmpty()) Section(Topic.RISKS, facts, new.take(MAX_QUOTES).map { Quote(it) }, true)
+        else Section(Topic.RISKS, facts, named.take(MAX_QUOTES).map { Quote(it) })
+    }
 
     private val LEADERS = setOf(AchtK.Rolle.CEO, AchtK.Rolle.CFO, AchtK.Rolle.CEO_CFO)
-}
-
-// Topics the reader has ticked off, per security. A newer annual report opens them again: what was checked a year ago is no longer checked.
-object OwnChecks {
-    // report: filing date of the latest annual report, "" if unknown (then a tick stays valid)
-    fun valid(checks: List<OwnCheck>, report: String): Set<ReportReading.Topic> =
-        checks.filter { report.isBlank() || it.report.isBlank() || it.report >= report }.mapNotNull { c -> ReportReading.Topic.entries.firstOrNull { it.name == c.topic } }.toSet()
-
-    fun toggle(all: Map<String, List<OwnCheck>>, symbol: String, topic: ReportReading.Topic, on: Boolean, day: String, report: String): Map<String, List<OwnCheck>> {
-        val rest = all[symbol].orEmpty().filter { it.topic != topic.name }
-        val now = if (on) rest + OwnCheck(topic.name, day, report) else rest
-        return if (now.isEmpty()) all - symbol else all + (symbol to now)
-    }
-
-    // Two portfolios become one: per topic the later tick applies
-    fun merge(a: Map<String, List<OwnCheck>>, b: Map<String, List<OwnCheck>>): Map<String, List<OwnCheck>> =
-        (a.keys + b.keys).associateWith { s -> (a[s].orEmpty() + b[s].orEmpty()).groupBy { it.topic }.map { (_, l) -> l.maxBy { it.day } } }
 }
