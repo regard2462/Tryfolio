@@ -30,7 +30,6 @@ import app.tryfolio.i18n.OverviewTexts
 import app.tryfolio.i18n.S
 import app.tryfolio.marketAround
 import app.tryfolio.market.MarketApi
-import kotlin.math.abs
 
 // The overall picture near the top of a stock's page: strongest points for and against with their evidence, the largest risk, the market around the company and
 // whether the growth in the price fits it. Points and weights are those of "Für und Wider" further down, the valuation is that of the models section.
@@ -91,10 +90,12 @@ internal fun OverviewCard(
         }
 
         Text(ov("market"), style = smallHeadingStyle(), modifier = side.padding(top = 14.dp, bottom = 2.dp))
-        Text(marketText(around) { v, w -> seite.compacted(v, w) }, style = MaterialTheme.typography.bodyMedium, color = if (market == null) grey else MaterialTheme.colorScheme.onSurface, modifier = side)
+        if (market == null) Text(marketStatus(around), style = MaterialTheme.typography.bodyMedium, color = grey, modifier = side)
+        marketRows(around) { v, w -> seite.compacted(v, w) }.forEach { KeyValueRow(it.label, it.value, hint = it.hint) }
         if (required != null && market != null) {
             Text(ov("priced"), style = smallHeadingStyle(), modifier = side.padding(top = 12.dp, bottom = 2.dp))
-            Text(requiredText(required, market.share), style = MaterialTheme.typography.bodyMedium, modifier = side)
+            Text(requiredVerdict(required), style = MaterialTheme.typography.bodyMedium, modifier = side)
+            requiredRows(required, market.share).forEach { KeyValueRow(it.label, it.value, hint = it.hint) }
         }
         // While the market is loading, nothing is reported as missing
         if (around != null) Text(
@@ -110,27 +111,37 @@ internal fun OverviewCard(
     }
 }
 
-// Size, growth and share in up to four sentences
-internal fun marketText(around: MarketAround?, money: (Double, String) -> String): String {
-    val m = around?.market ?: return ov(if (around == null) "m.loading" else if (around.failed) "m.failed" else "m.none")
+internal class FigureRow(val label: String, val value: String, val hint: String?)
+
+// Shares below 5 % with one decimal place
+private fun sharePct(v: Double) = Fmt.pct(v * 100.0, if (v < 0.05) 1 else 0)
+
+private fun marketStatus(around: MarketAround?): String = ov(if (around == null) "m.loading" else if (around.failed) "m.failed" else "m.none")
+
+// Size, growth and share, up to four rows; empty without a market
+internal fun marketRows(around: MarketAround?, money: (Double, String) -> String): List<FigureRow> {
+    val m = around?.market ?: return emptyList()
     val years = m.years
     val growth = m.growth
     val before = m.shareBefore
-    fun share(v: Double) = Fmt.pct(v * 100.0, if (v < 0.05) 1 else 0)
     return listOfNotNull(
-        ov("m.size", m.companies.toString(), money(m.size, around.currency)),
-        if (years != null && growth != null) ov(if (growth >= 0.0) "m.grew" else "m.shrank", years.toString(), Fmt.pct(abs(growth), 0)) else null,
-        around.expected?.let { ov("m.expected", Fmt.signedPct(it.first, 0)) },
-        if (years != null && before != null) ov("m.shareBefore", share(m.share), years.toString(), share(before)) else ov("m.share", share(m.share)),
-    ).joinToString(" ")
+        FigureRow(ov("m.size"), money(m.size, around.currency), ov("m.size.sub", m.companies.toString())),
+        if (years != null && growth != null) FigureRow(ov("m.grew"), Fmt.signedPct(growth, 0), ov("m.grew.sub", years.toString())) else null,
+        around.expected?.let { FigureRow(ov("m.expected"), Fmt.signedPct(it.first, 0), ov("m.expected.sub")) },
+        FigureRow(ov("m.share"), sharePct(m.share), if (years != null && before != null) ov("m.share.sub", years.toString(), sharePct(before)) else null),
+    )
 }
 
-internal fun requiredText(r: MarketEnvironment.Required, share: Double): String {
-    fun pct(v: Double) = Fmt.pct(v * 100.0, if (v < 0.05) 1 else 0)
-    val basis = ov(if (r.atLeast) "p.factorOver" else "p.factor", Fmt.num(r.earnings, 1), Fmt.num(r.market, 1))
-    // The verdict first, then the figures behind it
-    val verdict = if (r.share > 1.0) ov("p.whole") else ov("p." + r.demand.name, pct(share), pct(r.share))
-    return "$verdict $basis"
+internal fun requiredVerdict(r: MarketEnvironment.Required): String = ov(if (r.share > 1.0) "p.whole" else "p." + r.demand.name)
+
+// The figures behind the verdict. atLeast: the price asks for more than the model can express, so earnings and share are lower limits
+internal fun requiredRows(r: MarketEnvironment.Required, share: Double): List<FigureRow> {
+    fun limit(v: String) = if (r.atLeast) ov("p.over", v) else v
+    return listOf(
+        FigureRow(ov("p.need"), if (r.share > 1.0) ov("p.over", Fmt.pct(100.0, 0)) else limit(sharePct(r.share)), ov("p.need.sub", sharePct(share))),
+        FigureRow(ov("p.earnings"), limit(ov("p.times", Fmt.num(r.earnings, 1))), ov("p.earnings.sub")),
+        FigureRow(ov("p.pace"), ov("p.times", Fmt.num(r.market, 1)), ov("p.pace.sub")),
+    )
 }
 
 @Composable

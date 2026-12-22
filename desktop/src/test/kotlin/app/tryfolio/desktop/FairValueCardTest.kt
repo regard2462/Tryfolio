@@ -32,6 +32,8 @@ import app.tryfolio.ui.OverviewCard
 import app.tryfolio.ui.SeitenWaehrung
 import app.tryfolio.ui.TryfolioTheme
 import app.tryfolio.ui.impliedGrowthText
+import app.tryfolio.ui.marketRows
+import app.tryfolio.ui.requiredRows
 import app.tryfolio.ui.uncertaintyText
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
@@ -104,7 +106,7 @@ class FairValueCardTest {
         try {
             for ((name, lang, around) in listOf(Triple("full_de", Lang.DE, market), Triple("full_en", Lang.EN, market), Triple("none_de", Lang.DE, MarketAround(null, "", null, false)))) {
                 I18n.lang = lang
-                ImageComposeScene(780, 1900, Density(2f)) {
+                ImageComposeScene(780, 2500, Density(2f)) {
                     TryfolioTheme(lang == Lang.DE) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                             Column { OverviewCard(scale, around, state(330.0), quote, MarketApi.Profile(financialCurrency = "USD"), SeitenWaehrung("USD", emptyMap())) {} }
@@ -117,7 +119,14 @@ class FairValueCardTest {
                 }
             }
         } finally { I18n.lang = before }
-        assertNotNull(MarketEnvironment.required(0.12, 7.0, state(330.0).lage.eingabe))
+        val required = MarketEnvironment.required(0.12, 7.0, state(330.0).lage.eingabe)
+        assertNotNull(required)
+        assertEquals(3, requiredRows(required!!, 0.12).size)
+        assertEquals(4, marketRows(market) { v, w -> "$v $w" }.size)
+        // Without a market no rows, without past years only size and share
+        assertTrue(marketRows(null) { v, w -> "$v $w" }.isEmpty())
+        val young = MarketAround(MarketEnvironment.Market(5, 1e9, 0.2, null, null, null), "USD", null, false)
+        assertEquals(listOf(true, false), marketRows(young) { v, w -> "$v $w" }.map { it.hint != null })
     }
 
     // The look back opens on a tap; the bundled result can be read and every verdict has its texts

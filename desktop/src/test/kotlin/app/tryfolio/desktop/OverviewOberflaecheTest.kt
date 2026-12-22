@@ -6,7 +6,7 @@ import app.tryfolio.data.WidgetZiel
 import app.tryfolio.i18n.OverviewTexts
 import app.tryfolio.i18n.S
 import app.tryfolio.marketAround
-import app.tryfolio.ui.marketText
+import app.tryfolio.ui.marketRows
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +26,7 @@ class OverviewOberflaecheTest : RundgangBasis("overview.txt") {
             timeOf(15_000)
             val industry = runBlocking { c.state.storedProfile(symbol) }?.wert?.industry.orEmpty()
             val around = runBlocking { c.state.marketAround(symbol, symbol, industry) }
-            jotDown("$symbol, $industry: " + marketText(around) { v, w -> "%.1f Mrd. %s".format(v / 1e9, w) })
+            jotDown("$symbol, $industry: " + marketRows(around) { v, w -> "%.1f Mrd. %s".format(v / 1e9, w) }.joinToString { r -> r.label + " " + r.value })
             scrollToNode(OverviewTexts.t("title"), anker = S.indButton)
             assertTrue("Gesamtbild $symbol", da(OverviewTexts.t("title")))
             assertTrue("Marktumfeld $symbol", awaitText(OverviewTexts.t("market"), ms = 20_000))
