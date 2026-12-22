@@ -98,9 +98,9 @@ class Fassung082BerichtWaageTest {
 
     @Test fun mainReasonOfVerdictIsInProOrCon() {
         val w = ExportDaten.WaageDaten(60, listOf(ExportDaten.WaagePunkt(true, 1.5, "Wachstum"), ExportDaten.WaagePunkt(false, 0.5, "Insider verkaufen")))
-        val teuer = ExportSchnellblick.calculate(verdictData(-0.189, w), true)
+        val teuer = ExportSchnellblick.calculate(verdictData(-0.489, w), true)
         assertTrue(teuer.kontra.first().contains("über dem Median"))
-        assertTrue(teuer.kontra.first().contains("18,9"))
+        assertTrue(teuer.kontra.first().contains("48,9"))
         assertEquals("Wachstum", teuer.pro.first())
         val billig = ExportSchnellblick.calculate(verdictData(0.374, w), true)
         assertTrue(billig.pro.first().contains("unter dem Median"))
@@ -109,5 +109,10 @@ class Fassung082BerichtWaageTest {
         assertEquals(listOf("Wachstum"), nah.pro)
         assertEquals(listOf("Insider verkaufen"), nah.kontra)
         assertNull(ExportSchnellblick.medianScalePoint(verdictData(0.05, w), true))
+        // the usual distance speaks neither for nor against, the limits are those of the rating
+        assertNull(ExportSchnellblick.medianScalePoint(verdictData(-Bewertungsmodelle.USUAL_ABOVE / 100.0, w), true))
+        assertNull(ExportSchnellblick.medianScalePoint(verdictData(-0.399, w), true))
+        assertEquals(false, ExportSchnellblick.medianScalePoint(verdictData(-0.40, w), true)?.first)
+        assertEquals(true, ExportSchnellblick.medianScalePoint(verdictData(0.10, w), true)?.first)
     }
 }

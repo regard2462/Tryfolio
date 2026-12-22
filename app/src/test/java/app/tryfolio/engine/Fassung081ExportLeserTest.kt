@@ -198,11 +198,17 @@ class Fassung081ExportLeserTest {
         assertTrue(en.contains("351.70 USD"))
     }
 
-    @Test fun quickViewMarginAndGrowthUseOneReference() {
+    @Test fun quickViewDoesNotCountTheUsualDistance() {
         val d = appleExportData()
         val sb = ExportSchnellblick.calculate(d, true)
-        // contra: "price 31 % above the median", the same number as the margin of safety
-        assertTrue(sb.kontra.any { it == ExportTexte.text(true, "pk.modelleKontra", listOf("30,9 %")) })
+        // price 30.9 % above the median: usual, so no point against the stock
+        assertEquals(-0.309, d.urteil!!.sicherheitsmarge!!, 0.001)
+        assertTrue(sb.kontra.none { it.contains("Median der Bewertungsmodelle") })
+        // clearly more than usual: a point against, with the same number as the margin of safety
+        val expensive = ExportSchnellblick.calculate(
+            ExportDaten(symbol = "TST", name = "T", kurs = 160.9, urteil = ExportDaten.Urteil("Überbewertet", 100.0, -0.609, "", "Median")), true,
+        )
+        assertTrue(expensive.kontra.any { it == ExportTexte.text(true, "pk.modelleKontra", listOf("60,9 %")) })
     }
 
     @Test fun fundSummaryWithMetricsAndBars() {

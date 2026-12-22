@@ -36,12 +36,17 @@ object ExportSchnellblick {
         return Ergebnis(pro, kontra)
     }
 
-    // distance of the price from the median of the models from 10 %: (for yes/no, text); null without a sound verdict or for a small distance
+    // Distance of the price from the median of the models from which it is a point for or against, as fractions. The same limits as in the rating: a price above the
+    // median is the normal case (Bewertungsmodelle.USUAL_ABOVE) and speaks against the stock only from where it can count as overvalued.
+    private const val MODELS_PRO_FROM = Bewertungsmodelle.KAUFEN_AB / 100.0
+    private const val MODELS_CONTRA_FROM = -Bewertungsmodelle.SPANNE_MARGE_MIN / 100.0
+
+    // point from the distance to the median of the models: (for yes/no, text); null without a sound verdict or for a usual distance
     internal fun medianScalePoint(d: ExportDaten, de: Boolean): Pair<Boolean, String>? {
         val u = d.urteil?.takeIf { it.einstufung.isNotBlank() } ?: return null
         val s = u.sicherheitsmarge?.takeIf { it.isFinite() } ?: return null
-        return if (s >= 0.10) true to ExportTexte.text(de, "pk.modellePro", listOf(ExportFormat.smartShare(s, de)))
-        else if (s <= -0.10) false to ExportTexte.text(de, "pk.modelleKontra", listOf(ExportFormat.smartShare(-s, de)))
+        return if (s >= MODELS_PRO_FROM) true to ExportTexte.text(de, "pk.modellePro", listOf(ExportFormat.smartShare(s, de)))
+        else if (s <= MODELS_CONTRA_FROM) false to ExportTexte.text(de, "pk.modelleKontra", listOf(ExportFormat.smartShare(-s, de)))
         else null
     }
 
@@ -83,8 +88,8 @@ object ExportSchnellblick {
         // models: margin of safety
         d.urteil?.sicherheitsmarge?.let { s ->
             // the same number as the margin of safety in the verdict box: distance of the price from the median of the models, in percent of the median
-            if (s >= 0.10) pro += Punkt(s, t("pk.modellePro", ExportFormat.smartShare(s, de)))
-            else if (s <= -0.10) kontra += Punkt(-s, t("pk.modelleKontra", ExportFormat.smartShare(-s, de)))
+            if (s >= MODELS_PRO_FROM) pro += Punkt(s, t("pk.modellePro", ExportFormat.smartShare(s, de)))
+            else if (s <= MODELS_CONTRA_FROM) kontra += Punkt(-s, t("pk.modelleKontra", ExportFormat.smartShare(-s, de)))
         }
         // analysts: grade and mean target against the price
         d.analysten?.takeIf { it.anzahl >= 5 }?.let { a ->

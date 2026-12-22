@@ -262,14 +262,14 @@ class Fassung081ExportTest {
         val schlecht = ExportDaten(
             symbol = "TST", name = "T", waehrung = "USD", kurs = 100.0,
             multiplikatoren = ExportDaten.Multiplikatoren(kgv = 60.0),
-            urteil = ExportDaten.Urteil("Verkaufen", 80.0, -0.20, "Bewertung ueber dem Modellwert", "Mittel"),
+            urteil = ExportDaten.Urteil("Verkaufen", 64.0, -0.5625, "Bewertung ueber dem Modellwert", "Mittel"),
             landRisiko = ExportDaten.LandDaten("Land", 30.0),
             szenarien = ExportDaten.SzenarienDaten(emptyList(), listOf(ExportDaten.Krise("Krise", "2022", -0.5, -0.25)), null),
         )
         val k = ExportSchnellblick.calculate(schlecht, true)
         assertTrue(k.pro.isEmpty())
         assertTrue(k.kontra.contains(pro(true, "pk.kgvHoch", "60,0")))
-        assertTrue(k.kontra.contains(pro(true, "pk.modelleKontra", "20 %")))
+        assertTrue(k.kontra.contains(pro(true, "pk.modelleKontra", "56,3 %")))
         assertTrue(k.kontra.contains(pro(true, "pk.landKontra", "30")))
         assertTrue(k.kontra.contains(pro(true, "pk.krisenKontra", "50 %")))
         val verkaeufer = ExportDaten(symbol = "TST", name = "T", insider = List(4) { ExportDaten.InsiderZeile("2026-10-0" + (it + 1), "P" + it, "CEO", false, 1.0) })
