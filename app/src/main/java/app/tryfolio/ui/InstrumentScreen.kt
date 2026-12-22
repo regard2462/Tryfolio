@@ -1293,6 +1293,13 @@ fun InstrumentScreen(
                 }
             }
 
+            // What the numbers do not show: product, management, contracts and risks from the filings, read only when expanded
+            if (aktie && !extern) item(key = "report-reading", contentType = "karte") {
+                CloseSection(nachChart == "report-reading") {
+                    ReportReadingSection(state, symbol, name, profile?.mehr?.insider, account.ownChecks[symbol].orEmpty(), usWert, merker, onOpenRoute)
+                }
+            }
+
             // Fair value at a glance: price against the model families and the analysts, and the growth the price assumes. The details stay in the models section.
             if (aktie && !extern && profile != null) item(key = "fair-value", contentType = "karte") {
                 CloseSection(nachChart == "fair-value") {

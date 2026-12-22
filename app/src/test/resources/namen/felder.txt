@@ -83,6 +83,7 @@ data.Account wiederanlage: LinkedHashMap<String,Boolean> optional
 data.Account herkunftWahl: LinkedHashMap<String,String> optional
 data.Account bindungen: ArrayList<data.Bindung> optional
 data.Account cfds: ArrayList<data.CfdPosition> optional
+data.Account ownChecks: LinkedHashMap<String,ArrayList<data.OwnCheck>> optional
 data.Backup$DepotSicherung id: String
 data.Backup$DepotSicherung name: String
 data.Backup$DepotSicherung account: data.Account
@@ -252,6 +253,9 @@ data.Order reason: String optional
 data.Order paar: String optional
 data.Order limitAnzeige: Double optional
 data.Order limitWaehrung: String optional
+data.OwnCheck topic: String optional
+data.OwnCheck day: String optional
+data.OwnCheck report: String optional
 data.Position key: String
 data.Position name: String
 data.Position symbol: String

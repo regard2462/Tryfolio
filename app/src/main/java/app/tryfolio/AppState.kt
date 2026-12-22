@@ -5797,6 +5797,12 @@ class AppState(
         store.update { it.copy(notizen = if (t.isEmpty()) it.notizen - symbol else it.notizen + (symbol to t)) }
     }
 
+    // Tick a topic of the annual report as checked by hand, or take the tick back. report: filing date of the report, "" if unknown
+    fun setOwnCheck(symbol: String, topic: app.tryfolio.engine.ReportReading.Topic, on: Boolean, report: String) {
+        val day = java.time.LocalDate.now().toString()
+        store.update { it.copy(ownChecks = app.tryfolio.engine.OwnChecks.toggle(it.ownChecks, symbol, topic, on, day, report)) }
+    }
+
     // ------------------------------------------------------------ Investment thesis and own rules (since 5.91)
 
     // After a purchase or a buy order: save the thesis (reason for buying into the note of the security) and count.
