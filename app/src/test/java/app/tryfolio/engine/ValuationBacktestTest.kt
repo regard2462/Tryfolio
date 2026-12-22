@@ -246,16 +246,28 @@ class ValuationBacktestTest {
         assertEquals(-0.05, r.rating("HALTEN", 12)!!.excess, 1e-9)
         assertEquals(1.0 / 3.0, r.rating("HALTEN", 12)!!.ahead, 1e-9)
         assertNull(r.rating("VERKAUFEN", 12))
+        assertEquals(mapOf("KAUFEN" to 0.25, "HALTEN" to 0.75, "VERKAUFEN" to 0.0), r.shares)
     }
 
     @Test fun evidenceNeedsBothParts() {
-        fun e(v: Double, s: Double, b: Double?, a: Double?) = ValuationBacktestStats.evidenceOf(v, s, b, a)
-        assertEquals(ValuationBacktestStats.Evidence.PROVEN, e(0.04, 0.02, 0.05, 0.03))
-        assertEquals(ValuationBacktestStats.Evidence.PROVEN, e(-0.04, 0.02, -0.05, -0.03))
+        fun e(v: Double, s: Double, b: Double?, a: Double?, days: Int = 240) = ValuationBacktestStats.evidenceOf(v, s, b, a, days, 12)
+        assertEquals(ValuationBacktestStats.Evidence.PROVEN, e(0.05, 0.02, 0.05, 0.03))
+        assertEquals(ValuationBacktestStats.Evidence.PROVEN, e(-0.05, 0.02, -0.05, -0.03))
         assertEquals(ValuationBacktestStats.Evidence.UNPROVEN, e(0.04, 0.03, 0.05, 0.03))
         assertEquals(ValuationBacktestStats.Evidence.UNPROVEN, e(0.04, 0.01, 0.09, -0.01))
         assertEquals(ValuationBacktestStats.Evidence.UNPROVEN, e(0.04, 0.01, 0.04, null))
         assertEquals(ValuationBacktestStats.Evidence.UNPROVEN, e(0.0, 0.0, 0.0, 0.0))
+        // the same distance of 2.5 errors with 36 days (three periods, limit 4.30) is not enough
+        assertEquals(ValuationBacktestStats.Evidence.UNPROVEN, e(0.05, 0.02, 0.05, 0.03, 36))
+    }
+
+    @Test fun fewIndependentPeriodsNeedMoreDistance() {
+        // 119 days with five years each: one full period, hardly two
+        assertEquals(Double.POSITIVE_INFINITY, ValuationBacktestStats.provenFrom(119, 60), 0.0)
+        assertEquals(12.71, ValuationBacktestStats.provenFrom(120, 60), 0.0)
+        assertEquals(4.30, ValuationBacktestStats.provenFrom(143, 36), 0.0)
+        assertEquals(2.18, ValuationBacktestStats.provenFrom(167, 12), 0.0)
+        assertEquals(2.13, ValuationBacktestStats.provenFrom(1000, 12), 0.0)
     }
 
     @Test fun fileAndReturnPerYear() {

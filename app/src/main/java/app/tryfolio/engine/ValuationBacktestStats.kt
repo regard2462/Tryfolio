@@ -30,8 +30,15 @@ object ValuationBacktestStats {
     const val MIN_GROUP = 5
     // A result needs this many days
     const val MIN_DAYS = 24
-    // Distance from zero in standard errors from which a result counts as proven
-    const val PROVEN_T = 2.0
+    // Distance from zero in standard errors from which a result counts as proven (chance of 5 % for a result that is none), by the number of periods that do not
+    // overlap: monthly days with a return over five years contain hardly more than two independent periods in twelve years, and with so few the standard error
+    // itself is uncertain. Values of the t distribution with periods minus one degrees of freedom; index 0 stands for one degree.
+    private val T_LIMITS = doubleArrayOf(12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13)
+
+    fun provenFrom(days: Int, months: Int): Double {
+        val free = days / months - 1
+        return if (free < 1) Double.POSITIVE_INFINITY else T_LIMITS[minOf(free, T_LIMITS.size) - 1]
+    }
 
     const val FAIR = "FAIR"
     const val PLAIN = "PLAIN"
@@ -44,7 +51,7 @@ object ValuationBacktestStats {
         val year: Int get() = LocalDate.ofEpochDay(day).year
     }
 
-    // PROVEN: at least PROVEN_T standard errors from zero and the same sign before and from SPLIT_YEAR on
+    // PROVEN: at least provenFrom standard errors from zero and the same sign before and from SPLIT_YEAR on
     enum class Evidence { PROVEN, UNPROVEN }
 
     // correlation: mean rank correlation; before and since: the same in the two parts; positive: share of the days above zero; stocks: mean per day;
@@ -54,7 +61,7 @@ object ValuationBacktestStats {
         val name: String, val months: Int, val correlation: Double, val error: Double, val days: Int, val stocks: Int, val positive: Double,
         val before: Double? = null, val since: Double? = null, val spread: Double? = null,
     ) {
-        val evidence: Evidence get() = evidenceOf(correlation, error, before, since)
+        val evidence: Evidence get() = evidenceOf(correlation, error, before, since, days, months)
     }
 
     // group: rating or uncertainty; excess: yearly return above the average of all measured stocks of the day; ahead: share that did better than the middle
@@ -64,14 +71,14 @@ object ValuationBacktestStats {
         val name: String, val months: Int, val excess: Double, val error: Double, val ahead: Double, val days: Int, val stocks: Int,
         val before: Double? = null, val since: Double? = null,
     ) {
-        val evidence: Evidence get() = evidenceOf(excess, error, before, since)
+        val evidence: Evidence get() = evidenceOf(excess, error, before, since, days, months)
     }
 
-    // Report of the measurement. level: median of fair value divided by price over all stocks and days (1 = on average as the market)
+    // Report of the measurement. shares: share of every rating among all verdicts; level: median of fair value divided by price over all stocks and days (1 = on average as the market)
     @Serializable
     data class Report(
         val created: String = "", val from: String = "", val to: String = "", val days: Int = 0,
-        val members: Int = 0, val measured: Int = 0, val valued: Int = 0, val level: Double? = null,
+        val members: Int = 0, val measured: Int = 0, val valued: Int = 0, val level: Double? = null, val shares: Map<String, Double> = emptyMap(),
         val signals: List<Signal> = emptyList(), val models: List<Signal> = emptyList(), val ratings: List<Group> = emptyList(),
         val uncertainty: List<Signal> = emptyList(),
     ) {
@@ -79,8 +86,21 @@ object ValuationBacktestStats {
         fun rating(name: String, months: Int): Group? = ratings.firstOrNull { it.name == name && it.months == months }
     }
 
-    fun evidenceOf(value: Double, error: Double, before: Double?, since: Double?): Evidence =
-        if (error > 0.0 && abs(value) / error >= PROVEN_T && before != null && since != null && sign(before) == sign(value) && sign(since) == sign(value)) Evidence.PROVEN
+    // Did the fair value order the stocks correctly? USEFUL or REVERSED only if one horizon proves it and none proves the opposite
+    enum class Verdict { USEFUL, NONE, REVERSED }
+
+    fun verdict(r: Report): Verdict {
+        val proven = r.signals.filter { it.name == FAIR && it.evidence == Evidence.PROVEN }
+        return when {
+            proven.isEmpty() -> Verdict.NONE
+            proven.all { it.correlation > 0.0 } -> Verdict.USEFUL
+            proven.all { it.correlation < 0.0 } -> Verdict.REVERSED
+            else -> Verdict.NONE
+        }
+    }
+
+    fun evidenceOf(value: Double, error: Double, before: Double?, since: Double?, days: Int, months: Int): Evidence =
+        if (error > 0.0 && abs(value) / error >= provenFrom(days, months) && before != null && since != null && sign(before) == sign(value) && sign(since) == sign(value)) Evidence.PROVEN
         else Evidence.UNPROVEN
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
@@ -200,9 +220,11 @@ object ValuationBacktestStats {
         if (sorted.isEmpty()) return Report()
         // Median of the ratio, so single extreme values do not matter
         val level = Bewertungsmodelle.median(sorted.flatMap { d -> d.stocks.mapNotNull { fair(it) } })
+        val verdicts = sorted.flatMap { d -> d.stocks.mapNotNull { it.rating } }
+        val shares = Bewertungsmodelle.Einstufung.entries.filter { verdicts.isNotEmpty() }.associate { r -> r.name to verdicts.count { it == r }.toDouble() / verdicts.size }
         return Report(
             created, FinderRueckblick.dateOf(sorted.first().day), FinderRueckblick.dateOf(sorted.last().day), sorted.size,
-            sorted.sumOf { it.members } / sorted.size, sorted.sumOf { it.stocks.size } / sorted.size, sorted.sumOf { d -> d.stocks.count { it.fair != null } } / sorted.size, level,
+            sorted.sumOf { it.members } / sorted.size, sorted.sumOf { it.stocks.size } / sorted.size, sorted.sumOf { d -> d.stocks.count { it.fair != null } } / sorted.size, level, shares,
             signals(sorted), models(sorted), ratings(sorted), uncertainty(sorted),
         )
     }

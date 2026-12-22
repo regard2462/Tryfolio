@@ -127,7 +127,9 @@ fun main(args: Array<String>) {
             val predecessors = SecFormen.VORGAENGER[s].orEmpty().mapNotNull { it.trimStart('0').toLongOrNull() }.filter { it != id }
             val reports = (listOf(id) + predecessors).mapNotNull { reportsOf(it) }.reduceOrNull { a, b -> a.withPredecessor(b) }
             if (reports == null || reports.filingDays.isEmpty()) { withoutReports += s; continue }
-            val sector = SicSector.entryFor(sicOf[id].orEmpty())
+            // The bundled mapping has gaps, then the SEC's own entry of the company counts
+            val sic = sicOf[id] ?: sicFromSec(File(folder, "sic/$id.txt"), id, agent)
+            val sector = SicSector.entryFor(sic)
             if (sector == null) { withoutSector += s; continue }
             val chart = charts.getValue(s)
             companies += ValuationBacktest.Company(s, sector.sector, sector.industry, k, chart.dividends, chart.splits, reports)
@@ -208,6 +210,16 @@ private suspend fun secText(url: String, agent: String, emptyIfMissing: Boolean 
     return a.text?.takeIf { a.ok } ?: error("SEC does not answer (${a.code}) for $url")
 }
 
+// SIC code from the company's entry at the SEC, empty if it has none
+private suspend fun sicFromSec(f: File, cik: Long, agent: String): String {
+    if (!f.isFile) {
+        val text = secText("https://data.sec.gov/submissions/CIK" + cik.toString().padStart(10, '0') + ".json", agent, true)
+        f.parentFile.mkdirs()
+        f.writeText(((runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject)?.get("sic") as? JsonPrimitive)?.content.orEmpty())
+    }
+    return f.readText().trim()
+}
+
 // Daily closing prices, dividends and splits of the whole history, as Yahoo states them today (adjusted for splits)
 private class Chart(val prices: List<Candle>, val dividends: List<MarketApi.DividendEvent>, val splits: List<Splits.Split>)
 
@@ -268,7 +280,7 @@ private fun writeRaw(f: File, days: List<ValuationBacktestStats.Day>) = f.buffer
 private fun n(x: Double?, digits: Int = 3): String = if (x == null) "–" else String.format(Locale.ROOT, "%.${digits}f", x)
 
 private fun tables(r: ValuationBacktestStats.Report): String = buildString {
-    appendLine("${r.from} to ${r.to}, ${r.days} days; per day ${r.members} members, ${r.measured} measured, ${r.valued} with a verdict; median of fair value / price ${n(r.level, 2)}")
+    appendLine("${r.from} to ${r.to}, ${r.days} days; per day ${r.members} members, ${r.measured} measured, ${r.valued} with a verdict; median of fair value / price ${n(r.level, 2)}; ratings ${r.shares.mapValues { n(it.value, 2) }}")
     fun signals(title: String, l: List<ValuationBacktestStats.Signal>) {
         appendLine("\n### $title\n| name | months | correlation | error | t | before ${ValuationBacktestStats.SPLIT_YEAR} | since | positive | spread p.a. | days | stocks | evidence |")
         appendLine("|---|---|---|---|---|---|---|---|---|---|---|---|")

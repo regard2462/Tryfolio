@@ -831,6 +831,7 @@ indikatoren/lange_reihen.json
 indikatoren/lebensrenditen.json
 indikatoren/rezession_nyfed.json
 indikatoren/tendenz_rueckblick.json
+indikatoren/valuation_backtest.json
 indikatoren/warnzeichen_rueckblick.json
 indikatoren/weisheiten.json
 indikatoren/zeichen_rueckblick.json

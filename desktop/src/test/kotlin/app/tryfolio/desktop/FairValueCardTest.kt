@@ -7,6 +7,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import app.tryfolio.data.Candle
@@ -15,8 +17,11 @@ import app.tryfolio.data.Quote
 import app.tryfolio.engine.Bewertungsmodelle
 import app.tryfolio.engine.Bewertungsmodelle085
 import app.tryfolio.engine.Qualitaet
+import app.tryfolio.engine.ValuationBacktestStats
+import app.tryfolio.i18n.FairValueTexts
 import app.tryfolio.i18n.I18n
 import app.tryfolio.market.MarketApi
+import app.tryfolio.ui.BacktestSection
 import app.tryfolio.ui.FairValueCard
 import app.tryfolio.ui.ModellLage
 import app.tryfolio.ui.ModellStand
@@ -79,6 +84,36 @@ class FairValueCardTest {
             I18n.lang = Lang.EN
             draw("en_light", 90.0, false)
         } finally { I18n.lang = before }
+    }
+
+    // The look back opens on a tap; the bundled result can be read and every verdict has its texts
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test fun drawsTheLookBack() {
+        val before = I18n.lang
+        val report = ValuationBacktestStats.read(File("../app/src/main/assets/" + ValuationBacktestStats.FILE).readText())
+        assertNotNull(report)
+        try {
+            for ((lang, dark) in listOf(Lang.DE to true, Lang.EN to false)) {
+                I18n.lang = lang
+                ImageComposeScene(780, 1100, Density(2f)) {
+                    TryfolioTheme(dark) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Column { BacktestSection(report!!) } }
+                    }
+                }.use { scene ->
+                    val closed = scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes
+                    scene.sendPointerEvent(PointerEventType.Press, Offset(200f, 40f))
+                    scene.sendPointerEvent(PointerEventType.Release, Offset(200f, 40f))
+                    var open = closed
+                    for (i in 1..40) open = scene.render(i * 16_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+                    File("build/fairvalue").apply { mkdirs() }.resolve("backtest_${lang.name.lowercase()}.png").writeBytes(open)
+                    assertTrue(open.size > closed.size * 2)
+                }
+            }
+        } finally { I18n.lang = before }
+        for (v in ValuationBacktestStats.Verdict.entries) for (de in listOf(true, false)) {
+            assertTrue(FairValueTexts.text(de, "b." + v.name).length > 10)
+            assertTrue(FairValueTexts.text(de, "b.sub." + v.name).length > 10)
+        }
     }
 
     @Test fun textsMatchTheCalculation() {

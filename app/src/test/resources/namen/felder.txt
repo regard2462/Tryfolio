@@ -1518,6 +1518,7 @@ engine.ValuationBacktestStats$Report members: Int optional
 engine.ValuationBacktestStats$Report measured: Int optional
 engine.ValuationBacktestStats$Report valued: Int optional
 engine.ValuationBacktestStats$Report level: Double? optional
+engine.ValuationBacktestStats$Report shares: LinkedHashMap<String,Double> optional
 engine.ValuationBacktestStats$Report signals: ArrayList<engine.ValuationBacktestStats.Signal> optional
 engine.ValuationBacktestStats$Report models: ArrayList<engine.ValuationBacktestStats.Signal> optional
 engine.ValuationBacktestStats$Report ratings: ArrayList<engine.ValuationBacktestStats.Group> optional

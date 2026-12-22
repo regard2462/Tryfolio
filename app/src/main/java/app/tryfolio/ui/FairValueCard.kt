@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -24,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.data.Quote
 import app.tryfolio.engine.Bewertungsmodelle
 import app.tryfolio.engine.GrowthFade
+import app.tryfolio.engine.ValuationBacktestStats
 import app.tryfolio.engine.ValuationFamilies
 import app.tryfolio.i18n.Bewertung086Texte
 import app.tryfolio.i18n.FairValueTexts
@@ -103,8 +108,47 @@ internal fun FairValueCard(stand: ModellStand, quote: Quote?, p: MarketApi.Profi
         val edge = combined.cappedLow + combined.cappedHigh
         val notes = listOfNotNull(uncertaintyText(total), if (edge == 0) null else if (edge == 1) fv("edge.1") else fv("edge.n", edge.toString()), fv("note"))
         notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = grey, modifier = side.padding(top = 4.dp)) }
+        VALUATION_BACKTEST?.let { BacktestSection(it) }
         Text("", Modifier.height(8.dp))
     }
+}
+
+// Result of the look back at the models (bundled, only metrics), read once
+private val VALUATION_BACKTEST: ValuationBacktestStats.Report? by lazy {
+    runCatching { ValuationBacktestStats.read(app.tryfolio.plattform.Plattform.asset(ValuationBacktestStats.FILE).decodeToString()) }.getOrNull()
+}
+
+// What the valuation was worth in the past: also if it was worth nothing
+@Composable
+internal fun BacktestSection(r: ValuationBacktestStats.Report) {
+    var open by rememberSaveable("valuation-backtest") { mutableStateOf(false) }
+    val verdict = ValuationBacktestStats.verdict(r)
+    ExpandRow(fv("b.title"), fv("b.sub." + verdict.name), open) { open = !open }
+    if (!open) return
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val side = Modifier.padding(horizontal = 20.dp)
+    Text(
+        fv("b.method", r.days.toString(), r.from.take(4), r.to.take(4)) + " " + fv("b." + verdict.name), style = MaterialTheme.typography.bodyMedium, modifier = side,
+    )
+    val short = ValuationBacktestStats.HORIZONS.first()
+    val long = ValuationBacktestStats.HORIZONS.last()
+    val rows = Bewertungsmodelle.Einstufung.entries.mapNotNull { e ->
+        val a = r.rating(e.name, short) ?: return@mapNotNull null
+        val b = r.rating(e.name, long) ?: return@mapNotNull null
+        bmText("stufe." + e.name) to Fmt.pct(a.ahead * 100.0, 0) + " / " + Fmt.pct(b.ahead * 100.0, 0)
+    }
+    if (rows.isNotEmpty()) {
+        Text(fv("b.table"), style = MaterialTheme.typography.bodySmall, color = grey, modifier = side.padding(top = 8.dp))
+        rows.forEach { (name, value) -> KeyValueRow(name, value, hint = fv("b.after", (short / 12).toString(), (long / 12).toString())) }
+    }
+    val level = r.level
+    val expensive = r.shares[Bewertungsmodelle.Einstufung.VERKAUFEN.name]
+    if (level != null && level < 1.0 && expensive != null) {
+        Text(fv("b.level", Fmt.pct((1.0 - level) * 100.0, 0), Fmt.pct(expensive * 100.0, 0)), style = MaterialTheme.typography.bodyMedium, modifier = side.padding(top = 4.dp))
+    }
+    Text(
+        fv("b.limits", r.measured.toString(), r.members.toString(), isoDate(r.created) ?: r.created), style = MaterialTheme.typography.bodySmall, color = grey, modifier = side.padding(top = 4.dp),
+    )
 }
 
 // Growth in the price next to the expected and the usual one; null if the model cannot answer (see GrowthFade.implied)
