@@ -11,11 +11,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import app.tryfolio.MarketAround
 import app.tryfolio.data.Candle
 import app.tryfolio.data.Lang
 import app.tryfolio.data.Quote
 import app.tryfolio.engine.Bewertungsmodelle
 import app.tryfolio.engine.Bewertungsmodelle085
+import app.tryfolio.engine.BullBear
+import app.tryfolio.engine.MarketEnvironment
 import app.tryfolio.engine.Qualitaet
 import app.tryfolio.engine.ValuationBacktestStats
 import app.tryfolio.i18n.FairValueTexts
@@ -25,6 +28,7 @@ import app.tryfolio.ui.BacktestSection
 import app.tryfolio.ui.FairValueCard
 import app.tryfolio.ui.ModellLage
 import app.tryfolio.ui.ModellStand
+import app.tryfolio.ui.OverviewCard
 import app.tryfolio.ui.SeitenWaehrung
 import app.tryfolio.ui.TryfolioTheme
 import app.tryfolio.ui.impliedGrowthText
@@ -84,6 +88,36 @@ class FairValueCardTest {
             I18n.lang = Lang.EN
             draw("en_light", 90.0, false)
         } finally { I18n.lang = before }
+    }
+
+    // The overall picture with a made-up market; the images are in build/fairvalue as well
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test fun drawsTheOverallPicture() {
+        val before = I18n.lang
+        val facts = BullBear.Fakten(
+            umsatzWachstum = 0.24, gewinnWachstum = 0.3, gewinnMarge = 0.28, kasse = 900.0, schulden = 500.0, freierCashflow = 700.0, marktwert = 18_000.0, kgv = 48.0, kgvErwartet = 40.0,
+            zumHoch = 0.6, eigenkapitalRendite = 0.3, beta = 1.8, insider = 60, insiderKauf = 3e6, leerverkauf = 14.0, leerUs = true, aktienPlus = 6.0, kapitalMeldungen = 1,
+        )
+        val scale = BullBear.balanceScale(BullBear.evaluate(facts, emptyList(), 0L))!!
+        val market = MarketAround(MarketEnvironment.Market(8, 412e9, 0.12, 4, 7.0, 0.09), "USD", 9.4 to 6, false)
+        val quote = Quote(symbol = "TEST", name = "Test Inc", price = 330.0, nativePrice = 330.0, currency = "USD", nativeCurrency = "USD")
+        try {
+            for ((name, lang, around) in listOf(Triple("full_de", Lang.DE, market), Triple("full_en", Lang.EN, market), Triple("none_de", Lang.DE, MarketAround(null, "", null, false)))) {
+                I18n.lang = lang
+                ImageComposeScene(780, 1900, Density(2f)) {
+                    TryfolioTheme(lang == Lang.DE) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            Column { OverviewCard(scale, around, state(330.0), quote, MarketApi.Profile(financialCurrency = "USD"), SeitenWaehrung("USD", emptyMap())) {} }
+                        }
+                    }
+                }.use { scene ->
+                    val png = scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes
+                    File("build/fairvalue").apply { mkdirs() }.resolve("overview_$name.png").writeBytes(png)
+                    assertTrue(png.size > 10_000)
+                }
+            }
+        } finally { I18n.lang = before }
+        assertNotNull(MarketEnvironment.required(0.12, 7.0, state(330.0).lage.eingabe))
     }
 
     // The look back opens on a tap; the bundled result can be read and every verdict has its texts

@@ -40,6 +40,22 @@ object UmsatzAnteil {
         else -> null
     }
 
+    // All annual revenues from the same response, oldest first, with their currency; null without values or with changing currencies
+    fun seriesOf(body: String, json: Json = Json { ignoreUnknownKeys = true }): Pair<String, List<Pair<String, Double>>>? = runCatching {
+        val result = json.parseToJsonElement(body).jsonObject["timeseries"]?.jsonObject?.get("result") as? JsonArray ?: return null
+        val rows = listOf("annualTotalRevenue", "annualOperatingRevenue").firstNotNullOfOrNull { type ->
+            result.firstNotNullOfOrNull { (it as? JsonObject)?.get(type) as? JsonArray }?.takeIf { it.isNotEmpty() }
+        } ?: return null
+        val points = rows.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val v = o["reportedValue"].numberFrom()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+            val end = (o["asOfDate"] as? JsonPrimitive)?.content.orEmpty().takeIf { it.length >= 7 } ?: return@mapNotNull null
+            Triple(end, v, (o["currencyCode"] as? JsonPrimitive)?.content.orEmpty())
+        }.sortedBy { it.first }
+        val currency = points.map { it.third }.distinct().singleOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        currency to points.map { it.first to it.second }
+    }.getOrNull()
+
     // Last annual revenue from the response of ws/fundamentals-timeseries (type=annualTotalRevenue); null without value or currency
     fun revenueOf(body: String, symbol: String, name: String, json: Json = Json { ignoreUnknownKeys = true }): Firma? = runCatching {
         val result = json.parseToJsonElement(body).jsonObject["timeseries"]?.jsonObject?.get("result") as? JsonArray ?: return null

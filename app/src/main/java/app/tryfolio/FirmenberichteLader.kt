@@ -98,6 +98,55 @@ suspend fun AppState.parentCompany(symbol: String): Gleif.Mutter? = withContext(
 // [0.82] Revenue share among the largest listed companies of the industry (approximation, not a market share): industry page and
 // annual revenues from Yahoo, at most ten fetches per security, once per week, remembered until restart. A network error is
 // not remembered; without three comparable companies the result is null (that is remembered).
+// Kept per company, because the companies of an industry share their list: the next stock of the industry costs hardly any fetch.
+private val revenueAnswers = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+private const val REVENUE_MS = 7L * 24 * 3600 * 1000
+
+private suspend fun AppState.revenueAnswer(symbol: String): String? {
+    val now = System.currentTimeMillis()
+    revenueAnswers[symbol]?.takeIf { now - it.first < REVENUE_MS }?.let { return it.second }
+    return market.annualStatements(market.dataSymbol(symbol), listOf("annualTotalRevenue", "annualOperatingRevenue"))?.also { revenueAnswers[symbol] = now to it }
+}
+
+// Market around a company (MarketEnvironment) with the analysts' expectation for the next year (percent, number of companies). failed: the source did not answer.
+class MarketAround(val market: app.tryfolio.engine.MarketEnvironment.Market?, val currency: String, val expected: Pair<Double, Int>?, val failed: Boolean)
+
+private val industryPages = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.market.YahooBranche.Blatt>>()
+
+// The industry page and the annual revenues from Yahoo, in the company's currency at today's exchange rates (also for past years: otherwise the exchange rate would
+// look like growth). Estimates only from profiles that are already on the device, so that no stock page triggers the profiles of ten others.
+suspend fun AppState.marketAround(symbol: String, name: String, industry: String): MarketAround = withContext(Dispatchers.IO) {
+    val none = MarketAround(null, "", null, failed = false)
+    if (industry.isBlank()) return@withContext none
+    try {
+        val now = System.currentTimeMillis()
+        val key = app.tryfolio.market.YahooBranche.keyOf(industry)
+        val page = industryPages[key]?.takeIf { now - it.first < REVENUE_MS }?.second
+            ?: market.sectorRawJson(key, true)?.let { app.tryfolio.market.YahooBranche.readFrom(it) }?.also { industryPages[key] = now to it }
+            ?: return@withContext MarketAround(null, "", null, failed = true)
+        val answer = revenueAnswer(symbol) ?: return@withContext MarketAround(null, "", null, failed = true)
+        val (currency, own) = app.tryfolio.market.UmsatzAnteil.seriesOf(answer) ?: return@withContext none
+        val fx = market.fxKurse.value
+        val ownRate = app.tryfolio.engine.ExchangeRates.rate(currency, fx)
+        val others = app.tryfolio.market.UmsatzAnteil.candidatesFor(page, symbol).mapNotNull { e ->
+            if (!revenueAnswers.containsKey(e.symbol)) kotlinx.coroutines.delay(300L)
+            val (c, series) = revenueAnswer(e.symbol)?.let { app.tryfolio.market.UmsatzAnteil.seriesOf(it) } ?: return@mapNotNull null
+            val factor = if (c == currency) 1.0 else {
+                val rate = app.tryfolio.engine.ExchangeRates.rate(c, fx) ?: return@mapNotNull null
+                (ownRate ?: return@mapNotNull null) / rate
+            }
+            app.tryfolio.engine.MarketEnvironment.Company(e.symbol, e.name, series.map { it.first to it.second * factor })
+        }
+        val self = app.tryfolio.engine.MarketEnvironment.Company(symbol, name, own)
+        val estimates = (others + self).map { c -> c.revenues.last().second to storedProfile(c.symbol)?.wert?.mehr?.umsatzWachstumFolgejahr?.takeIf { it != 0.0 } }
+        MarketAround(app.tryfolio.engine.MarketEnvironment.market(self, others), currency, app.tryfolio.engine.MarketEnvironment.expected(estimates), failed = false)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MarketAround(null, "", null, failed = true)
+    }
+}
+
 private val umsatzAnteilStand = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, app.tryfolio.market.UmsatzAnteil.Ergebnis?>>()
 
 suspend fun AppState.industryRevenueShare(symbol: String, name: String, branche: String): app.tryfolio.market.UmsatzAnteil.Ergebnis? = withContext(Dispatchers.IO) {
@@ -107,7 +156,7 @@ suspend fun AppState.industryRevenueShare(symbol: String, name: String, branche:
     var netzFehler = false
     val erg = runCatching {
         suspend fun revenueOf(s: String, n: String): app.tryfolio.market.UmsatzAnteil.Firma? {
-            val text = market.annualStatements(market.dataSymbol(s), listOf("annualTotalRevenue", "annualOperatingRevenue")) ?: return null
+            val text = revenueAnswer(s) ?: return null
             return app.tryfolio.market.UmsatzAnteil.revenueOf(text, s, n)
         }
         val blatt = market.sectorRawJson(app.tryfolio.market.YahooBranche.keyOf(branche), true)?.let { app.tryfolio.market.YahooBranche.readFrom(it) }

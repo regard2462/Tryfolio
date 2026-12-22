@@ -1285,6 +1285,14 @@ fun InstrumentScreen(
                 }
             }
 
+            // The overall picture: strongest points with their evidence, largest risk, market around the company and what the price assumes
+            if (aktie && !extern && profile != null) item(key = "overview", contentType = "karte") {
+                CloseSection(nachChart == "overview") {
+                    val stand = rememberModelState(state, symbol, quote, profile, seite, merker)
+                    profile?.let { OverviewSection(state, symbol, quote, it, stand, seite, merker) { zuAbschnitt("chancen-waage") } }
+                }
+            }
+
             // Fair value at a glance: price against the model families and the analysts, and the growth the price assumes. The details stay in the models section.
             if (aktie && !extern && profile != null) item(key = "fair-value", contentType = "karte") {
                 CloseSection(nachChart == "fair-value") {

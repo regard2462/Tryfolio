@@ -45,6 +45,19 @@ object GrowthFade {
         return sum + earnings / (r / 100.0) / (1.0 + r / 100.0).pow(YEARS)
     }
 
+    // Earnings after the given number of years as a multiple of today's, on the same path as in value()
+    fun earningsFactor(growth: Double, returnNow: Double, r: Double, persistence: Double, years: Int): Double {
+        var f = 1.0
+        var g = growth
+        var ret = returnNow
+        repeat(years) {
+            g = LONG_GROWTH + (g - LONG_GROWTH) * (1.0 - GROWTH_FADE_RATE)
+            f *= 1.0 + (if (g <= 0.0) g else (g / ret).coerceAtMost(1.0) * ret) / 100.0
+            ret = r + (ret - r) * persistence
+        }
+        return f
+    }
+
     // Starting values of a company: earnings of year one, growth, return on new capital, cost of equity; expectedGrowth and usualGrowth as they enter the mean
     class Inputs(
         val start: Double, val growth: Double, val returnNow: Double, val rate: Kapitalkosten.Satz, val expectedGrowth: Double?, val usualGrowth: Double?,
