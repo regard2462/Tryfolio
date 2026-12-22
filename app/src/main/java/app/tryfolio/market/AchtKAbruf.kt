@@ -41,7 +41,7 @@ object AchtKAbruf {
     )
 
     // Version of the reading rules: increment with every change to how filings are read, then they are read again.
-    private const val LESE_STAND = 4
+    private const val LESE_STAND = 5
 
     private const val STUNDE = 3_600_000L
     private const val DOKUMENTE_JE_ART = 5

@@ -2023,6 +2023,7 @@ market.Jahresbericht$Befund zweifel: Boolean optional
 market.Jahresbericht$Befund schwaeche: Boolean optional
 market.Jahresbericht$Befund cams: ArrayList<String> optional
 market.Jahresbericht$Befund verfahren: ArrayList<market.Jahresbericht.Verfahren> optional
+market.Jahresbericht$Befund kunde: Int optional
 market.Jahresbericht$Verfahren titel: String
 market.Jahresbericht$Verfahren stelle: String optional
 market.Jahresbericht$Verfahren jahr: Int optional

@@ -7,6 +7,7 @@ import app.tryfolio.market.BerichtText
 import app.tryfolio.market.Jahresbericht
 import app.tryfolio.market.RisikoVergleich
 import app.tryfolio.market.SecBericht
+import app.tryfolio.market.SecInsider
 import app.tryfolio.market.Verguetung
 import java.time.LocalDate
 
@@ -21,7 +22,10 @@ object ReportReading {
     enum class Weight { ALERT, NOTE }
 
     // key: text in ReportReadingTexts; values are formatted by the interface. quotes: in the company's own words (English)
-    class Finding(val topic: Topic, val key: String, val weight: Weight, val values: List<Any> = emptyList(), val quotes: List<String> = emptyList())
+    // links: day of a filing and its address
+    class Finding(
+        val topic: Topic, val key: String, val weight: Weight, val values: List<Any> = emptyList(), val quotes: List<String> = emptyList(), val links: List<Pair<String, String>> = emptyList(),
+    )
 
     // Sources, each null if it was not reachable or the company does not report it
     class Sources(
@@ -32,8 +36,7 @@ object ReportReading {
         val findings: Jahresbericht.Befund? = null,
         val risks: RisikoVergleich.Ergebnis? = null,
         val filings: List<AchtK.Warnzeichen> = emptyList(),
-        // Share of the insiders in the company in percent
-        val insiderShare: Double? = null,
+        val cik: String = "",
     )
 
     // One customer from this share of revenue is named (the SEC asks companies to report it from 10 %), from CUSTOMER_ALERT it stands out
@@ -48,9 +51,13 @@ object ReportReading {
     private const val RECENT_DAYS = 365L
     private const val MAX_QUOTES = 3
 
-    fun findings(s: Sources, today: LocalDate): List<Finding> {
+    // insiderShare: share of the insiders in the company in percent; it comes with the page's profile, not from the filings
+    fun findings(s: Sources, today: LocalDate, insiderShare: Double? = null): List<Finding> {
         val out = ArrayList<Finding>()
-        fun add(t: Topic, key: String, w: Weight, values: List<Any> = emptyList(), quotes: List<String> = emptyList()) { out += Finding(t, key, w, values, quotes) }
+        fun add(t: Topic, key: String, w: Weight, values: List<Any> = emptyList(), quotes: List<String> = emptyList(), links: List<Pair<String, String>> = emptyList()) {
+            out += Finding(t, key, w, values, quotes, links)
+        }
+        fun links(l: List<AchtK.Warnzeichen>) = l.sortedBy { it.tag }.takeLast(MAX_QUOTES).map { it.tag to if (s.cik.isBlank()) "" else SecInsider.filingArchiveUrl(s.cik, it.accession, it.datei) }
         val recent = s.filings.filter { f -> runCatching { LocalDate.parse(f.tag) }.getOrNull()?.let { !it.isBefore(today.minusDays(RECENT_DAYS)) } == true }
 
         // Product: what the company sells, how much hangs on the largest segment, who competes
@@ -67,7 +74,12 @@ object ReportReading {
         }
 
         // Management: who leaves, pay against the stock, own stake
-        recent.filter { it.art == AchtK.Art.FUEHRUNG && it.rolle in LEADERS }.maxByOrNull { it.tag }?.let { add(Topic.MANAGEMENT, "leaves." + it.rolle.name, Weight.ALERT, listOf(it.tag)) }
+        // The app recognizes departures, not a successor or a return; the text says so and leads to every filing
+        recent.filter { it.art == AchtK.Art.FUEHRUNG && it.rolle in LEADERS }.takeIf { it.isNotEmpty() }?.let { l ->
+            val ceo = l.any { it.rolle != AchtK.Rolle.CFO }
+            val cfo = l.any { it.rolle != AchtK.Rolle.CEO }
+            add(Topic.MANAGEMENT, "leaves." + (if (ceo && cfo) "CEO_CFO" else if (ceo) "CEO" else "CFO"), Weight.ALERT, links = links(l))
+        }
         s.pay?.let { p ->
             val now = p.aktuell
             val before = p.jahre.firstOrNull { it.jahr == now.jahr - 1 }?.ceo?.takeIf { it > 0.0 }
@@ -81,20 +93,27 @@ object ReportReading {
                 } else add(Topic.MANAGEMENT, "pay", Weight.NOTE, listOf(now.jahr, pay))
             }
         }
-        s.insiderShare?.takeIf { it > 0.0 && it <= 100.0 }?.let { add(Topic.MANAGEMENT, "stake", Weight.NOTE, listOf(it)) }
+        insiderShare?.takeIf { it > 0.0 && it <= 100.0 }?.let { add(Topic.MANAGEMENT, "stake", Weight.NOTE, listOf(it)) }
 
         // Contracts: dependence on customers, committed revenue, cancelled agreements
-        s.report?.let { r ->
-            // Only single customers (k = 1), a group of customers says nothing about the dependence on one; w is the share of revenue (0 to 1)
-            val share = r.kunden.filter { it.k == 1 }.maxOfOrNull { it.w }?.let { it * 100.0 }
-            if (share != null && share in CUSTOMER_NOTE..100.0) add(Topic.CONTRACTS, "customer", if (share >= CUSTOMER_ALERT) Weight.ALERT else Weight.NOTE, listOf(share))
+        // Customers by name (k = 0), as "customer A" (k = 1) and as a group with a count (k = 2); w is the share of revenue (0 to 1). Some companies state it only
+        // in a sentence of the report.
+        val customers = s.report?.kunden.orEmpty()
+        val largest = customers.filter { it.k == 0 || it.k == 1 }.maxByOrNull { it.w }
+        val share = maxOf((largest?.w ?: 0.0) * 100.0, s.findings?.kunde?.toDouble() ?: 0.0)
+        if (share in CUSTOMER_NOTE..100.0) {
+            val named = largest?.takeIf { it.k == 0 && it.w * 100.0 >= share }?.let { it.l.ifBlank { it.n } }
+            add(Topic.CONTRACTS, if (named != null) "customer.name" else "customer", if (share >= CUSTOMER_ALERT) Weight.ALERT else Weight.NOTE, listOfNotNull(share, named))
+        }
+        customers.filter { it.k == 2 && it.w > 0.0 && it.w <= 1.0 }.minByOrNull { it.nr.toIntOrNull() ?: Int.MAX_VALUE }?.takeIf { it.nr.isNotBlank() }?.let {
+            add(Topic.CONTRACTS, "customers", Weight.NOTE, listOf(it.nr, it.w * 100.0))
         }
         s.backlog?.let { b ->
             val change = b.aenderung
             if (change == null) add(Topic.CONTRACTS, "backlog", Weight.NOTE, listOf(b.aktuell.wert))
             else add(Topic.CONTRACTS, "backlog.change", if (change <= BACKLOG_DOWN) Weight.ALERT else Weight.NOTE, listOf(b.aktuell.wert, change))
         }
-        recent.filter { it.art == AchtK.Art.KUENDIGUNG }.maxByOrNull { it.tag }?.let { add(Topic.CONTRACTS, "cancelled", Weight.ALERT, listOf(it.tag)) }
+        recent.filter { it.art == AchtK.Art.KUENDIGUNG }.takeIf { it.isNotEmpty() }?.let { add(Topic.CONTRACTS, "cancelled", Weight.ALERT, links = links(it)) }
 
         // Risks: the auditor's doubts first, then what is new compared with last year
         s.findings?.let { f ->

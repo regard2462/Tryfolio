@@ -44,7 +44,6 @@ class ReportReadingSectionTest {
         findings = Jahresbericht.Befund(schwaeche = true, verfahren = listOf(Jahresbericht.Verfahren("Alpha Instruments v. Test Inc"))),
         risks = RisikoVergleich.Ergebnis(RisikoVergleich.Status.OK.ordinal, neu = listOf("New tariffs could raise the cost of our components.", "We rely on one supplier for optical sensors.")),
         filings = listOf(AchtK.Warnzeichen(AchtK.Art.FUEHRUNG, "2026-09-14", AchtK.Rolle.CFO, "", "")),
-        insiderShare = 3.4,
     )
 
     @Test fun drawsTheTopics() {
@@ -55,11 +54,11 @@ class ReportReadingSectionTest {
                 Triple("full_de", Lang.DE, full), Triple("full_en", Lang.EN, full), Triple("contact_de", Lang.DE, ReportAnswer(ReportState.NO_CONTACT)), Triple("foreign_de", Lang.DE, ReportAnswer(ReportState.NOT_US)),
             )) {
                 I18n.lang = lang
-                ReportReading.findings(sources, today).forEach { f -> findingText(f).let { assertTrue(f.key, it.isNotBlank()); assertFalse(it, it.contains('{')) } }
+                ReportReading.findings(sources, today, 3.4).forEach { f -> findingText(f).let { assertTrue(f.key, it.isNotBlank()); assertFalse(it, it.contains('{')) } }
                 ImageComposeScene(780, 3000, Density(2f)) {
                     TryfolioTheme(lang == Lang.DE) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                            Column { ReportReadingContent(answer, setOf(ReportReading.Topic.PRODUCT), today, { it }, {}, {}) { _, _ -> } }
+                            Column { ReportReadingContent(answer, 3.4, setOf(ReportReading.Topic.PRODUCT), today, { it }, {}, {}) { _, _ -> } }
                         }
                     }
                 }.use { scene ->

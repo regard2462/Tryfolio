@@ -43,12 +43,36 @@ class ReportReadingTest {
         assertEquals("pay", of(ReportReading.Sources(pay = Verguetung.Ergebnis(listOf(year(2022, 5e6, 1.0), year(2025, 13e6, -20.0))))).single().key)
     }
 
-    @Test fun oneCustomerCountsAGroupDoesNot() {
+    @Test fun oneCustomerAndAGroupAreKeptApart() {
         val large = of(customers(SecBericht.Posten("Customer A", 0.31, k = 1, nr = "A"), SecBericht.Posten("Customer B", 0.12, k = 1, nr = "B"))).single()
         assertEquals(Weight.ALERT, large.weight)
         assertEquals(31.0, large.values.single() as Double, 1e-9)
         assertEquals(Weight.NOTE, of(customers(SecBericht.Posten("Customer A", 0.12, k = 1))).single().weight)
-        assertEquals(emptyList<String>(), keys(customers(SecBericht.Posten("Five customers", 0.6, k = 2, nr = "5"), SecBericht.Posten("Customer A", 0.05, k = 1))))
+        // A group is named as a group and never as one customer
+        assertEquals(listOf("customers"), keys(customers(SecBericht.Posten("Five customers", 0.6, k = 2, nr = "5"), SecBericht.Posten("Customer A", 0.05, k = 1))))
+        val named = of(customers(SecBericht.Posten("Three Largest Customers", 0.43, k = 2, nr = "3"), SecBericht.Posten("Dell Inc", 0.19), SecBericht.Posten("HP Inc.", 0.12)))
+        assertEquals(listOf("customer.name", "customers"), named.map { it.key })
+        assertEquals("Dell Inc", named[0].values[1])
+    }
+
+    @Test fun aCustomerNamedOnlyInTheTextCounts() {
+        assertEquals(22.0, of(ReportReading.Sources(findings = Jahresbericht.Befund(kunde = 22))).single().values.single() as Double, 1e-9)
+        fun share(t: String) = Jahresbericht.largestCustomer(t, 2026)
+        assertEquals(22, share("For fiscal year 2026, sales to one direct customer represented 22% of total revenue and sales to another direct customer represented 14% of total revenue, all of which were primarily attributable to the Compute & Networking segment."))
+        // An old year, a group of customers, receivables and the revenue of one segment are not the answer
+        assertEquals(0, share("For fiscal year 2024, sales to one direct customer represented 13% of total revenue."))
+        assertEquals(0, share("In 2026, our ten largest customers accounted for 40% of total revenue in the year."))
+        assertEquals(0, share("As of January 2026, one customer accounted for 25% of accounts receivable, a large balance."))
+        assertEquals(0, share("In 2026, one customer accounted for 45% of revenues in our Defense segment, as in the year before."))
+    }
+
+    // Wording of a filing of December 2026: only pay is decided, the departure it mentions was reported in November
+    @Test fun aFilingAboutPayIsNoDeparture() {
+        val head = "Item 5.02. Departure of Directors or Certain Officers; Election of Directors; Compensatory Arrangements of Certain Officers. "
+        val gone = "John Doe, the Company's President and Chief Executive Officer, resigned on November 11, 2026. "
+        assertEquals(AchtK.Rolle.KEINE, AchtK.parseRole("<p>$head(e) On December 7, 2026, the Committee approved changes. $gone</p>"))
+        assertEquals(AchtK.Rolle.CEO, AchtK.parseRole("<p>$head(b) $gone(e) He receives no severance.</p>"))
+        assertEquals(AchtK.Rolle.CEO, AchtK.parseRole("<p>$head$gone</p>"))
     }
 
     @Test fun shrinkingBacklogStandsOut() {
@@ -71,8 +95,8 @@ class ReportReadingTest {
     }
 
     @Test fun whatStandsOutComesFirstWithinATopic() {
-        val s = ReportReading.Sources(insiderShare = 4.0, filings = listOf(filing(AchtK.Art.FUEHRUNG, "2026-10-01", AchtK.Rolle.CEO)), text = BerichtText.Firmentext("10-K", "", geschaeft = listOf("We sell.")))
-        assertEquals(listOf(Topic.PRODUCT to "business", Topic.MANAGEMENT to "leaves.CEO", Topic.MANAGEMENT to "stake"), of(s).map { it.topic to it.key })
+        val s = ReportReading.Sources(filings = listOf(filing(AchtK.Art.FUEHRUNG, "2026-10-01", AchtK.Rolle.CEO)), text = BerichtText.Firmentext("10-K", "", geschaeft = listOf("We sell.")))
+        assertEquals(listOf(Topic.PRODUCT to "business", Topic.MANAGEMENT to "leaves.CEO", Topic.MANAGEMENT to "stake"), ReportReading.findings(s, today, 4.0).map { it.topic to it.key })
     }
 
     @Test fun aNewReportOpensTheTopicsAgain() {

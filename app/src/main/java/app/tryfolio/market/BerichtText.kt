@@ -228,6 +228,9 @@ object BerichtText {
             "except for historical|as used in this|\"we,\"|\"us,\"|\"our\" refer|fiscal year (?:20|19)\\d\\d (?:is|was|ended)|safe harbor|incorporated by reference",
     )
 
+    // How the company counts its year says nothing about its business
+    private val CALENDAR = Regex("(?i)fiscal year (?:is|ends|consists)|52- or 53-week|52 or 53 weeks?")
+
     // The first sentences of the first descriptive paragraph of Item 1 (at most three, at most about 650 characters, whole sentences only)
     internal fun businessModelText(z: List<Z>, bereich: IntRange): List<String> {
         for (i in bereich) {
@@ -239,11 +242,12 @@ object BerichtText {
             val aus = ArrayList<String>()
             var summe = 0
             for (x in s) {
+                if (CALENDAR.containsMatchIn(x)) continue
                 if (aus.size >= 3 || (aus.isNotEmpty() && summe + x.length > 650)) break
                 aus += x
                 summe += x.length
             }
-            return aus
+            if (aus.isNotEmpty()) return aus
         }
         return emptyList()
     }

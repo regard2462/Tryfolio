@@ -33,6 +33,8 @@ object Jahresbericht {
         val schwaeche: Boolean = false,
         val cams: List<String> = emptyList(),
         val verfahren: List<Verfahren> = emptyList(),
+        // Share of the largest single customer in the revenue of the latest year in percent, 0 if no sentence says so
+        val kunde: Int = 0,
     )
 
     // ------------------------------------------------------------ HTML to text as a stream
@@ -309,7 +311,7 @@ object Jahresbericht {
     private val ITEM4 = re("^item\\s*4\\.?")
     private val ALLGEMEIN = re(
         "lease|letters? of credit|purchase (?:obligations|commitments)|indemnif|guarantee|warrant|unconditional|commitments|insurance|restricted cash|" +
-            "financing|standby|contractual|surety|table of contents|^other$|^legal$",
+            "financing|standby|contractual|surety|table of contents|loss contingenc|^accounting |^other$|^legal$",
     )
     private val GERICHT_US = Regex("(?:U\\.S\\.|United States)\\s+District Court(?: for the ([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3}) District of ([A-Z][A-Za-z]+(?: [A-Z][a-z]+)?))?")
     private val GERICHTE = listOf(
@@ -387,7 +389,32 @@ object Jahresbericht {
     }
 
     // Everything from the text
-    fun evaluate(text: String, heute: Int): Befund = parseAuditorChange(text).copy(verfahren = parseProceedings(MARKEN.replaceSparingly(text) { it.groupValues[2] }, heute))
+    fun evaluate(text: String, heute: Int): Befund = parseAuditorChange(text).let {
+        val plain = MARKEN.replaceSparingly(text) { m -> m.groupValues[2] }
+        it.copy(verfahren = parseProceedings(plain, heute), kunde = largestCustomer(plain, heute))
+    }
+
+    // ------------------------------------------------------------ Largest customer
+
+    // "sales to one direct customer represented 22% of total revenue". Only one single customer and only revenue of the whole company count.
+    private val CUSTOMER = Regex(
+        "(?i)\\b(?:one|a single|our largest|the largest|largest single|customer [a-c1]),?(?: [a-z-]+){0,2}? ?(?:customer )?(?:represented|accounted for|comprised|contributed)(?: approximately| about)? " +
+            "(\\d{2})(?:\\.\\d+)?% of (?:our |the company['\u2019]s |its )?(?:total |consolidated |net |annual )*(?:revenues?|sales)\\b(?! (?:in|of|for|from) (?:our|the|this|that) [a-z &]*segment)",
+    )
+
+    // The first sentence of this kind about the latest year. A sentence naming several years starts with the latest one; an older year is not taken for the current one.
+    internal fun largestCustomer(text: String, today: Int): Int {
+        for (line in text.lineSequence()) {
+            if (line.length < 40 || '%' !in line || !line.contains("customer", true)) continue
+            for (sentence in line.split(Regex("(?<=[.;]) +(?=[A-Z])"))) {
+                val m = CUSTOMER.find(sentence)?.takeIf { it.value.contains("customer", true) } ?: continue
+                val years = JAHR.findAll(sentence).map { it.value.toInt() }.toList()
+                if (years.isEmpty() || years.first() != years.max() || years.first() !in today - 1..today + 1) continue
+                return m.groupValues[1].toInt()
+            }
+        }
+        return 0
+    }
 }
 
 // UTF-8 from a byte stream, character by character (without java.io.Reader, which does not exist on iOS). Invalid sequences and

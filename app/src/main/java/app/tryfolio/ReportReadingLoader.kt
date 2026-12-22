@@ -22,11 +22,11 @@ import java.time.ZoneOffset
 // NO_CONTACT: no contact address for the SEC, NOT_US: the company does not file with the SEC
 enum class ReportState { LOADING, DONE, NO_CONTACT, NOT_US, FAILED }
 
-// report: filing date of the latest annual report, "" if unknown. incomplete: at least one source did not answer
-class ReportAnswer(val state: ReportState, val sources: ReportReading.Sources = ReportReading.Sources(), val report: String = "", val incomplete: Boolean = false)
+// report: filing date of the latest annual report, address: its original at the SEC, both "" if unknown. incomplete: at least one source did not answer
+class ReportAnswer(val state: ReportState, val sources: ReportReading.Sources = ReportReading.Sources(), val report: String = "", val incomplete: Boolean = false, val address: String = "")
 
-suspend fun AppState.reportReading(symbol: String, name: String, insiderShare: Double?, usStock: Boolean, onPart: (ReportAnswer) -> Unit): ReportAnswer = withContext(Dispatchers.IO) {
-    val start = ReportReading.Sources(insiderShare = insiderShare)
+suspend fun AppState.reportReading(symbol: String, name: String, usStock: Boolean, onPart: (ReportAnswer) -> Unit): ReportAnswer = withContext(Dispatchers.IO) {
+    val start = ReportReading.Sources()
     if (!usStock) return@withContext ReportAnswer(ReportState.NOT_US, start)
     val agent = SecInsider.identifierOf(settingsFlow.value.secKontakt) ?: return@withContext ReportAnswer(ReportState.NO_CONTACT, start)
     var incomplete = false
@@ -43,7 +43,7 @@ suspend fun AppState.reportReading(symbol: String, name: String, insiderShare: D
     if (company?.status == SecBericht.Status.FEHLER) incomplete = true
     val text = part { textOfCompany(symbol) }
     fun sources(f: JahresberichtAbruf.Ergebnis?, r: RisikoVergleich.Ergebnis?) =
-        ReportReading.Sources(text, company?.bericht, pay, backlog, f?.befund, r, filings?.warnzeichen.orEmpty(), insiderShare)
+        ReportReading.Sources(text, company?.bericht, pay, backlog, f?.befund, r, filings?.warnzeichen.orEmpty(), cik)
     onPart(ReportAnswer(ReportState.LOADING, sources(null, null), text?.eingang.orEmpty()))
 
     // The two that read whole reports come last
@@ -51,5 +51,5 @@ suspend fun AppState.reportReading(symbol: String, name: String, insiderShare: D
     if (findings == null) incomplete = true
     val risks = part { riskComparison(symbol, cik) }
     if (risks?.art == RisikoVergleich.Status.FEHLER) incomplete = true
-    ReportAnswer(ReportState.DONE, sources(findings, risks), maxOf(text?.eingang.orEmpty(), findings?.eingang.orEmpty()), incomplete)
+    ReportAnswer(ReportState.DONE, sources(findings, risks), maxOf(text?.eingang.orEmpty(), findings?.eingang.orEmpty()), incomplete, findings?.adresse.orEmpty())
 }

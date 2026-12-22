@@ -525,6 +525,11 @@ object AchtK {
     // Appointment: a sentence about an appointment names the role of the new person, not of a departure.
     internal val ANTRITT = Regex("(?i)\\b(appoint\\w*|elect\\w*|named|succe\\w+|replac\\w+|join\\w*|promot\\w*)\\b")
 
+    // Item 5.02 with paragraph (e) alone is about pay. Departures belong to (b); a departure mentioned in (e) was reported before.
+    private val PARAGRAPH_502 = Regex("\\(([b-e])\\)")
+
+    internal fun isPayOnly(item: String): Boolean = PARAGRAPH_502.findAll(item).map { it.groupValues[1] }.toSet() == setOf("e")
+
     // Role from the text of item 5.02: a sentence with a departure and CEO or CFO of the company names the role with certainty; heads
     // of divisions do not count. If the role appears only in a sentence next to the departure, it is
     // not certain (UNBEKANNT). Without a departure or without a role in the item, neither CEO nor CFO is affected.
@@ -532,6 +537,7 @@ object AchtK {
         val t = toPlainText(html)
         if (t.isBlank()) return Rolle.UNBEKANNT
         val s = text502(t)
+        if (isPayOnly(s)) return Rolle.KEINE
         val liste = sentencesOf(s).map { withoutRetainedRoles(it) }
         var ceo = false
         var cfo = false

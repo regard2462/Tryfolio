@@ -30,7 +30,7 @@ object JahresberichtAbruf {
     private class Datei(val werte: Map<String, Stand> = emptyMap())
 
     // Increment with every change to the reading rules, then it is read anew
-    private const val LESE_STAND = 1
+    private const val LESE_STAND = 2
     private const val MAX_WERTE = 150
     private const val GUELTIG_MS = 12 * 3_600_000L
     // The size of the list counts the whole filing; the document itself limits the reading (Jahresbericht.MAX_ZEICHEN)

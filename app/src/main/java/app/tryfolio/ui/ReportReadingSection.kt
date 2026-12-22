@@ -1,5 +1,6 @@
 package app.tryfolio.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
@@ -57,7 +59,7 @@ internal fun ReportReadingSection(
         val done = answer
         if (!open || done?.state == ReportState.DONE && !done.incomplete || done?.state == ReportState.NOT_US && !usStock) return@LaunchedEffect
         answer = null
-        answer = state.reportReading(symbol, name, insiderShare, usStock) { part -> answer = part }
+        answer = state.reportReading(symbol, name, usStock) { part -> answer = part }
     }
     val valid = OwnChecks.valid(checks, answer?.report.orEmpty())
     ExpandHeader(rr("title"), if (valid.isEmpty()) rr("sub") else rr("sub.checked", valid.size.toString()), open) { open = !open }
@@ -68,7 +70,7 @@ internal fun ReportReadingSection(
     val translated = remember(symbol) { mutableStateMapOf<String, String>() }
     var translating by remember(symbol) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val quotes = answer?.let { ReportReading.findings(it.sources, LocalDate.now()) }.orEmpty().flatMap { it.quotes }
+    val quotes = answer?.let { ReportReading.findings(it.sources, LocalDate.now(), insiderShare) }.orEmpty().flatMap { it.quotes }
     val translate: (() -> Unit)? = if (target == null || settings.keyDeepl.isBlank() || quotes.all { it in translated }) null else ({
         if (!translating) {
             translating = true
@@ -80,20 +82,20 @@ internal fun ReportReadingSection(
         }
     })
     ReportReadingContent(
-        answer, valid, LocalDate.now(), { translated[it] ?: it }, translate, { onOpenRoute("zugaenge") },
+        answer, insiderShare, valid, LocalDate.now(), { translated[it] ?: it }, translate, { onOpenRoute("zugaenge") },
     ) { topic, on -> state.setOwnCheck(symbol, topic, on, answer?.report.orEmpty()) }
 }
 
 @Composable
 internal fun ReportReadingContent(
-    answer: ReportAnswer?, checked: Set<ReportReading.Topic>, today: LocalDate, quote: (String) -> String, onTranslate: (() -> Unit)?, onAccess: () -> Unit,
+    answer: ReportAnswer?, insiderShare: Double?, checked: Set<ReportReading.Topic>, today: LocalDate, quote: (String) -> String, onTranslate: (() -> Unit)?, onAccess: () -> Unit,
     onCheck: (ReportReading.Topic, Boolean) -> Unit,
 ) {
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val side = Modifier.padding(horizontal = 20.dp)
     val small = MaterialTheme.typography.bodySmall
     val status = answer?.state ?: ReportState.LOADING
-    val findings = remember(answer, today) { answer?.let { ReportReading.findings(it.sources, today) }.orEmpty() }
+    val findings = remember(answer, today, insiderShare) { answer?.let { ReportReading.findings(it.sources, today, insiderShare) }.orEmpty() }
     Column(Modifier.fillMaxWidth()) {
         when (status) {
             ReportState.LOADING -> Text(rr("loading"), style = small, color = grey, modifier = side)
@@ -119,6 +121,9 @@ internal fun ReportReadingContent(
             }
         }
         if (onTranslate != null) ActionLineWide(rr("translate"), onClick = onTranslate)
+        val address = answer?.address.orEmpty()
+        val uri = externalLinks()
+        if (address.isNotBlank()) ActionLineWide(rr("open")) { runCatching { uri.openUri(address) } }
         val report = answer?.report.orEmpty()
         if (report.isNotBlank()) Text(rr("source", dayText(report)) + " " + rr("check.note"), style = small, color = grey, modifier = side.padding(top = 8.dp))
         Spacer(Modifier.height(8.dp))
@@ -129,12 +134,19 @@ private fun dayText(iso: String): String = Politik.dayOf(iso).takeIf { it > 0 }?
 
 @Composable
 private fun FindingRow(f: ReportReading.Finding, quote: (String) -> String) {
+    val uri = externalLinks()
     val alert = f.weight == ReportReading.Weight.ALERT
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp)) {
         if (alert) Text(rr("alert"), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.warn)
         Text(findingText(f), style = MaterialTheme.typography.bodyMedium)
         f.quotes.forEach {
             Text(quote(it), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
+        }
+        f.links.forEach { (day, address) ->
+            Text(
+                rr("filing", dayText(day)), style = MaterialTheme.typography.bodyMedium, textDecoration = if (address.isBlank()) null else TextDecoration.Underline,
+                modifier = Modifier.padding(start = 12.dp).then(if (address.isBlank()) Modifier else Modifier.clickable { runCatching { uri.openUri(address) } }).padding(vertical = 6.dp),
+            )
         }
     }
 }
@@ -148,11 +160,12 @@ internal fun findingText(f: ReportReading.Finding): String {
     return when (f.key) {
         "segment" -> rr(f.key, v[0].toString(), Fmt.pct(num(1), 0))
         "competitors" -> rr(f.key, v[0].toString())
-        "leaves.CEO", "leaves.CFO", "leaves.CEO_CFO", "cancelled" -> rr(f.key, dayText(v[0].toString()))
         "pay" -> rr(f.key, v[0].toString(), dollars(1))
         "pay.both", "pay.against" -> rr(f.key, v[0].toString(), dollars(1), Fmt.signedPct(num(2), 0), Fmt.signedPct(num(3), 0))
         "stake" -> rr(f.key, Fmt.pct(num(0), if (num(0) < 5.0) 1 else 0))
         "customer" -> rr(f.key, Fmt.pct(num(0), 0))
+        "customer.name" -> rr(f.key, Fmt.pct(num(0), 0), v[1].toString())
+        "customers" -> rr(f.key, v[0].toString(), Fmt.pct(num(1), 0))
         "backlog" -> rr(f.key, dollars(0))
         "backlog.change" -> rr(f.key, dollars(0), Fmt.signedPct(num(1), 0))
         "new.all", "new.n", "case.all", "case.n" -> rr(f.key, v[0].toString())
