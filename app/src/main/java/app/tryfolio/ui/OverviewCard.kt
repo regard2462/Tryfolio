@@ -127,8 +127,10 @@ internal fun marketText(around: MarketAround?, money: (Double, String) -> String
 
 internal fun requiredText(r: MarketEnvironment.Required, share: Double): String {
     fun pct(v: Double) = Fmt.pct(v * 100.0, if (v < 0.05) 1 else 0)
-    val first = ov(if (r.atLeast) "p.factorOver" else "p.factor", Fmt.num(r.earnings, 1), Fmt.num(r.market, 1))
-    return first + " " + if (r.share > 1.0) ov("p.whole") else ov("p." + r.demand.name, pct(share), pct(r.share))
+    val basis = ov(if (r.atLeast) "p.factorOver" else "p.factor", Fmt.num(r.earnings, 1), Fmt.num(r.market, 1))
+    // The verdict first, then the figures behind it
+    val verdict = if (r.share > 1.0) ov("p.whole") else ov("p." + r.demand.name, pct(share), pct(r.share))
+    return "$verdict $basis"
 }
 
 @Composable

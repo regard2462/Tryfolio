@@ -128,7 +128,7 @@ internal fun BacktestSection(r: ValuationBacktestStats.Report) {
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val side = Modifier.padding(horizontal = 20.dp)
     Text(
-        fv("b.method", r.days.toString(), r.from.take(4), r.to.take(4)) + " " + fv("b." + verdict.name), style = MaterialTheme.typography.bodyMedium, modifier = side,
+        fv("b." + verdict.name) + " " + fv("b.method", r.days.toString(), r.from.take(4), r.to.take(4)), style = MaterialTheme.typography.bodyMedium, modifier = side,
     )
     val short = ValuationBacktestStats.HORIZONS.first()
     val long = ValuationBacktestStats.HORIZONS.last()
