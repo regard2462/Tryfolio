@@ -366,6 +366,14 @@ private fun CongressList(
         if (stand.meldungen.isEmpty()) {
             item { EmptyHint(if (stand.laedt || stand.geladenAm == 0L && !stand.fehler) S.copyLoading else S.copyUnavailable) }
         }
+        // Filings from the bundled file: say from when they are
+        if (stand.bundled && !stand.laedt) item(key = "bundled") {
+            val day = state.haus?.stand.orEmpty()
+            Text(
+                S.copyBundled(isoDate(day) ?: day), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+        }
         // The list of persons is far down: a tap jumps there
         if (suche.isBlank() && stand.meldungen.isNotEmpty()) {
             item(key = "zu-mitgliedern") { NavRow(S.copyMembers) { rolle.launch { liste.scrollToKey("mitglieder-kopf") } } }
@@ -567,7 +575,7 @@ fun CongressPersonScreen(state: AppState, schluessel: String, onBack: () -> Unit
         onBack = onBack,
         onOpen = onOpen,
         meldungenAnzahl = meldungen.size,
-        leer = meldungen.isEmpty() && stand.geladenAm > 0,
+        leer = meldungen.isEmpty() && (stand.geladenAm > 0 || stand.bundled),
         zusatz = if (state.vermoegen.containsKey(schluessel)) ({ AssetsRow(state, schluessel) }) else null,
         info = Infos.von(state, "k:$schluessel", kopf?.wahlkreis),
         // Original of every filing as a PDF at the Clerk (since 5.92)

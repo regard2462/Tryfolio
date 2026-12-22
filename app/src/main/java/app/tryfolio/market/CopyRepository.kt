@@ -28,6 +28,8 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         val geladenAm: Long = 0L,
         val laedt: Boolean = false,
         val fehler: Boolean = false,
+        // true if at least one annual index comes from the bundled file because it could not be loaded: newer reports may be missing
+        val bundled: Boolean = false,
     )
 
     private val _stand = MutableStateFlow(Stand())
@@ -65,9 +67,15 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
         _stand.value = alt.copy(laedt = true)
         val jahr = java.time.Instant.ofEpochMilli(jetzt).atZone(java.time.ZoneOffset.UTC).year
         val listen = coroutineScope { listOf(jahr, jahr - 1).map { j -> async { loadFilingYear(j, jetzt, neu) } }.awaitAll() }
-        val alle = listen.filterNotNull().flatten().distinctBy { it.docId }.sortedByDescending { it.datum }
+        val nothingLoaded = listen.all { it == null }
+        // What is already in memory is at least as new as the bundled file
+        if (nothingLoaded && alt.meldungen.isNotEmpty()) { _stand.value = alt.copy(laedt = false, fehler = true); return@withLock }
+        val missing = listOf(jahr, jahr - 1).filterIndexed { i, _ -> listen[i] == null }
+        val fromBundle = if (missing.isEmpty()) emptyList() else withContext(Dispatchers.Default) { runCatching { bundledFilings?.invoke() }.getOrNull().orEmpty().filter { it.jahr in missing } }
+        val alle = (listen.filterNotNull().flatten() + fromBundle).distinctBy { it.docId }.sortedByDescending { it.datum }
         _stand.value = if (alle.isEmpty()) alt.copy(laedt = false, fehler = true)
-        else Stand(alle, jetzt, laedt = false, fehler = listen.first() == null)
+        // Without an answer the time of loading stays empty, so that the next call asks again
+        else Stand(alle, if (nothingLoaded) alt.geladenAm else jetzt, laedt = false, fehler = listen.first() == null, bundled = fromBundle.isNotEmpty())
     }
 
     // An annual index: from the network, otherwise the last loaded version on disk.
@@ -93,6 +101,9 @@ class CopyRepository(private val api: MarketApi, private val ordner: File) {
 
     // Bundled transactions of all reports since 2024 (copytrading/haus.json), set by AppState.
     var mitgeliefert: ((String) -> List<Kongress.Geschaeft>?)? = null
+
+    // Bundled list of these reports, for years whose index cannot be loaded. Set by AppState.
+    var bundledFilings: (() -> List<Kongress.Meldung>)? = null
 
     private suspend fun bundledTrades(docId: String): List<Kongress.Geschaeft>? =
         mitgeliefert?.let { f -> withContext(Dispatchers.Default) { runCatching { f(docId) }.getOrNull() } }?.also { geschaefte[docId] = it }

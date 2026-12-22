@@ -3543,6 +3543,7 @@ object De : Strings {
     override val copySearchMember = "Name oder Bundesstaat (etwa CA)"
     override val copyLoading = "Meldungen werden geladen …"
     override val copyUnavailable = "Die Daten sind gerade nicht erreichbar. Später noch einmal versuchen."
+    override fun copyBundled(day: String) = "Stand $day. Neuere Meldungen sind gerade nicht erreichbar."
     override val copyLatestTrades = "Neueste Geschäfte"
     override val copyMembers = "Abgeordnete"
     override fun copyFilings(n: Int) = if (n == 1) "1 Meldung" else "$n Meldungen"

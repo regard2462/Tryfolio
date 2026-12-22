@@ -3562,6 +3562,7 @@ object En : Strings {
     override val copySearchMember = "Name or state (e.g. CA)"
     override val copyLoading = "Loading filings …"
     override val copyUnavailable = "The data is not reachable right now. Try again later."
+    override fun copyBundled(day: String) = "As of $day. Newer filings are not reachable right now."
     override val copyLatestTrades = "Latest trades"
     override val copyMembers = "Members"
     override fun copyFilings(n: Int) = if (n == 1) "1 filing" else "$n filings"

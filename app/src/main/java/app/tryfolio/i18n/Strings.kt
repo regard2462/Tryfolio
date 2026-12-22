@@ -2220,6 +2220,7 @@ interface Strings {
     val copySearchMember: String
     val copyLoading: String
     val copyUnavailable: String
+    fun copyBundled(day: String): String
     val copyLatestTrades: String
     val copyMembers: String
     fun copyFilings(n: Int): String

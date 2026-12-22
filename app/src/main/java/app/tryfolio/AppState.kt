@@ -2821,7 +2821,10 @@ class AppState(
     }
 
     // Copytrading and the security pages use the bundled filings instead of loading them again
-    init { copy?.mitgeliefert = { id -> haus?.geschaefte?.get(id) } }
+    init {
+        copy?.mitgeliefert = { id -> haus?.geschaefte?.get(id) }
+        copy?.bundledFilings = { haus?.meldungen.orEmpty() }
+    }
 
     // Read once and remember on the device all filings of the House of Representatives of the last twelve months that are neither bundled nor already
     // read. fortschritt reports read and total.
@@ -3002,7 +3005,8 @@ class AppState(
 
     // State from which new filings count: newest filing of the person or reporting date of the investor.
     private fun currentMarker(key: String): String? = when {
-        key.startsWith("k:") -> copy?.stand?.value?.meldungen?.filter { it.person == key.removePrefix("k:") }?.maxByOrNull { it.datum }?.docId
+        // The bundled list can be older than what the user has already seen, so it sets no state
+        key.startsWith("k:") -> copy?.stand?.value?.takeIf { !it.bundled }?.meldungen?.filter { it.person == key.removePrefix("k:") }?.maxByOrNull { it.datum }?.docId
         key.startsWith("i:") -> investorById(key.removePrefix("i:"))?.let { inv -> _secNeuer.value[inv.id]?.first ?: inv.aktuell?.stichtag }
         key.startsWith("n:") -> latestSenateFiling(key.removePrefix("n:"))?.id
         else -> null
@@ -3166,6 +3170,8 @@ class AppState(
         for (key in folge) {
             try {
                 if (key.startsWith("k:")) {
+                    // Without the current index nothing is new: an older bundled filing would otherwise be reported as new
+                    if (repo.stand.value.bundled) continue
                     val person = key.removePrefix("k:")
                     // Newest first; on the same day the id decides, so that the order stays stable
                     val liste = app.tryfolio.market.Kongress.newestFirst(repo.stand.value.meldungen.filter { it.person == person })
