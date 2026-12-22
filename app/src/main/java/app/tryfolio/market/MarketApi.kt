@@ -73,7 +73,8 @@ class MarketApi(private val pruefAbfang: okhttp3.Interceptor? = null) {
         // Neutral identifier of the library for hosts that do not answer the Chrome identifier (OHNE_BROWSER).
         private val NEUTRAL_UA = "okhttp/" + okhttp3.OkHttp.VERSION
         // Hosts that do not answer the Chrome identifier at all (connection hangs), list verified on 07.11.2026.
-        private val OHNE_BROWSER = listOf("stlouisfed.org", "gpw.pl", "imf.org", "finra.org")
+        // eia.gov answers it with 403 (checked on 22.12.2026).
+        private val OHNE_BROWSER = listOf("stlouisfed.org", "gpw.pl", "imf.org", "finra.org", "eia.gov")
 
         // Hits from the response of the Yahoo search; options, futures and news are dropped.
         internal fun parseSearchResults(body: String): List<SearchHit> {
