@@ -960,6 +960,7 @@ internal fun ValuationModelsView(
                 bmText(
                     "regel", Fmt.signedPct(Bewertungsmodelle.KAUFEN_AB, 0), Fmt.signedPct(Bewertungsmodelle.VERKAUFEN_UNTER, 0),
                     Fmt.num(Bewertungsmodelle.WAAGE_SCHIEBT, 0), BewertungsmodelleTexte.balanceNumber(Bewertungsmodelle.WAAGE_FALLE),
+                    Fmt.pct(Bewertungsmodelle.USUAL_ABOVE, 0),
                 ) + "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.spanne", Fmt.pct(Bewertungsmodelle.SPANNE_MARGE_MIN, 0)) +
                     "\n\n" + app.tryfolio.i18n.Bewertung086Texte.t("regel.uneinheitlich", Fmt.num(Bewertungsmodelle085.STREUUNG_UNEINHEITLICH, 0), Fmt.num(app.tryfolio.engine.Runde17x.QUARTIL_UNEINHEITLICH, 0)),
             )

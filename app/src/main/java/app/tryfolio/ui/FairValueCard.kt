@@ -71,7 +71,7 @@ internal fun FairValueCard(stand: ModellStand, quote: Quote?, p: MarketApi.Profi
             when {
                 abs(gap) < 0.5 -> fv("head.at", money(total.median))
                 gap < 0 -> fv("head.below", money(total.median), Fmt.pct(-gap, 0))
-                else -> fv("head.above", money(total.median), Fmt.pct(gap, 0))
+                else -> fv("head.above", money(total.median), Fmt.pct(gap, 0), Fmt.pct(Bewertungsmodelle.USUAL_ABOVE, 0))
             },
             style = MaterialTheme.typography.bodyLarge, modifier = side,
         )
@@ -142,9 +142,10 @@ internal fun BacktestSection(r: ValuationBacktestStats.Report) {
         rows.forEach { (name, value) -> KeyValueRow(name, value, hint = fv("b.after", (short / 12).toString(), (long / 12).toString())) }
     }
     val level = r.level
-    val expensive = r.shares[Bewertungsmodelle.Einstufung.VERKAUFEN.name]
-    if (level != null && level < 1.0 && expensive != null) {
-        Text(fv("b.level", Fmt.pct((1.0 - level) * 100.0, 0), Fmt.pct(expensive * 100.0, 0)), style = MaterialTheme.typography.bodyMedium, modifier = side.padding(top = 4.dp))
+    val shares = Bewertungsmodelle.Einstufung.entries.mapNotNull { r.shares[it.name] }
+    if (level != null && level > 0.0 && level < 1.0 && shares.size == Bewertungsmodelle.Einstufung.entries.size) {
+        val texts = shares.map { Fmt.pct(it * 100.0, 0) }
+        Text(fv("b.level", Fmt.pct((1.0 / level - 1.0) * 100.0, 0), texts[0], texts[1], texts[2]), style = MaterialTheme.typography.bodyMedium, modifier = side.padding(top = 4.dp))
     }
     Text(
         fv("b.limits", r.measured.toString(), r.members.toString(), isoDate(r.created) ?: r.created), style = MaterialTheme.typography.bodySmall, color = grey, modifier = side.padding(top = 4.dp),

@@ -18,7 +18,7 @@ internal object FairValueTexts {
     private val DE = mapOf(
         "title" to "Was ist die Aktie wert?",
         "head.below" to "Modelle: {0}. Der Kurs liegt {1} darunter.",
-        "head.above" to "Modelle: {0}. Der Kurs liegt {1} darüber.",
+        "head.above" to "Modelle: {0}. Der Kurs liegt {1} darüber, üblich sind rund {2}.",
         "head.at" to "Modelle: {0}. Der Kurs liegt gleichauf.",
         "band" to "Mittlere Hälfte: {0} bis {1}",
         "price" to "Kurs",
@@ -56,7 +56,7 @@ internal object FairValueTexts {
         "b.REVERSED" to "Aktien, die günstig aussahen, liefen später im Schnitt schlechter als teure.",
         "b.table" to "So viele Aktien liefen danach besser als die mittlere Aktie. Zufall wären 50 %.",
         "b.after" to "nach {0} Jahr / {1} Jahren",
-        "b.level" to "Der Modellwert lag im Mittel {0} unter dem Kurs, und {1} aller Urteile lauteten „Überbewertet“. Das heißt nicht, dass der Kurs fällt.",
+        "b.level" to "Der Kurs lag im Mittel {0} über dem Modellwert. Daran misst die App: {1} galten als unterbewertet, {2} als fair, {3} als überbewertet.",
         "b.limits" to "Im Schnitt {0} von {1} Aktien im S&P 500 gemessen, verschwundene Firmen fehlen zum Teil. Rendite mit Dividenden, ohne Analystenschätzungen. Stand {2}.",
         "chart" to "Kurs {0}, Modelle {1}, mittlere Hälfte {2} bis {3}",
     )
@@ -64,7 +64,7 @@ internal object FairValueTexts {
     private val EN = mapOf(
         "title" to "What is the stock worth?",
         "head.below" to "Models: {0}. The price is {1} below.",
-        "head.above" to "Models: {0}. The price is {1} above.",
+        "head.above" to "Models: {0}. The price is {1} above, about {2} is usual.",
         "head.at" to "Models: {0}. The price is level with it.",
         "band" to "Middle half: {0} to {1}",
         "price" to "Price",
@@ -102,7 +102,7 @@ internal object FairValueTexts {
         "b.REVERSED" to "Stocks that looked cheap did worse later on average than expensive ones.",
         "b.table" to "Share of stocks that did better afterwards than the middle stock. Chance would be 50%.",
         "b.after" to "after {0} year / {1} years",
-        "b.level" to "The model value was {0} below the price on average, and {1} of all verdicts were \"overvalued\". That does not mean the price will fall.",
+        "b.level" to "The price was {0} above the model value on average. The app measures against that: {1} counted as undervalued, {2} as fair, {3} as overvalued.",
         "b.limits" to "On average {0} of {1} stocks in the S&P 500 measured, some companies that disappeared are missing. Return with dividends, without analyst estimates. As of {2}.",
         "chart" to "Price {0}, models {1}, middle half {2} to {3}",
     )

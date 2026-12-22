@@ -819,14 +819,18 @@ object Bewertungsmodelle {
     // Verdict by fixed rules, measured by the margin of safety (distance of the price below the median of the models in percent
     // of the median): from KAUFEN_AB percent buy (undervalued), from VERKAUFEN_UNTER percent up to below that hold (fairly valued),
     // below VERKAUFEN_UNTER sell (overvalued). Calculation on assumptions, no investment advice.
-    // The thresholds are symmetric: price 25 % below the model value is undervalued, price 25 % above it overvalued
-    // (previously -10 downwards: a price 11 % above the value was already called overvalued, a margin of 24 % only fair).
-    const val KAUFEN_AB = 25.0
-    const val VERKAUFEN_UNTER = -KAUFEN_AB
+    // The models are cautious: in the look back (ValuationBacktest, large US stocks 2012 to 2025) the price of the middle stock was USUAL_ABOVE percent above its
+    // model value, and the middle half of all stocks lay between 5 and 78 % above. With thresholds of 25 % to both sides 60 % of all stocks counted as overvalued.
+    // Therefore overvalued starts at the upper end of what is usual. Undervalued still needs a price below the model value: 10 %, so that even the best scale
+    // (WAAGE_SCHIEBT) never calls a stock undervalued whose price is above it. The thresholds follow the usual distance, not later returns; they make the
+    // verdicts more balanced, not more accurate.
+    const val USUAL_ABOVE = 37.0
+    const val KAUFEN_AB = 10.0
+    const val VERKAUFEN_UNTER = -75.0
 
     // If the price is above all model values and at least this far above the median, the rating is not fairly valued:
-    // all models say the same, even if the margin stays below the base threshold.
-    const val SPANNE_MARGE_MIN = 10.0
+    // all models say the same, even if the margin stays below the base threshold. Slightly more than the usual distance, otherwise it would hit the normal case.
+    const val SPANNE_MARGE_MIN = 40.0
 
     // 1: no model value is above the price, -1: all are above it, otherwise 0.
     fun sideFor(ueberKurs: Int?, anzahl: Int): Int = when {
@@ -887,7 +891,7 @@ object Bewertungsmodelle {
         val schub = (w ?: 0) / 100.0 * WAAGE_SCHIEBT
         val kaufenAb = KAUFEN_AB - schub
         // A good scale only lowers the buy threshold. The sell threshold never drops below the base threshold: a price
-        // more than 25 % above the median stays overvalued (previously +100 raised the limit to -35 and Apple was at -32 rated fair).
+        // further above the median than the base threshold stays overvalued.
         val verkaufenUnter = VERKAUFEN_UNTER - minOf(schub, 0.0)
         val stufeRegel = when {
             sicherheitsmarge >= kaufenAb -> Einstufung.KAUFEN

@@ -79,7 +79,7 @@ class Fassung081R22Test {
         assertTrue(de.contains("8") && en.contains("8"))
     }
 
-    // Apple: median 268.70, price 354.38 (32 % above). Even with the best scale overvalued and Sell.
+    // Median 268.70, price 483.66 (80 % above): even with the best scale overvalued and Sell. At 354.38 (32 % above) the price is at the usual distance: fair.
     @Test fun priceAboveMedianIsOvervaluedDespiteGoodBalance() {
         fun resultFor(m: Bewertungsmodelle.Modell, w: Double) = Bewertungsmodelle.Ergebnis(m, w, emptyList(), true, null)
         val l = listOf(
@@ -87,9 +87,10 @@ class Fassung081R22Test {
             resultFor(Bewertungsmodelle.Modell.EPV, 277.4), resultFor(Bewertungsmodelle.Modell.GORDON, 300.0),
         )
         for (w in listOf<Int?>(null, -100, 0, 60, 100)) {
-            val g = Bewertungsmodelle.overallOf(l, 354.38, w)!!
+            val g = Bewertungsmodelle.overallOf(l, 483.66, w)!!
             assertEquals("waage $w", Bewertungsmodelle.Einordnung.UEBERBEWERTET, g.einordnung)
             assertEquals("waage $w", Bewertungsmodelle.Einstufung.VERKAUFEN, g.einstufung)
         }
+        for (w in listOf<Int?>(null, -100, 100)) assertEquals("waage $w", Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.overallOf(l, 354.38, w)!!.einstufung)
     }
 }

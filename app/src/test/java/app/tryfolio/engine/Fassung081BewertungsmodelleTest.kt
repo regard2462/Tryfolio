@@ -247,51 +247,48 @@ class Fassung081BewertungsmodelleTest {
         // margin of safety 1 - 90 / 130 = 30.8 %: Buy, undervalued
         assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(90.0).einstufung)
         assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, g(90.0).einordnung)
-        // exactly 25 %: Buy; just below, Hold
-        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(97.5).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(100.0).einstufung)
-        assertEquals(Bewertungsmodelle.Einordnung.FAIR, g(100.0).einordnung)
-        // symmetric: price up to 25 % above the median (margin -25 %, price 162.5) is Hold, above it Sell
+        // from 10 % (price 117): Buy; just below, Hold
+        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(116.9).einstufung)
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(118.0).einstufung)
+        assertEquals(Bewertungsmodelle.Einordnung.FAIR, g(118.0).einordnung)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(130.0).einstufung)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(150.0).einstufung)
-        // price 162.5 lies exactly on the limit but above all four model values (maximum 160): then Sell applies
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(162.5).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(-25.0))
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(163.0).einstufung)
-        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, g(163.0).einordnung)
+        // price above all four model values (maximum 160): Hold at the usual distance (170, 31 %), Sell from 40 % above the median (182)
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(170.0).einstufung)
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(182.1).einstufung)
+        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, g(182.1).einordnung)
         // without price no verdict, the price target stays
         val ohne = Bewertungsmodelle.overallOf(l, null)!!
         assertNull(ohne.einstufung)
         assertNull(ohne.einordnung)
         assertEquals(130.0, ohne.kursziel, 1e-9)
         // thresholds as constants
-        assertEquals(25.0, Bewertungsmodelle.KAUFEN_AB, 0.0)
-        assertEquals(-25.0, Bewertungsmodelle.VERKAUFEN_UNTER, 0.0)
-        assertEquals(-Bewertungsmodelle.KAUFEN_AB, Bewertungsmodelle.VERKAUFEN_UNTER, 0.0)
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(-25.0))
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-25.01))
+        assertEquals(10.0, Bewertungsmodelle.KAUFEN_AB, 0.0)
+        assertEquals(-75.0, Bewertungsmodelle.VERKAUFEN_UNTER, 0.0)
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(-75.0))
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-75.01))
     }
 
     @Test fun balanceShiftsThresholds() {
         val l = listOf(resultFor(Modell.DCF, 100.0), resultFor(Modell.GRAHAM_ZAHL, 120.0), resultFor(Modell.EPV, 140.0), resultFor(Modell.GORDON, 160.0))
         fun g(kurs: Double, w: Int?) = Bewertungsmodelle.overallOf(l, kurs, w)!!
-        // margin 1 - 104 / 130 = 20 %: without the scale Hold, scale +100 lowers Buy to 15 %: Buy
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(104.0, null).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(104.0, 100).einstufung)
-        assertEquals(15.0, g(104.0, 100).herleitung!!.kaufenAb, 1e-9)
-        // scale +60: Buy from 19 %, scale +40: Buy from 21 %
-        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(104.0, 60).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(104.0, 40).einstufung)
+        // margin 1 - 123.5 / 130 = 5 %: without the scale Hold, scale +100 lowers Buy to 0 %: Buy
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(123.5, null).einstufung)
+        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(123.5, 100).einstufung)
+        assertEquals(0.0, g(123.5, 100).herleitung!!.kaufenAb, 1e-9)
+        // scale +60: Buy from 4 %, scale +40: Buy from 6 %
+        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, g(123.5, 60).einstufung)
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(123.5, 40).einstufung)
         // the classification follows the rating: no „fair bewertet“ next to „Kaufen“
-        assertEquals(Bewertungsmodelle.Einordnung.FAIR, g(104.0, null).einordnung)
-        assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, g(104.0, 100).einordnung)
-        // margin -30 % (price 169): the scale never lowers the Sell threshold (round 22), even +100 stays Sell and overvalued
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(169.0, null).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(169.0, 100).einstufung)
-        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, g(169.0, 100).einordnung)
-        // margin -20 % (price 156): scale -100 lifts Sell to below -15 %: Sell
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, g(156.0, null).einstufung)
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(156.0, -100).einstufung)
+        assertEquals(Bewertungsmodelle.Einordnung.FAIR, g(123.5, null).einordnung)
+        assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, g(123.5, 100).einordnung)
+        // margin -80 % (price 234): the scale never lowers the Sell threshold (round 22), even +100 stays Sell and overvalued
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(234.0, null).einstufung)
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, g(234.0, 100).einstufung)
+        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, g(234.0, 100).einordnung)
+        // margin -70 %, price not above all models: scale -100 lifts Sell to below -65 %: Sell
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-70.0, null).ergebnis)
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingDerivation(-70.0, -100).ergebnis)
         // value trap: margin 50 % (price 65), scale -50 gives at most Hold, -49 still Buy
         val falle = g(65.0, -50)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, falle.einstufung)

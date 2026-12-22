@@ -218,16 +218,16 @@ class Fassung081DarstellungTest {
         assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 200.0, 100.0))
         // value 100, price 100: margin 0, fair
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 100.0, 100.0))
-        // value 80, price 100: margin -25 is on the limit, fair; just below overvalued (symmetric to +25)
-        assertEquals(-25.0, Bewertungsmodelle.safetyMarginPerModel(80.0, 100.0)!!, 1e-12)
-        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.EPV, 80.0, 100.0))
-        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.EPV, 79.0, 100.0))
-        // close to the thresholds: from 25 percent undervalued, down to minus 25 fair
-        assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 134.0, 100.0))
-        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 132.0, 100.0))
+        // value 80, price 140: margin -75 is on the limit, fair; just below overvalued
+        assertEquals(-75.0, Bewertungsmodelle.safetyMarginPerModel(80.0, 140.0)!!, 1e-12)
+        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.EPV, 80.0, 140.0))
+        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.EPV, 79.0, 140.0))
+        // close to the thresholds: from 10 percent undervalued, down to minus 75 fair
+        assertEquals(Bewertungsmodelle.Einordnung.UNTERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 112.0, 100.0))
+        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 110.0, 100.0))
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 91.0, 100.0))
-        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 88.0, 100.0))
-        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 75.0, 100.0))
+        assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 58.0, 100.0))
+        assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 57.0, 100.0))
         // without price and with value up to zero
         assertNull(Bewertungsmodelle.safetyMarginPerModel(100.0, null))
         assertNull(Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 100.0, 0.0))

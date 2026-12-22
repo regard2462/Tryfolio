@@ -102,13 +102,18 @@ class Fassung081Runde7bTest {
         assertTrue(Widerspruch081Texte.specialSentence(true, s, "70 %").contains("Modelle mit dem letzten Jahr sehen den Einbruch"))
     }
 
-    @Test fun a_thresholdsAreSymmetric() {
-        assertEquals(Bewertungsmodelle.KAUFEN_AB, -Bewertungsmodelle.VERKAUFEN_UNTER, 0.0)
-        // price 25 % below the value (margin +25) and price 25 % above it (margin -25) each still belong to the middle level or the outer one
-        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.ratingFor(25.0))
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(24.9))
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(-25.0))
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-25.1))
+    @Test fun a_thresholdsFollowTheUsualDistance() {
+        // the usual distance is fairly valued, also if the price is above all models
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-Bewertungsmodelle.USUAL_ABOVE, null, seite = 1).ergebnis)
+        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.ratingFor(10.0))
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(9.9))
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(-75.0))
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-75.1))
+        // even the best scale never calls a price above the model value undervalued
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-0.1, 100).ergebnis)
+        // the constant fits the bundled look back
+        val f = listOf("src/main/assets/", "../app/src/main/assets/").map { java.io.File(it + ValuationBacktestStats.FILE) }.first { it.isFile }
+        assertEquals(Bewertungsmodelle.USUAL_ABOVE, (1.0 / ValuationBacktestStats.read(f.readText())!!.level!! - 1.0) * 100.0, 3.0)
         // Apple: price 350.66 against value 318.63 (margin -10 %) is no longer overvalued
         val m = Bewertungsmodelle.safetyMarginPerModel(318.63, 350.66)!!
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, Bewertungsmodelle.classificationPerModel(Bewertungsmodelle.Modell.DCF, 318.63, 350.66))
@@ -117,12 +122,12 @@ class Fassung081Runde7bTest {
 
     @Test fun a_classificationFollowsTheRating() {
         fun resultFor(m: Bewertungsmodelle.Modell, w: Double) = Bewertungsmodelle.Ergebnis(m, w, emptyList(), true, null)
-        // median 24.6, price 24 % below: base threshold 25 gives Hold (fair), scale +100 lowers to 15 and gives Buy
+        // median 24.6, price 9 % below: base threshold 10 gives Hold (fair), scale +100 lowers to 0 and gives Buy
         val l = listOf(
             resultFor(Bewertungsmodelle.Modell.DCF, 24.0), resultFor(Bewertungsmodelle.Modell.GRAHAM_ZAHL, 24.4), resultFor(Bewertungsmodelle.Modell.EPV, 24.8),
             resultFor(Bewertungsmodelle.Modell.KGV_HISTORIE, 25.0),
         )
-        val kurs = 24.6 * 0.76
+        val kurs = 24.6 * 0.91
         val ohne = Bewertungsmodelle.overallOf(l, kurs, null)!!
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, ohne.einstufung)
         assertEquals(Bewertungsmodelle.Einordnung.FAIR, ohne.einordnung)

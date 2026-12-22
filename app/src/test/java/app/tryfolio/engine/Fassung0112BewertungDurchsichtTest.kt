@@ -13,24 +13,24 @@ class Fassung0112BewertungDurchsichtTest {
 
     @Test
     fun priceAboveAllModelsIsNotFairlyValued() {
-        // Margin -18 % lies between the basic thresholds, but no model value is above the price
-        val h = Bewertungsmodelle.ratingDerivation(-18.0, null, seite = 1)
+        // Margin -45 % lies between the basic thresholds, but no model value is above the price
+        val h = Bewertungsmodelle.ratingDerivation(-45.0, null, seite = 1)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, h.basis)
         assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, h.ergebnis)
         assertEquals(1, h.spanne)
         // Without information on the page it stays with the basic threshold
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-18.0, null).ergebnis)
-        // Just above the price of the models (margin -5 %) it stays fairly valued
-        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-5.0, null, seite = 1).ergebnis)
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-45.0, null).ergebnis)
+        // At the usual distance (margin -37 %) it stays fairly valued
+        assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingDerivation(-37.0, null, seite = 1).ergebnis)
     }
 
     @Test
     fun priceBelowAllModelsStaysTiedToBalanceAndThreshold() {
         // A buy verdict only arises via basic threshold and scale, not from the position relative to the range
-        val h = Bewertungsmodelle.ratingDerivation(14.0, null, seite = -1)
+        val h = Bewertungsmodelle.ratingDerivation(9.0, null, seite = -1)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, h.ergebnis)
         assertEquals(0, h.spanne)
-        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.ratingDerivation(16.0, 100, seite = -1).ergebnis)
+        assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.ratingDerivation(1.0, 100, seite = -1).ergebnis)
     }
 
     @Test
@@ -45,7 +45,7 @@ class Fassung0112BewertungDurchsichtTest {
     fun overallTakesSide() {
         val g = Bewertungsmodelle.Gesamt(
             anzahl = 9, ueberKurs = 0, median = 100.0, unten = 90.0, oben = 110.0, streuung = 20.0,
-            lage = Bewertungsmodelle.Lage.UEBER_SPANNE, abstandMedian = 18.0, sicherheitsmarge = -18.0,
+            lage = Bewertungsmodelle.Lage.UEBER_SPANNE, abstandMedian = 45.0, sicherheitsmarge = -45.0,
         )
         assertEquals(Bewertungsmodelle.Einordnung.UEBERBEWERTET, g.einordnung)
     }

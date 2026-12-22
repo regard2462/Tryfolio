@@ -73,19 +73,19 @@ class Fassung0212BewertungKonsistenzTest {
     // ---- A2: verdict and reasoning name the same rule
 
     @Test fun rationaleNamesRuleThatTriggeredVerdict() {
-        // Margin -18.3 % with the price above all model values: sell/overvalued because of the range, not because of -25 %
-        val h = Bewertungsmodelle.ratingDerivation(-18.3, null, false, seite = 1)
+        // Margin -45.3 % with the price above all model values: sell/overvalued because of the range, not because of the base threshold
+        val h = Bewertungsmodelle.ratingDerivation(-45.3, null, false, seite = 1)
         assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, h.ergebnis)
         assertTrue(h.spanne > 0)
         val de = ExportBauer.derivationSentence(h, 7, true)
         assertTrue(de, de.contains("über allen 7 Modellwerten"))
-        assertTrue(de, de.contains("-18,3") || de.contains("−18,3"))
-        assertFalse(de, de.contains("25"))
+        assertTrue(de, de.contains("-45,3") || de.contains("−45,3"))
+        assertFalse(de, de.contains("75"))
         val en = ExportBauer.derivationSentence(h, 7, false)
         assertTrue(en, en.contains("above all 7 model values"))
         // Without a range the basic threshold applies and the sentence names it
-        val ohne = Bewertungsmodelle.ratingDerivation(-44.8, null, false, seite = 0)
-        assertTrue(ExportBauer.derivationSentence(ohne, 7, true).contains("25"))
+        val ohne = Bewertungsmodelle.ratingDerivation(-84.8, null, false, seite = 0)
+        assertTrue(ExportBauer.derivationSentence(ohne, 7, true).contains("75"))
         // Scale clearly against: margin is enough for buy, the verdict is hold, the sentence says why
         val falle = Bewertungsmodelle.ratingDerivation(40.0, -60, false, seite = 0)
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, falle.ergebnis)
@@ -206,15 +206,15 @@ class Fassung0212BewertungKonsistenzTest {
     // ---- Visual check: report with invented values as text (and as PDF in the build folder)
 
     @Test fun reportVerdictRationaleAndModelSetAreConsistent() {
-        val h = Bewertungsmodelle.ratingDerivation(-18.3, null, false, seite = 1)
+        val h = Bewertungsmodelle.ratingDerivation(-45.3, null, false, seite = 1)
         val namen = listOf("DCF", "Graham-Zahl", "Lynch", "Ertragswert", "Gordon", "KGV Historie", "KGV Branche", "EV/FCF", "Entity-FCF", "EVA", "Dividenden-H")
         val werte = listOf(175.0, 190.0, 210.0, 240.0, 260.0, 280.0, 297.3, 300.0, 305.0, 308.1, 250.0)
         val zeilen = namen.indices.map { i -> ExportDaten.ModellZeile(namen[i], "${werte[i]} USD", "", "", werte[i]) }
         val d = ExportDaten(
-            symbol = "TST", name = "Testwerk", waehrung = "USD", kurs = 351.6, stand = "01.12.2026 23:31",
+            symbol = "TST", name = "Testwerk", waehrung = "USD", kurs = 432.0, stand = "01.12.2026 23:31",
             modelle = zeilen,
             urteil = ExportDaten.Urteil(
-                einstufung = "Überbewertet", kursziel = 297.3, sicherheitsmarge = -0.183, einordnung = "Kurs über allen Modellwerten",
+                einstufung = "Überbewertet", kursziel = 297.3, sicherheitsmarge = -0.453, einordnung = "Kurs über allen Modellwerten",
                 methode = "Median", stufe = Bewertungsmodelle.Einstufung.VERKAUFEN, anzahl = zeilen.size,
                 grund = ExportBauer.derivationSentence(h, zeilen.size, true), waehrung = "USD",
             ),

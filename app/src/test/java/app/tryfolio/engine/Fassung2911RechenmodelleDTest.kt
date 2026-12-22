@@ -27,7 +27,7 @@ class Fassung2911RechenmodelleDTest {
     )
 
     @Test fun noUndervaluedForBankWithoutBookValueModel() {
-        // Price 60 against median 100: margin of safety 40 %, above the threshold of 25 %
+        // Price 60 against median 100: margin of safety 40 %, above the threshold
         val ohne = Bewertungsmodelle.overallOf(bankResults(false), 60.0)!!
         assertEquals(40.0, ohne.sicherheitsmarge!!, 1e-9)
         assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, ohne.herleitung!!.basis)
@@ -44,8 +44,8 @@ class Fassung2911RechenmodelleDTest {
         // Without bank (no reason BANK) as before
         val industrie = Bewertungsmodelle.overallOf(bankResults(false).filter { it.grund != Grund.BANK }, 60.0)!!
         assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, industrie.einstufung)
-        // Expensive stays expensive: price 140 against median 100 (margin minus 40 percent) stays Ueberbewertet (overvalued)
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.overallOf(bankResults(false), 140.0)!!.einstufung)
+        // Expensive stays expensive: price 180 against median 100 (margin minus 80 percent) stays Ueberbewertet (overvalued)
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.overallOf(bankResults(false), 180.0)!!.einstufung)
         // The sentence of the derivation is there in both languages
         for (de in listOf(true, false)) {
             val z = app.tryfolio.i18n.BewertungsmodelleTexte.ratingDerivation(de, ohne, "100", "60", null, { "$it" }, { "$it" }, { "$it" })

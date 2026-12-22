@@ -54,10 +54,10 @@ class Fassung085NennungenTest {
         fun t(de: Boolean, k: String) = app.tryfolio.i18n.BewertungsmodelleTexte.text(de, k, emptyList())
         assertEquals(listOf("Unterbewertet", "Fair bewertet", "Überbewertet"), listOf("KAUFEN", "HALTEN", "VERKAUFEN").map { t(true, "stufe.$it") })
         assertEquals(listOf("Undervalued", "Fairly valued", "Overvalued"), listOf("KAUFEN", "HALTEN", "VERKAUFEN").map { t(false, "stufe.$it") })
-        // the calculation logic stays: enum names and thresholds unchanged
+        // the calculation logic stays: enum names unchanged
         assertEquals(Bewertungsmodelle.Einstufung.KAUFEN, Bewertungsmodelle.ratingFor(30.0))
         assertEquals(Bewertungsmodelle.Einstufung.HALTEN, Bewertungsmodelle.ratingFor(0.0))
-        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-30.0))
+        assertEquals(Bewertungsmodelle.Einstufung.VERKAUFEN, Bewertungsmodelle.ratingFor(-80.0))
         // no more buy or sell words in the rule texts of the rating
         for (de in listOf(true, false)) for (k in listOf("regel", "herl.grund", "herl.grundNur", "herl.waageSenkt", "herl.waageHebt", "herl.falle")) {
             val x = t(de, k)
