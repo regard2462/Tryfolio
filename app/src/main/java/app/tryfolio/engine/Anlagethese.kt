@@ -5,37 +5,37 @@ import app.tryfolio.data.These
 import java.time.Instant
 import java.time.ZoneId
 
-// Anlage-These und eigene Depotregeln (seit 5.91). Die These haelt fest, warum ein Wert gekauft wurde, wann man
-// aussteigen will und wann man den Grund wieder prueft. Die Regeln warnen beim Kauf, verbieten aber nichts.
+// Investment thesis and own portfolio rules (since 5.91). The thesis records why a security was bought, when one
+// wants to get out and when one checks the reason again. The rules warn when buying but forbid nothing.
 object Anlagethese {
 
-    // Eingaben aus der Ordermaske. obergrenze in Prozent (0 = keine), pruefAm 0 = kein Termin.
+    // Inputs from the order form. obergrenze in percent (0 = none), pruefAm 0 = no date.
     data class Eingabe(val grund: String, val ausstieg: String, val obergrenze: Double, val pruefAm: Long)
 
-    // Vorschlag fuer den Prueftermin: heute in monate Monaten, gleiche Uhrzeit.
-    fun vorschlag(now: Long, monate: Int = 3): Long =
+    // Suggestion for the review date: today in monate months, same time of day.
+    fun suggestionFor(now: Long, monate: Int = 3): Long =
         Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).plusMonths(monate.toLong()).toInstant().toEpochMilli()
 
-    // Prueftermin erreicht: auf der Wertpapierseite steht dann die Frage „Grund noch gueltig?“.
-    fun offen(t: These, now: Long): Boolean = t.pruefAm in 1..now
+    // Review date reached: the security page then shows the question „Grund noch gueltig?“.
+    fun openOnes(t: These, now: Long): Boolean = t.pruefAm in 1..now
 
-    // Werte, an deren Prueftermin noch nicht erinnert wurde. Nur gehaltene Werte; nach einem Verkauf bleibt die
-    // These stehen, erinnert wird aber nicht mehr.
-    fun faellig(thesen: Map<String, These>, gehalten: Set<String>, now: Long): List<String> =
-        thesen.filter { (s, t) -> s in gehalten && offen(t, now) && t.gemeldetAm < t.pruefAm }.keys.sorted()
+    // Securities whose review date has not been reminded yet. Only held securities; after a sale the
+    // thesis stays, but there is no more reminder.
+    fun dueOnes(thesen: Map<String, These>, gehalten: Set<String>, now: Long): List<String> =
+        thesen.filter { (s, t) -> s in gehalten && openOnes(t, now) && t.gemeldetAm < t.pruefAm }.keys.sorted()
 
-    // „Ja, gilt noch“: neuer Termin in drei Monaten.
-    fun bestaetigen(t: These, now: Long): These = t.copy(pruefAm = vorschlag(now), gemeldetAm = 0L)
+    // „Ja, gilt noch“: new date in three months.
+    fun confirmNow(t: These, now: Long): These = t.copy(pruefAm = suggestionFor(now), gemeldetAm = 0L)
 
     enum class Verstoss { POSITION, HEBEL, BARGELD, THESE }
 
-    // ist und grenze in Prozent; name: betroffene Position im Depot-Check.
+    // ist and grenze in percent; name: affected position in the portfolio check.
     data class Befund(val verstoss: Verstoss, val ist: Double, val grenze: Double, val name: String = "")
 
-    // Warnungen zu einem Kauf. depot: Wertpapiere plus Guthaben vor dem Kauf, position: bisheriger Wert der
-    // Position, betrag: Gegenwert des Kaufs. Die Gebuehr verlaesst das Depot, der Gegenwert wechselt nur vom
-    // Guthaben in die Position. obergrenze: Grenze aus der These in Prozent (0 = keine).
-    fun kaufPruefen(
+    // Warnings for a purchase. depot: securities plus cash before the purchase, position: previous value of the
+    // position, betrag: value of the purchase. The fee leaves the portfolio, the value only moves from
+    // cash into the position. obergrenze: limit from the thesis in percent (0 = none).
+    fun checkPurchase(
         regeln: DepotRegeln, obergrenze: Double, depot: Double, bargeld: Double, position: Double, betrag: Double,
         hebel: Boolean, gebuehr: Double = 1.0,
     ): List<Befund> {
@@ -52,11 +52,11 @@ object Anlagethese {
         return aus
     }
 
-    // Eine Position im Depot fuer die Pruefung: name, wert und ob es ein Hebelprodukt ist.
+    // A position in the portfolio for the check: name, value and whether it is a leveraged product.
     data class Posten(val name: String, val wert: Double, val hebel: Boolean)
 
-    // Regelverstoesse des aktuellen Depots, etwa fuer den Depot-Check.
-    fun depotPruefen(regeln: DepotRegeln, posten: List<Posten>, bargeld: Double): List<Befund> {
+    // Rule violations of the current portfolio, for example for the portfolio check.
+    fun checkPortfolio(regeln: DepotRegeln, posten: List<Posten>, bargeld: Double): List<Befund> {
         val depot = posten.sumOf { it.wert } + bargeld
         if (depot <= 0) return emptyList()
         val aus = ArrayList<Befund>()

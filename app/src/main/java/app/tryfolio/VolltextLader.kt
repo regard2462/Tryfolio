@@ -9,24 +9,24 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-// Abruf fuer den Volltext-Wecker (market/Volltextwecker.kt): eine Anfrage an die Volltextsuche der SEC je Stichwort-Alarm, hoechstens
-// einmal am Handelstag (AppState.alarmDaten ruft nur bei gemeldetAm != heute). null: heute nicht versucht (keine Kontaktangabe oder
-// die SEC hat abgelehnt, 403 oder 429), dann bleibt der Alarm unveraendert und der naechste Takt versucht es erneut. Leer: abgefragt
-// ohne Treffer oder ohne Antwort; der Alarm gilt fuer heute als geprueft, damit ein Fehler die SEC nicht alle halbe Stunde belastet.
+// Fetch for the full-text alarm (market/Volltextwecker.kt): one request to the SEC's full-text search per keyword alert, at most
+// once per trading day (AppState.alertData only calls when gemeldetAm != today). null: not tried today (no contact details or
+// the SEC has refused, 403 or 429), then the alert stays unchanged and the next cycle tries again. Empty: queried
+// without a hit or without a response; the alert counts as checked for today, so that an error does not burden the SEC every half hour.
 private val volltextApi by lazy { MarketApi() }
 
-internal suspend fun AppState.volltextTreffer(a: PriceAlert): List<Volltextwecker.Treffer>? {
-    val wort = Volltextwecker.wort(a.art) ?: return emptyList()
-    val kennung = SecInsider.kennung(settingsFlow.value.secKontakt) ?: return null
-    if (AbrufAblage.gesperrt("q:sec")) return null
+internal suspend fun AppState.fullTextHits(a: PriceAlert): List<Volltextwecker.Treffer>? {
+    val wort = Volltextwecker.wordFor(a.art) ?: return emptyList()
+    val kennung = SecInsider.identifierOf(settingsFlow.value.secKontakt) ?: return null
+    if (AbrufAblage.isBlocked("q:sec")) return null
     val cik = sec.value?.geschaefte?.firstOrNull { it.k.equals(a.symbol, true) }?.c?.ifBlank { null }
         ?: runCatching { ipoCik(a.symbol) }.getOrNull()
         ?: return emptyList()
     val heute = LocalDate.now(ZoneOffset.UTC).toString()
     delay(150)
     val antwort = runCatching {
-        volltextApi.anfrage(Volltextwecker.adresse(cik, wort, Volltextwecker.abTag(a), heute), mapOf("User-Agent" to kennung, "Accept" to "*/*"), max = 600_000)
+        volltextApi.buildRequest(Volltextwecker.addressFrom(cik, wort, Volltextwecker.fromDay(a), heute), mapOf("User-Agent" to kennung, "Accept" to "*/*"), max = 600_000)
     }.getOrNull() ?: return emptyList()
     if (antwort.code == 403 || antwort.code == 429) return null
-    return if (antwort.ok) Volltextwecker.treffer(antwort.text.orEmpty()) else emptyList()
+    return if (antwort.ok) Volltextwecker.matchFor(antwort.text.orEmpty()) else emptyList()
 }

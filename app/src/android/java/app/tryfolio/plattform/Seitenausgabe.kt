@@ -25,17 +25,17 @@ import app.tryfolio.engine.SeitenText
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
-// Export einer Aktie (engine/ExportBericht.kt): Seite als PNG zeichnen und Bytes ueber den Dateidialog sichern. Das Gegenstueck
-// fuer Windows und Linux liegt in desktop/src/main/kotlin, das fuer iOS in ios/src/iosMain unter demselben Namen.
+// Export of a stock (engine/ExportBericht.kt): draw the page as PNG and save the bytes via the file dialog. The counterpart
+// for Windows and Linux is in desktop/src/main/kotlin, the one for iOS in ios/src/iosMain under the same name.
 
-// Die Kurzuebersicht laesst sich als Bild ausgeben
+// The short overview can be output as an image
 val exportBildMoeglich: Boolean = true
 
 private const val OPAK = 0xFF000000.toInt()
 
-// Seite mit breitePx Pixeln Breite als PNG; null, wenn das Zeichnen scheitert. Die Schrift wird auf die Breite der Helvetica-Werte
-// zusammengezogen, wenn sie breiter ausfaellt, damit nichts ueber den Rand laeuft und das PDF gleich aussieht.
-fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
+// Page with breitePx pixels width as PNG; null if drawing fails. The font is condensed to the width of the Helvetica values
+// if it turns out wider, so that nothing runs over the edge and the PDF looks the same.
+fun pageAsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     val skala = breitePx / seite.breite
     val hoehePx = (seite.hoehe * skala).roundToInt()
     val bmp = Bitmap.createBitmap(breitePx, hoehePx, Bitmap.Config.ARGB_8888)
@@ -44,13 +44,13 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     c.scale(skala, skala)
     val fuellen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val strich = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER }
-    // Ohne Hinting und mit Subpixel-Lage: auf der skalierten Leinwand sonst ungleiche Buchstabenabstaende bei kleiner Schrift
+    // Without hinting and with subpixel positioning: otherwise uneven letter spacing on the scaled canvas with small font
     val schrift = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { style = Paint.Style.FILL; hinting = Paint.HINTING_OFF }
     val normal = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     val fett = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     val gestrichelt = DashPathEffect(floatArrayOf(3f, 2f), 0f)
 
-    fun malen(p: Path?, rect: RectF?, radius: Float, fuell: Int?, rand: Int?, breite: Float, strichelt: Boolean) {
+    fun paintShape(p: Path?, rect: RectF?, radius: Float, fuell: Int?, rand: Int?, breite: Float, strichelt: Boolean) {
         if (fuell != null) {
             fuellen.color = OPAK or fuell
             if (p != null) c.drawPath(p, fuellen) else if (rect != null) { if (radius > 0f) c.drawRoundRect(rect, radius, radius, fuellen) else c.drawRect(rect, fuellen) }
@@ -65,7 +65,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
 
     for (b in seite.befehle) {
         when (b) {
-            is SeitenRechteck -> malen(null, RectF(b.x, b.y, b.x + b.b, b.y + b.h), b.radius, b.fuell, b.rand, b.randBreite, false)
+            is SeitenRechteck -> paintShape(null, RectF(b.x, b.y, b.x + b.b, b.y + b.h), b.radius, b.fuell, b.rand, b.randBreite, false)
             is SeitenLinie -> {
                 strich.color = OPAK or b.farbe
                 strich.strokeWidth = b.breite
@@ -76,7 +76,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
                 schrift.typeface = if (b.fett) fett else normal
                 schrift.textSize = b.groesse
                 schrift.color = OPAK or b.farbe
-                val soll = ExportSchrift.breite(b.text, b.groesse, b.fett)
+                val soll = ExportSchrift.breadthOf(b.text, b.groesse, b.fett)
                 val ist = schrift.measureText(b.text)
                 schrift.textScaleX = if (ist > soll && soll > 0f) soll / ist else 1f
                 val breite = if (schrift.textScaleX < 1f) soll else ist
@@ -96,7 +96,7 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
                     i += 2
                 }
                 if (b.geschlossen) p.close()
-                malen(p, null, 0f, b.fuell, b.rand, b.randBreite, b.gestrichelt)
+                paintShape(p, null, 0f, b.fuell, b.rand, b.randBreite, b.gestrichelt)
             }
             is SeitenKreis -> {
                 if (b.fuell != null) { fuellen.color = OPAK or b.fuell; c.drawCircle(b.cx, b.cy, b.r, fuellen) }
@@ -110,12 +110,12 @@ fun seiteAlsPng(seite: ExportSeite, breitePx: Int): ByteArray? = runCatching {
     if (ok) aus.toByteArray() else null
 }.getOrNull()
 
-// Fragt mit dem vorgeschlagenen Namen nach dem Ziel und schreibt die Bytes dorthin. inhalt wird erst nach der Wahl des Ziels
-// gelesen. Ein Abbruch meldet nichts; fertig bekommt, ob das Schreiben geklappt hat. Das System legt die Datei beim Bestaetigen
-// des Ziels leer an: Fehlen die Bytes, ist das Ergebnis leer oder scheitert das Schreiben, wird die leere Datei wieder entfernt,
-// damit nie eine Datei mit 0 Byte zurueckbleibt (B9).
+// Asks for the destination with the suggested name and writes the bytes there. inhalt is read only after the destination
+// is chosen. A cancel reports nothing; fertig receives whether writing worked. On confirming the destination the system creates the file
+// empty: if the bytes are missing, the result is empty or writing fails, the empty file is removed again,
+// so that a file with 0 bytes never remains (B9).
 @Composable
-fun rememberSpeichernBytes(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
+fun rememberBytesSaver(inhalt: () -> ByteArray?, mime: String, fertig: (ok: Boolean) -> Unit): (dateiname: String) -> Unit {
     val context = LocalContext.current
     val daten by rememberUpdatedState(inhalt)
     val ende by rememberUpdatedState(fertig)

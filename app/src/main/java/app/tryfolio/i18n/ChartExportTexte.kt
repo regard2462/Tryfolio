@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte des Chart-Bilds (Erweiterter Chart als Bild): Legende der Kerzen und Indikatoren, Stand, Einheiten.
+// Texts of the chart image (extended chart as an image): legend of the candles and indicators, as-of date, units.
 object ChartExportTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,9 +9,9 @@ object ChartExportTexte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun alle(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
+    fun allOf(deutsch: Boolean): Map<String, String> = if (deutsch) DE else EN
 
     private val DE = mapOf(
         "letzter" to "Letzter Schlusskurs {0} vom {1}",

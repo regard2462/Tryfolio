@@ -1,8 +1,8 @@
 package app.tryfolio.ui
 
-// Nur fuer die Aufnahme der Anleitungsfotos: der Test setzt den Schalter vor dem Start. Solange er an ist, laden
-// weder Firmen- und Quellenlogos noch Personen-, Markt- oder sonstige Fremdbilder; es erscheinen Buchstaben,
-// Initialen und neutrale Platzhalter. Im normalen Betrieb bleibt er aus, es gibt keine Einstellung dafuer.
+// Only for taking the manual photos: the test sets the switch before the start. As long as it is on, neither
+// company and source logos nor person, market or other third-party images are loaded; letters,
+// initials and neutral placeholders appear. In normal operation it stays off, there is no setting for it.
 object Vorfuehrung {
     @Volatile var aktiv: Boolean = false
 }

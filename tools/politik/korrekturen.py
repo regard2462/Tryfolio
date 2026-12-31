@@ -1,5 +1,5 @@
-# Wendet tools/politik/korrekturen-090.json auf frisch erzeugte Globus-Dateien an (politik.json, parteien.json).
-# Je Land ersetzt ein Eintrag die genannten Felder (null entfernt das Feld). Aufruf aus bauen.py und institutionen.py (ausgeben), kein eigener Abruf.
+# Applies tools/politik/korrekturen-090.json to freshly generated globe files (politik.json, parteien.json).
+# Per country an entry replaces the named fields (null removes the field). Called from bauen.py and institutionen.py (ausgeben), no fetch of its own.
 import json
 import os
 
@@ -7,7 +7,7 @@ PFAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "korrekturen-090
 
 
 def anwenden(name, datei):
-    """datei: Dict mit Schluessel "l" (Land -> Felder). Gibt die Zahl der ersetzten Felder zurueck."""
+    """datei: dict with key "l" (country -> fields). Returns the number of replaced fields."""
     if not os.path.exists(PFAD) or not isinstance(datei, dict) or "l" not in datei:
         return 0
     with open(PFAD, encoding="utf-8") as f:

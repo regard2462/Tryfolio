@@ -1,13 +1,13 @@
 package app.tryfolio.engine
 
-// Reine Hilfsfunktionen fuer Quartalsbeschriftung und Tabellenaufbau im Blatt Finanzen (0.68)
+// pure helper functions for quarter labels and table layout in the Finanzen sheet (0.68)
 object FinanzTabelle {
 
     private val datumMuster = Regex("""(\d{4})-(\d{2})-(\d{2})""")
     private val quartalMuster = Regex("""^([1-4])Q(\d{4})$""")
 
-    // Macht aus einem Label eine kurze Periode, z. B. "2026-09-30" -> "Q3 2026"
-    fun periode(label: String): String {
+    // turns a label into a short period, e.g. "2026-09-30" -> "Q3 2026"
+    fun periodLabel(label: String): String {
         val text = label.trim()
         val datum = datumMuster.find(text)
         if (datum != null) {
@@ -21,14 +21,14 @@ object FinanzTabelle {
         return text
     }
 
-    // Prueft, ob alle Spalten mit Abstand in die verfuegbare Breite passen
-    fun spaltenPassen(breiten: List<Int>, abstand: Int, verfuegbar: Int): Boolean {
+    // checks whether all columns fit with spacing into the available width
+    fun columnsFit(breiten: List<Int>, abstand: Int, verfuegbar: Int): Boolean {
         if (breiten.isEmpty()) return true
         return breiten.sum() + abstand * (breiten.size - 1) <= verfuegbar
     }
 
-    // Bestimmt, wie viele Rasterzellen nebeneinander passen (mindestens 1)
-    fun rasterSpalten(zellBreite: Int, abstand: Int, verfuegbar: Int, max: Int = 2): Int {
+    // determines how many grid cells fit side by side (at least 1)
+    fun gridColumnCount(zellBreite: Int, abstand: Int, verfuegbar: Int, max: Int = 2): Int {
         var beste = 1
         for (k in 1..max) {
             if (k * zellBreite + (k - 1) * abstand <= verfuegbar) beste = k

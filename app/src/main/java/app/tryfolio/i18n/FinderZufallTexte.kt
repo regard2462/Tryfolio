@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zu den Zufallsdepots im Rueckblick des Aktienfinders, 0.78, neu gefasst 0.81. Platzhalter {0}, {1} fuer Werte.
+// Texts on the random portfolios in the stock finder's backtest, 0.78, rewritten in 0.81. Placeholders {0}, {1} for values.
 internal object FinderZufallTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,7 +9,7 @@ internal object FinderZufallTexte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "kopf" to "Rückblick {0} bis {1}",

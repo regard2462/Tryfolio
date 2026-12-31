@@ -27,35 +27,35 @@ import app.tryfolio.FinderFilterDaten
 import app.tryfolio.FinderFilterListe
 import app.tryfolio.GespeicherterFilter
 import app.tryfolio.engine.Aktienfinder
-import app.tryfolio.finderAlarmePruefen
-import app.tryfolio.finderFilterAlarmAn
-import app.tryfolio.finderFilterAlarmUmschalten
-import app.tryfolio.finderFilterLesen
-import app.tryfolio.finderFilterLoeschen
-import app.tryfolio.finderFilterSpeichern
-import app.tryfolio.finderFilterUmbenennen
+import app.tryfolio.checkFinderAlerts
+import app.tryfolio.isFilterAlertOn
+import app.tryfolio.toggleFilterAlert
+import app.tryfolio.readFinderFilters
+import app.tryfolio.deleteFinderFilter
+import app.tryfolio.saveFinderFilter
+import app.tryfolio.renameFinderFilter
 import app.tryfolio.i18n.FinderFilter0912Texte
 import app.tryfolio.i18n.Runde8cTexte
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.launch
 
 private fun t(key: String, vararg w: String) = FinderFilter0912Texte.t(key, *w)
 
 
-// Eigene Filter im Aktienfinder (0.88): gespeicherte Filter als Pillen, "Filter speichern" fuer die aktuelle Auswahl. Ist ein
-// gespeicherter Filter gewaehlt (die Auswahl stimmt mit ihm ueberein), stehen darunter Alarm, Umbenennen und Loeschen.
-// aktuell: die Auswahl als Daten; onAnwenden uebernimmt einen gespeicherten Filter in die Oberflaeche (auch den Markt).
+// Custom filters in the stock finder (0.88): saved filters as pills, "Filter speichern" (Save filter) for the current selection. If a
+// saved filter is selected (the selection matches it), alarm, rename and delete are below it.
+// aktuell: the selection as data; onAnwenden applies a saved filter to the UI (also the market).
 @Composable
-internal fun FinderMeineFilter(
+internal fun FinderOwnFilters(
     state: AppState, universum: String, aktuell: FinderFilterDaten, daten: List<Aktienfinder.Daten>, onAnwenden: (GespeicherterFilter) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var liste by remember { mutableStateOf<List<GespeicherterFilter>>(emptyList()) }
     var geladen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { liste = state.finderFilterLesen().filter { it.filter != null }; geladen = true }
-    // Zuletzt gewaehlter Filter: sein Name steht im Dialog "Filter speichern" vor, damit eine Aenderung ihn ersetzen kann
+    LaunchedEffect(Unit) { liste = state.readFinderFilters().filter { it.filter != null }; geladen = true }
+    // Last selected filter: its name is prefilled in the "Filter speichern" dialog, so that a change can replace it
     var zuletzt by remember { mutableStateOf<String?>(null) }
     val aktiv = liste.firstOrNull { it.filter == aktuell && it.universum == universum }
     var speichern by remember { mutableStateOf(false) }
@@ -63,12 +63,12 @@ internal fun FinderMeineFilter(
     var loeschen by remember { mutableStateOf(false) }
     var alarmAn by remember { mutableStateOf(false) }
     var alarmStand by remember { mutableIntStateOf(0) }
-    LaunchedEffect(aktiv?.id, aktiv?.name, alarmStand) { alarmAn = aktiv?.let { state.finderFilterAlarmAn(it) } ?: false }
+    LaunchedEffect(aktiv?.id, aktiv?.name, alarmStand) { alarmAn = aktiv?.let { state.isFilterAlertOn(it) } ?: false }
     if (!geladen) return
 
     val roll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().randVerlauf(roll).horizontalScrollMaus(roll).padding(horizontal = 20.dp).padding(top = 16.dp),
+        Modifier.fillMaxWidth().edgeFade(roll).horizontalMouseScroll(roll).padding(horizontal = 20.dp).padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         liste.forEach { g -> FilterPill(g.name, active = g.id == aktiv?.id) { zuletzt = g.name; onAnwenden(g) } }
@@ -77,14 +77,14 @@ internal fun FinderMeineFilter(
     if (aktiv != null) {
         val roll2 = rememberScrollState()
         Row(
-            Modifier.fillMaxWidth().randVerlauf(roll2).horizontalScrollMaus(roll2).padding(horizontal = 20.dp).padding(top = 8.dp),
+            Modifier.fillMaxWidth().edgeFade(roll2).horizontalMouseScroll(roll2).padding(horizontal = 20.dp).padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterPill(S.afAlarm, active = alarmAn) {
                 scope.launch {
-                    alarmAn = state.finderFilterAlarmUmschalten(aktiv)
-                    // Den heutigen Stand gleich merken, damit nur spaeter neue Treffer gemeldet werden
-                    if (alarmAn) state.finderAlarmePruefen(aktiv.universum, daten, mitAbruf = false)
+                    alarmAn = state.toggleFilterAlert(aktiv)
+                    // Remember today's state right away, so that only later new hits are reported
+                    if (alarmAn) state.checkFinderAlerts(aktiv.universum, daten, mitAbruf = false)
                 }
             }
             FilterPill(t("umbenennen")) { umbenennen = true }
@@ -96,19 +96,19 @@ internal fun FinderMeineFilter(
         )
     }
     if (speichern) FilterNameDialog(
-        t("speichern"), zuletzt ?: FinderFilterListe.vorschlag(liste, t("vorsilbe")), onDismiss = { speichern = false },
+        t("speichern"), zuletzt ?: FinderFilterListe.suggestionFor(liste, t("vorsilbe")), onDismiss = { speichern = false },
     ) { name ->
         speichern = false
         scope.launch {
-            val g = state.finderFilterSpeichern(name, universum, aktuell)
-            if (g != null) { zuletzt = g.name; liste = state.finderFilterLesen().filter { it.filter != null } }
+            val g = state.saveFinderFilter(name, universum, aktuell)
+            if (g != null) { zuletzt = g.name; liste = state.readFinderFilters().filter { it.filter != null } }
         }
     }
     if (umbenennen && aktiv != null) FilterNameDialog(t("umbenennen.titel"), aktiv.name, onDismiss = { umbenennen = false }) { name ->
         umbenennen = false
         scope.launch {
-            state.finderFilterUmbenennen(aktiv.id, name)
-            liste = state.finderFilterLesen().filter { it.filter != null }
+            state.renameFinderFilter(aktiv.id, name)
+            liste = state.readFinderFilters().filter { it.filter != null }
             alarmStand++
         }
     }
@@ -119,14 +119,14 @@ internal fun FinderMeineFilter(
         confirmButton = {
             TextButton(onClick = {
                 loeschen = false
-                scope.launch { liste = state.finderFilterLoeschen(aktiv.id).filter { it.filter != null } }
+                scope.launch { liste = state.deleteFinderFilter(aktiv.id).filter { it.filter != null } }
             }) { Text(S.delete) }
         },
         dismissButton = { TextButton(onClick = { loeschen = false }) { Text(S.cancel) } },
     )
 }
 
-// Namensabfrage fuer Speichern und Umbenennen
+// Name prompt for saving and renaming
 @Composable
 internal fun FilterNameDialog(titel: String, start: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var name by remember { mutableStateOf(start) }
@@ -146,14 +146,14 @@ internal fun FilterNameDialog(titel: String, start: String, onDismiss: () -> Uni
     )
 }
 
-// Name und Zeile unter dem Namen eines Finder-Alarms in der Liste der Mitteilungen. Alarme auf Vorlagen heissen wie die Vorlage,
-// Alarme auf gespeicherte Filter wie der Filter; der Screener steht mit seinem Markt da.
-internal fun finderAlarmName(a: FinderAlarm): String = a.name ?: S.afVorlage(a.vorlage)
+// Name and line below the name of a finder alarm in the list of notifications. Alarms on presets are named like the preset,
+// alarms on saved filters like the filter; the screener is shown with its market.
+internal fun finderAlertName(a: FinderAlarm): String = a.name ?: S.afTemplate(a.vorlage)
 
-internal fun finderAlarmZeile(a: FinderAlarm): String =
+internal fun finderAlertLine(a: FinderAlarm): String =
     if (a.screener != null) t("screener") + PUNKT + (a.screener["markt"]?.let { FinderFilter0912Texte.text(app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE, "markt.$it") } ?: "")
-    else universumName(a.universum) + PUNKT + S.afTitel
+    else universeName(a.universum) + PUNKT + S.afTitel
 
-// Ein Alarm gehoert in die Liste, wenn die Vorlage noch existiert oder er einen eigenen Filter traegt
-internal fun finderAlarmAnzeigen(a: FinderAlarm): Boolean =
-    a.filter != null || (a.screener != null && a.universum == FINDER_SCREENER_UNIVERSUM) || app.tryfolio.engine.FinderVorlagen.vorlage(a.vorlage) != null
+// An alarm belongs in the list if the preset still exists or it carries its own filter
+internal fun canShowFinderAlert(a: FinderAlarm): Boolean =
+    a.filter != null || (a.screener != null && a.universum == FINDER_SCREENER_UNIVERSUM) || app.tryfolio.engine.FinderVorlagen.templateOf(a.vorlage) != null

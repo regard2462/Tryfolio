@@ -33,9 +33,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Schliessen eines Blatts per Ziehen nach unten (Dauerregel 16: Blaetter schliessen gleichmaessig). Ein ruhiger Zug von
- * kurzem Weg und ein leichtes Wischen schliessen das Blatt beim ersten Mal, ein winziger Zug nicht. Gezogen wird am Griff
- * und am Inhalt, der oben steht. Steht der Inhalt nicht oben, rollt der Zug nur den Inhalt.
+ * Closing a sheet by dragging down (standing rule 16: sheets close uniformly). A calm drag over
+ * a short distance and a light swipe close the sheet the first time, a tiny drag does not. The drag is on the handle
+ * and on content that is at the top. If the content is not at the top, the drag only scrolls the content.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 class BlattSchliessenBildTest : BildTestBasis() {
@@ -43,7 +43,7 @@ class BlattSchliessenBildTest : BildTestBasis() {
     private var geschlossen = false
     private var zustand: SheetState? = null
 
-    private fun zeigen() {
+    private fun showIt() {
         geschlossen = false
         compose.setContent {
             TryfolioTheme(dark = true) {
@@ -68,17 +68,17 @@ class BlattSchliessenBildTest : BildTestBasis() {
         compose.waitForIdle()
     }
 
-    private fun knoten(tag: String): SemanticsNodeInteraction = compose.onNodeWithTag(tag, useUnmergedTree = true)
+    private fun nodeOf(tag: String): SemanticsNodeInteraction = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
-    // Ruhiger Zug: Finger bewegt sich zehn Schritte nach unten, bleibt eine Weile stehen und hebt dann ab (Tempo null beim Loslassen)
-    private fun TouchInjectionScope.ruhigNachUnten(weg: Float) {
+    // Calm drag: finger moves ten steps down, stays still for a while and then lifts (velocity zero on release)
+    private fun TouchInjectionScope.slowSwipeDown(weg: Float) {
         down(center)
         repeat(10) { moveBy(Offset(0f, weg / 10f), delayMillis = 16) }
         advanceEventTime(400)
         up()
     }
 
-    private fun warteBisZu() {
+    private fun waitUntilClosed() {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()
@@ -87,59 +87,59 @@ class BlattSchliessenBildTest : BildTestBasis() {
     private fun dp(wert: Float): Float = wert * compose.density.density
 
     @Test
-    fun ruhigerZugAmGriffSchliesstBeimErstenMal() {
-        zeigen()
-        knoten("griff").performTouchInput { ruhigNachUnten(dp(70f)) }
-        warteBisZu()
+    fun slowDragOnHandleClosesFirstTime() {
+        showIt()
+        nodeOf("griff").performTouchInput { slowSwipeDown(dp(70f)) }
+        waitUntilClosed()
         assertTrue("Blatt schliesst nach ruhigem Zug von 70 dp", geschlossen)
     }
 
     @Test
-    fun ruhigerZugAmInhaltSchliesstBeimErstenMal() {
-        zeigen()
-        knoten("zeile3").performTouchInput { ruhigNachUnten(dp(70f)) }
-        warteBisZu()
+    fun slowDragOnContentClosesFirstTime() {
+        showIt()
+        nodeOf("zeile3").performTouchInput { slowSwipeDown(dp(70f)) }
+        waitUntilClosed()
         assertTrue("Blatt schliesst nach ruhigem Zug am Inhalt von 70 dp", geschlossen)
     }
 
     @Test
-    fun leichtesWischenSchliesst() {
-        zeigen()
-        knoten("griff").performTouchInput { swipeDown(startY = centerY, endY = centerY + dp(40f), durationMillis = 120) }
-        warteBisZu()
+    fun lightSwipeCloses() {
+        showIt()
+        nodeOf("griff").performTouchInput { swipeDown(startY = centerY, endY = centerY + dp(40f), durationMillis = 120) }
+        waitUntilClosed()
         assertTrue("Blatt schliesst nach Wischen", geschlossen)
     }
 
     @Test
-    fun leichtesWischenAmInhaltSchliesst() {
-        zeigen()
-        knoten("zeile3").performTouchInput { swipeDown(startY = centerY, endY = centerY + dp(40f), durationMillis = 120) }
-        warteBisZu()
+    fun lightSwipeOnContentCloses() {
+        showIt()
+        nodeOf("zeile3").performTouchInput { swipeDown(startY = centerY, endY = centerY + dp(40f), durationMillis = 120) }
+        waitUntilClosed()
         assertTrue("Blatt schliesst nach Wischen am Inhalt", geschlossen)
     }
 
     @Test
-    fun winzigerZugSchliesstNicht() {
-        zeigen()
-        knoten("griff").performTouchInput { ruhigNachUnten(dp(10f)) }
-        warteBisZu()
+    fun tinyDragDoesNotClose() {
+        showIt()
+        nodeOf("griff").performTouchInput { slowSwipeDown(dp(10f)) }
+        waitUntilClosed()
         assertFalse("Ein Zug von 10 dp schliesst nicht", geschlossen)
     }
 
     @Test
-    fun zugBeiGerolltemInhaltRolltNurDenInhalt() {
-        zeigen()
-        // Inhalt nach oben schieben, dann ruhig nach unten ziehen: der Inhalt kommt zurueck, das Blatt bleibt
-        knoten("inhalt").performTouchInput { swipeUp(startY = centerY + dp(100f), endY = centerY - dp(100f), durationMillis = 400) }
+    fun dragOnScrolledContentOnlyScrolls() {
+        showIt()
+        // Push the content up, then drag down calmly: the content comes back, the sheet stays
+        nodeOf("inhalt").performTouchInput { swipeUp(startY = centerY + dp(100f), endY = centerY - dp(100f), durationMillis = 400) }
         compose.waitForIdle()
-        knoten("zeile20").performTouchInput { ruhigNachUnten(dp(40f)) }
-        warteBisZu()
+        nodeOf("zeile20").performTouchInput { slowSwipeDown(dp(40f)) }
+        waitUntilClosed()
         assertFalse("Blatt bleibt, solange der Inhalt nicht oben steht", geschlossen)
     }
 
     @Test
-    fun schwellenSindKurz() {
-        // Material verlangt 56 dp und 125 dp/s: zu viel fuer einen ruhigen Zug
+    fun dismissThresholdsAreShort() {
+        // Material demands 56 dp and 125 dp/s: too much for a calm drag
         assertEquals(16f, app.tryfolio.ui.BlattWisch.WEG.value, 0.001f)
         assertEquals(80f, app.tryfolio.ui.BlattWisch.TEMPO.value, 0.001f)
     }

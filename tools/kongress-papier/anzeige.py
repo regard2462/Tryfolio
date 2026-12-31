@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""Anzeigenamen und weitere Kuerzel fuer die Ergebnisdatei (Schritt 17b, seit 4.2). Die Zwischenstaende behalten die
-gelesenen Namen; die Ergebnisdatei bekommt Namen, wie sie in einer Depotuebersicht stehen:
+"""Display names and further tickers for the result file (step 17b, since 4.2). The intermediate states keep the
+read names; the result file gets names as they appear in a portfolio overview:
 
-1. Geschaefte mit Kuerzel (ausser Optionen, deren Beschreibung der Derivateleser der App braucht) tragen den Namen des
-   Wertpapiers aus dem Verzeichnis der US-Boersen (nasdaqlisted.txt und otherlisted.txt von nasdaqtrader.com, Zusatz
-   wie „Common Stock“ entfernt), sonst den Namen aus den Treffern der Yahoo-Suche (suche-cache.json).
-2. Aktien und Fonds ohne Kuerzel werden mit dem Verzeichnis, den Yahoo-Treffern, den vorhandenen Zuordnungen und den
-   Namen der eigenen Geschaefte mit Kuerzel verglichen. Der Abstand beruecksichtigt die typischen Verwechslungen der
-   OCR (namen.kosten). Uebernommen wird ein Treffer nur, wenn er sehr nahe liegt und deutlich vor dem naechsten
-   Kandidaten einer anderen Firma; Anleihen, Kommunalanleihen, Vorzugs- und strukturierte Papiere bleiben aussen vor.
-3. Uebrige Namen: Maklerzusatz „CMN“ und Rahmenreste weg, roemische Ziffern („FUND 11“ -> „FUND II“), „LINKED TO
-   S&P 500“, einzelne Woerter mit dem Wortschatz aus Verzeichnis und Zuordnungen berichtigt. Bleibt nur eine Rechtsform
-   uebrig („CORPORATION“), wird der Name leer; die App zeigt dann „Name nicht lesbar“.
+1. Transactions with ticker (except options, whose description the app's derivative reader needs) carry the name of the
+   security from the directory of US exchanges (nasdaqlisted.txt and otherlisted.txt from nasdaqtrader.com, suffix
+   such as „Common Stock“ removed), otherwise the name from the matches of the Yahoo search (suche-cache.json).
+2. Stocks and funds without ticker are compared with the directory, the Yahoo matches, the existing mappings and the
+   names of our own transactions with ticker. The distance takes into account the typical confusions of
+   OCR (namen.kosten). A match is only taken over if it is very close and clearly ahead of the next
+   candidate of another company; bonds, municipal bonds, preferred and structured securities are left out.
+3. Remaining names: broker suffix „CMN“ and frame remnants removed, Roman numerals („FUND 11“ -> „FUND II“), „LINKED TO
+   S&P 500“, individual words corrected with the vocabulary from directory and mappings. If only a legal form
+   remains („CORPORATION“), the name becomes empty; the app then shows „Name nicht lesbar“.
 
-Aufruf: python -I anzeige.py <papier.json> <verzeichnis-ordner> <suche-cache.json> <zuordnung.json> <ziel.json> <protokoll.json>
+Invocation: python -I anzeige.py <papier.json> <verzeichnis-ordner> <suche-cache.json> <zuordnung.json> <ziel.json> <protokoll.json>
         python -I anzeige.py --probe <stichprobe.json> <stichprobe-wahr.json> <kuerzel.json> <verzeichnis-ordner>
-               <suche-cache.json> <zuordnung.json>     (Vergleich mit der Sichtpruefung, ohne zu schreiben)
+               <suche-cache.json> <zuordnung.json>     (comparison with the visual check, without writing)
 """
 import collections
 import json
@@ -31,7 +31,7 @@ import kuerzel_papier as KP  # noqa: E402
 
 HAND = json.load(open(os.path.join(HIER, "kuerzel-hand.json"), encoding="utf-8"))
 
-# Woerter, die nicht zum Kern eines Firmennamens gehoeren
+# Words that do not belong to the core of a company name
 FUELL = set("""INC INCORPORATED CORP CORPORATION CO COS COMPANY COMPANIES LTD LIMITED PLC NV SA AG SE AB ASA LP LLC THE
 CMN CNN CMM AVIN COM COMMON STOCK STK SHS SH SHARES SHARE ORD ORDINARY ADR ADRS ADS SPONSORED SPON SPONS NEW DEL DELAWARE
 CL CLASS REG HLDGS HOLDINGS HOLDING GROUP GRP TR TRUST N V I""".split())
@@ -44,7 +44,7 @@ KEIN_WERT = re.compile(r"warrant|\bright|\bunits?\b|preferred|depositary shares?
 
 
 def wertname(n):
-    """Name aus dem Verzeichnis ohne Zusatz zur Wertpapierart: „Alphabet Inc. - Class A Common Stock“ -> „Alphabet Inc. Class A“."""
+    """Name from the directory without the security type suffix: „Alphabet Inc. - Class A Common Stock“ -> „Alphabet Inc. Class A“."""
     n = " ".join(n.split())
     m = TYP_ZUSATZ.search(n)
     if m:
@@ -57,7 +57,7 @@ def wertname(n):
 
 
 def kern(name):
-    """Firmenname ohne Rechtsform und Zusaetze, ohne Leer- und Satzzeichen (Grossbuchstaben und Ziffern)."""
+    """Company name without legal form and suffixes, without spaces and punctuation (capital letters and digits)."""
     u = unicodedata.normalize("NFKD", name.upper())
     u = "".join(c for c in u if not unicodedata.combining(c))
     u = KLASSE.sub(" ", u).replace("&", " ")
@@ -75,7 +75,7 @@ def symbol(k):
 
 
 def verzeichnis(ordner):
-    """Symbol -> (Name, ETF) aus den Verzeichnissen der US-Boersen."""
+    """Symbol -> (name, ETF) from the directories of US exchanges."""
     aus = {}
     for datei, i_sym, i_name, i_etf, i_test in (("nasdaqlisted.txt", 0, 1, 6, 3), ("otherlisted.txt", 0, 1, 4, 6)):
         p = os.path.join(ordner, datei)
@@ -92,7 +92,7 @@ def verzeichnis(ordner):
 
 
 def yahoo_namen(suche_cache):
-    """Symbol -> Name aus den Treffern der Yahoo-Suche (nur US-Symbole, Aktien, ETFs und Fonds)."""
+    """Symbol -> name from the matches of the Yahoo search (only US symbols, stocks, ETFs and funds)."""
     aus = {}
     for treffer in suche_cache.values():
         for t in treffer or []:
@@ -106,7 +106,7 @@ def yahoo_namen(suche_cache):
 
 
 class Abgleich:
-    """Kandidaten fuer den Vergleich (Kern, Symbol, Art) mit einem Index ueber Dreiergruppen von Buchstaben."""
+    """Candidates for the comparison (core, symbol, type) with an index over groups of three letters."""
 
     def __init__(self):
         self.eintraege = []
@@ -127,11 +127,11 @@ class Abgleich:
             self.index[g].add(i)
 
     def bester(self, name):
-        """(Symbol, Art, Name des Kandidaten, Kosten) oder None, wenn kein Kandidat sicher genug ist."""
+        """(symbol, type, name of the candidate, cost) or None if no candidate is certain enough."""
         q = kern(name)
         if len(q) < 4:
             return None
-        # fuer die Suche Ziffern als Buchstaben lesen (I1, O0, S5 ...)
+        # for the search, read digits as letters (I1, O0, S5 ...)
         such = q.translate(str.maketrans("015826|4", "OISBZGIA"))
         zaehl = collections.Counter()
         for g in self.gruppen(such):
@@ -155,12 +155,12 @@ class Abgleich:
         grenze = 0.6 if len(k) <= 5 else (1.0 if len(k) <= 8 else 0.14 * len(k))
         if c > grenze:
             return None
-        # der naechste Kandidat einer anderen Firma muss deutlich weiter weg sein
+        # the next candidate of another company must be clearly farther away
         wurzel = sym.split("-")[0]
         andere = [b for b in bewertet[1:] if b[1].split("-")[0] != wurzel and b[4] != k]
         if andere and andere[0][0] - c < 0.8:
             return None
-        # Aktienklasse: bei mehreren Gattungen derselben Firma entscheidet die gelesene Klasse
+        # Share class: with several classes of the same company, the read class decides
         gleiche = collections.Counter(b[1] for b in bewertet if b[4] == k or b[1].split("-")[0] == wurzel)
         kl = klasse(name)
         if len(gleiche) > 1:
@@ -168,7 +168,7 @@ class Abgleich:
             if len(passend) == 1:
                 sym = passend[0]
             else:
-                # sonst das Kuerzel, das die Quellen am haeufigsten fuer diesen Namen nennen; bei Gleichstand keines
+                # otherwise the ticker that the sources name most often for this name; on a tie none
                 (s1, n1), (_, n2) = gleiche.most_common(2)
                 if n1 == n2:
                     return None
@@ -193,7 +193,7 @@ ROEMISCH = {"11": "II", "111": "III", "1V": "IV", "V1": "VI", "V11": "VII", "1X"
 
 
 def aufraeumen(name, woerter):
-    """Name ohne Kuerzel: Maklerzusatz, Rahmenreste, roemische Ziffern, Indexanleihen, einzelne Woerter berichtigt."""
+    """Name without ticker: broker suffix, frame remnants, Roman numerals, index-linked bonds, individual words corrected."""
     n = " ".join(name.replace("?", " ").split())
     n = re.sub(r"\b[LU]\W?I?N\S{0,3}\s+T[OD0]\s+(?:S&P\s+|SAP\s+|IS&P\s+)?(?:SOO|5OO|S00|500|SO0|SOD)\b", "LINKED TO S&P 500", n, flags=re.I)
     n = re.sub(r"(S&P 500)\s+[IL1]?NDEX\b", r"\1 INDEX", n, flags=re.I)
@@ -202,22 +202,22 @@ def aufraeumen(name, woerter):
                lambda m: m.group(1) + ROEMISCH[m.group(2).upper()], n, flags=re.I)
     n = re.sub(r"\b(1V|V11|V1|111|11|1X)(\s+(?:LP|L\.P\.|LLC))\b", lambda m: ROEMISCH[m.group(1).upper()] + m.group(2), n, flags=re.I)
     n = n.replace("_", "").translate(N.FREMD)
-    # „INC“ mit verlesenem I („'NC“, „(NC“) wie in namen.py
+    # „INC“ with misread I („'NC“, „(NC“) as in namen.py
     n = re.sub(r"(?<=\S)\s[(\[{'$)|!]NC\b\.?", " INC", n)
     toks = [t for t in n.split(" ") if t]
-    # Lesereste am Ende: Maklerzusatz in seinen Lesarten („CMN“, „av1N“, „a?AN“) und einzelne Zeichen
+    # Read remnants at the end: broker suffix in its readings („CMN“, „av1N“, „a?AN“) and single characters
     while toks and (re.fullmatch(r"[1Il|!.,'`]", toks[-1]) or toks[-1].upper() in ("CMN", "CNN", "CMM", "AVIN")
                     or (N.CMN.match(toks[-1]) and toks[-1].upper() not in woerter) or not re.search(r"[A-Za-z0-9]", toks[-1])):
         toks.pop()
     aus = []
     for i, tok in enumerate(toks):
         g = re.sub(r"[^A-Za-z0-9&'\-]", "", tok).upper()
-        # Rahmenrest vor dem ersten Wort: „ICOLUMBUS“, „iPRUDEN11AL“
+        # Frame remnant before the first word: „ICOLUMBUS“, „iPRUDEN11AL“
         if i == 0 and len(g) >= 5 and g[0] in "I1L|" and woerter.fremd[g[1:]] >= 1 and woerter.fremd[g] == 0:
             tok = tok[1:] if tok[0] in "Ii1lL|[" else tok
             g = g[1:]
         if len(g) >= 4 and g not in woerter and sum(c.isalpha() for c in g) >= len(g) - 3 and not re.search(r"\d{2,}/|%", tok):
-            # sauber gelesene Woerter (nur Buchstaben) nur ueber typische Verwechslungen aendern, nicht ueber fehlende Buchstaben
+            # change cleanly read words (letters only) only via typical confusions, not via missing letters
             b = bestes_wort(g, woerter, streng=g.isalpha())
             if b:
                 tok = b if tok.isupper() or not tok.isalpha() else b.capitalize()
@@ -252,8 +252,8 @@ def bestes_wort(w, woerter, streng=False):
 
 
 class Woerter(dict):
-    """Wortschatz mit Haeufigkeit; Woerter mit mindestens drei Vorkommen gelten als bekannt. [fremd]: Woerter aus
-    Verzeichnis und Zuordnungen (nicht aus den Papiermeldungen selbst)."""
+    """Vocabulary with frequency; words with at least three occurrences count as known. [fremd]: words from
+    directory and mappings (not from the paper filings themselves)."""
 
     def __init__(self, zaehl, fremd=None):
         super().__init__({w: n for w, n in zaehl.items() if n >= 3 and len(w) >= 2})
@@ -304,7 +304,7 @@ class Anzeige:
         return None
 
     def geschaeft(self, g):
-        """(neuer Name, neues Kuerzel, neuer Typ, Grund)."""
+        """(new name, new ticker, new type, reason)."""
         w, k, t = g["w"], g.get("k"), g.get("t", "OT")
         if t == "OP":
             return w, k, t, None
@@ -316,7 +316,7 @@ class Anzeige:
                 b = self.abgleich.bester(w)
                 if b:
                     sym, art, _, _ = b
-                    # nicht mehr notierte Werte (Uebernahmen) stehen nicht im Verzeichnis: Kuerzel ja, Name aufgeraeumt
+                    # securities no longer listed (acquisitions) are not in the directory: ticker yes, name cleaned up
                     n = self.name_fuer(sym) or aufraeumen(w, self.woerter) or w
                     return n, sym, art, "abgleich"
         return aufraeumen(w, self.woerter), None, t, "aufgeraeumt"
@@ -348,7 +348,7 @@ def main():
 
 
 def probe(probe_p, wahr_p, kuerzel_p, ordner, cache_p, zuord_p):
-    """Anzeigenamen der Stichprobe gegen die am Bild gelesenen Namen (Kern ohne Rechtsform und Zusaetze)."""
+    """Display names of the sample against the names read from the image (core without legal form and suffixes)."""
     probe_l = json.load(open(probe_p, encoding="utf-8"))
     wahr = {e["nr"]: e for e in json.load(open(wahr_p, encoding="utf-8"))["zeilen"]}
     kz = json.load(open(kuerzel_p, encoding="utf-8"))

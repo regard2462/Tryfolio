@@ -1,8 +1,8 @@
 package java.util
 
 /**
- * Ersatz fuer java.util.ArrayDeque auf Grundlage von kotlin.collections.ArrayDeque, mit den Java-Namen (peek, poll ...).
- * Wie in Java liefern peek und poll bei leerer Schlange null, auch wenn der Typ das nicht zeigt (Plattformtyp).
+ * Substitute for java.util.ArrayDeque based on kotlin.collections.ArrayDeque, with the Java names (peek, poll ...).
+ * As in Java, peek and poll return null on an empty queue, even if the type does not show this (platform type).
  */
 @Suppress("UNCHECKED_CAST")
 class ArrayDeque<E>(initialCapacity: Int = 16) : AbstractMutableList<E>() {
@@ -29,6 +29,6 @@ class ArrayDeque<E>(initialCapacity: Int = 16) : AbstractMutableList<E>() {
     fun poll(): E = pollFirst()
     fun getFirst(): E = d.firstOrNull() ?: throw NoSuchElementException()
     fun getLast(): E = d.lastOrNull() ?: throw NoSuchElementException()
-    fun element(): E = getFirst()
+    fun elementSymbol(): E = getFirst()
     fun remove(): E = removeFirst()
 }

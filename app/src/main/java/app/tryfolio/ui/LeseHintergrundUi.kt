@@ -24,9 +24,9 @@ import app.tryfolio.engine.LeseHintergrund
 import app.tryfolio.i18n.AlarmRadar0812Texte
 import app.tryfolio.ui.umbruch.Text
 
-// Hintergrund der Textansicht von Artikeln: Farben von Flaeche und Schrift wechseln fuer den Inhalt, der Rest der App bleibt.
+// Background of the article text view: colours of surface and type change for the content, the rest of the app stays.
 @Composable
-internal fun LeseTheme(art: LeseHintergrund.Art, content: @Composable () -> Unit) {
+internal fun ReadingTheme(art: LeseHintergrund.Art, content: @Composable () -> Unit) {
     if (art == LeseHintergrund.Art.STANDARD) { content(); return }
     val text = Color(art.text)
     val farben = MaterialTheme.colorScheme.copy(
@@ -37,9 +37,9 @@ internal fun LeseTheme(art: LeseHintergrund.Art, content: @Composable () -> Unit
     }
 }
 
-// Auswahl als Reihe kleiner Kreise: Standard (Rand in der Schriftfarbe der App), Weiss, Papier, Grau, Schwarz
+// Choice as a row of small circles: default (edge in the app's text colour), white, paper, grey, black
 @Composable
-internal fun LeseHintergrundWahl(aktuell: LeseHintergrund.Art, onPick: (LeseHintergrund.Art) -> Unit) {
+internal fun ReadingBackgroundChoice(aktuell: LeseHintergrund.Art, onPick: (LeseHintergrund.Art) -> Unit) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(AlarmRadar0812Texte.t("lese.titel"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LeseHintergrund.Art.values().forEach { a ->
@@ -49,7 +49,7 @@ internal fun LeseHintergrundWahl(aktuell: LeseHintergrund.Art, onPick: (LeseHint
             Box(
                 Modifier.size(28.dp).clip(CircleShape).background(farbe)
                     .border(BorderStroke(if (gewaehlt) 2.dp else 1.dp, if (gewaehlt) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant), CircleShape)
-                    .clickable(role = Role.RadioButton, onClickLabel = name) { onPick(a) }.beschreibung(name),
+                    .clickable(role = Role.RadioButton, onClickLabel = name) { onPick(a) }.tradeDescription(name),
             )
         }
     }

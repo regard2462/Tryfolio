@@ -34,73 +34,73 @@ import app.tryfolio.market.SecInsider
 import app.tryfolio.market.Verguetung
 import app.tryfolio.market.VerguetungAbruf
 
-// Auf der Seite einer US-Aktie (0.77), bei den Insidern: Verguetung des Vorstandschefs laut Proxy-Meldung. Zuerst die
-// Zahl des letzten Jahres und was tatsaechlich zugeflossen ist, darunter der Durchschnitt der uebrigen Vorstaende und
-// der Verlauf der letzten Jahre mit der Rendite der Aktie im selben Jahr. Geholt wird nur mit Kontaktadresse unter
-// Zugaenge, einmal je Seite und nur bei Daten (hoechstens vier kleine Abfragen).
+// On the page of a US stock (0.77), at the insiders: compensation of the chief executive according to the proxy filing. First the
+// number of the last year and what was actually paid out, below it the average of the other executives and
+// the history of the last years with the stock's return in the same year. It is only fetched with a contact address under
+// Zugaenge (access), once per page and only when there is data (at most four small queries).
 @Composable
-internal fun VerguetungKarte(state: AppState, symbol: String, merker: SeitenMerker? = null) {
+internal fun CompensationCard(state: AppState, symbol: String, merker: SeitenMerker? = null) {
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    var ergebnis by gemerkt<Verguetung.Ergebnis?>(merker, "vg/$symbol") { null }
-    var geladen by gemerkt(merker, "vg/$symbol/geladen") { false }
+    var ergebnis by remembered<Verguetung.Ergebnis?>(merker, "vg/$symbol") { null }
+    var geladen by remembered(merker, "vg/$symbol/geladen") { false }
     LaunchedEffect(symbol, settings.secKontakt) {
         if (geladen) return@LaunchedEffect
-        val kennung = SecInsider.kennung(settings.secKontakt) ?: return@LaunchedEffect
+        val kennung = SecInsider.identifierOf(settings.secKontakt) ?: return@LaunchedEffect
         val cik = runCatching { state.ipoCik(symbol) }.getOrNull() ?: return@LaunchedEffect
-        val e = runCatching { VerguetungAbruf.laden(cik, kennung) }.getOrNull()
+        val e = runCatching { VerguetungAbruf.loadFrom(cik, kennung) }.getOrNull()
         if (e != null) ergebnis = e
         geladen = true
     }
-    val modell = remember(ergebnis) { ergebnis?.let { verguetungModell(it) } }
-    ModellAusgabe(merker, "vg", modell)
+    val modell = remember(ergebnis) { ergebnis?.let { compensationListModel(it) } }
+    ModelOutput(merker, "vg", modell)
 }
 
-internal fun LazyListScope.verguetungAbschnitt(merker: SeitenMerker) {
-    listenAbschnitt(merker, "vg")
+internal fun LazyListScope.compensationSection(merker: SeitenMerker) {
+    listSection(merker, "vg")
 }
 
-private fun dollar(v: Double) = Fmt.mitSymbol(Fmt.compact(v), "$")
+private fun dollar(v: Double) = Fmt.textWithSymbol(Fmt.compact(v), "$")
 
-// Kurzform fuer die Beschriftung der Saeulen: 74,6 Mio / 1,2 Mrd
-private fun kurz(v: Double): String = when {
-    v >= 1e9 -> S.vgMrd(Fmt.num(v / 1e9, 1))
-    v >= 1e6 -> S.vgMio(Fmt.num(v / 1e6, 1))
-    else -> S.vgTsd(Fmt.num(v / 1e3, 0))
+// Short form for the column labels: 74,6 Mio / 1,2 Mrd
+private fun shortForm(v: Double): String = when {
+    v >= 1e9 -> S.vgBillions(Fmt.num(v / 1e9, 1))
+    v >= 1e6 -> S.vgMillions(Fmt.num(v / 1e6, 1))
+    else -> S.vgThousands(Fmt.num(v / 1e3, 0))
 }
 
-internal fun verguetungModell(e: Verguetung.Ergebnis): ListenModell {
+internal fun compensationListModel(e: Verguetung.Ergebnis): ListenModell {
     val j = e.aktuell
     val zeilen = ArrayList<ZeilenDaten>()
     j.ceo?.let { c -> zeilen.add(ZeilenDaten("ceo") { KeyValueRow(S.vgCeo(j.jahr), dollar(c)) }) }
     j.zugeflossen?.let { z -> zeilen.add(ZeilenDaten("zugeflossen") { KeyValueRow(S.vgZugeflossen, dollar(z)) }) }
-    j.uebrige?.let { u -> zeilen.add(ZeilenDaten("uebrige") { KeyValueRow(S.vgUebrige(j.jahr), dollar(u)) }) }
+    j.uebrige?.let { u -> zeilen.add(ZeilenDaten("uebrige") { KeyValueRow(S.vgOthers(j.jahr), dollar(u)) }) }
     val verlauf = e.jahre.filter { it.ceo != null }
-    if (verlauf.size >= 2) zeilen.add(ZeilenDaten("verlauf") { VerguetungDiagramm(verlauf) })
+    if (verlauf.size >= 2) zeilen.add(ZeilenDaten("verlauf") { CompensationDiagram(verlauf) })
     return ListenModell(titel = S.vgTitel, gross = true, kern = null, zeilen = zeilen, immerOffen = true, info = S.vgInfo)
 }
 
-// Saeulen: Verguetung je Geschaeftsjahr, Wert am Kopf der Saeule, darunter das Jahr und die Rendite der Aktie in diesem
-// Jahr mit Richtungsdreieck.
+// Columns: compensation per fiscal year, value at the top of the column, below it the year and the stock's return in that
+// year with a direction triangle.
 @Composable
-private fun VerguetungDiagramm(jahre: List<Verguetung.Jahr>) {
+private fun CompensationDiagram(jahre: List<Verguetung.Jahr>) {
     val hoechste = remember(jahre) { jahre.maxOf { it.ceo ?: 0.0 }.coerceAtLeast(1.0) }
     val hatRendite = remember(jahre) { jahre.any { it.rendite != null } }
     val farbe = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-        // Passen alle Beschriftungen nebeneinander (gemessen), stehen sie an jeder Saeule, sonst nur an der ersten und letzten
+        // If all labels fit side by side (measured), they are on every column, otherwise only on the first and last
         val messer = rememberTextMeasurer()
         val dichte = LocalDensity.current
         val klein = MaterialTheme.typography.labelSmall
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         val spalte = with(dichte) { ((maxWidth - 6.dp * (jahre.size - 1)) / jahre.size).toPx() }
-        val alleBeschriftet = jahre.all { messer.measure(kurz(it.ceo ?: 0.0), klein).size.width <= spalte }
+        val alleBeschriftet = jahre.all { messer.measure(shortForm(it.ceo ?: 0.0), klein).size.width <= spalte }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
             jahre.forEachIndexed { i, j ->
                 val anteil = ((j.ceo ?: 0.0) / hoechste).toFloat().coerceIn(0.02f, 1f)
                 Column(Modifier.weight(1f).height(110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (alleBeschriftet || i == 0 || i == jahre.size - 1) {
-                        Text(kurz(j.ceo ?: 0.0), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(unbounded = true))
+                        Text(shortForm(j.ceo ?: 0.0), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(unbounded = true))
                     }
                     Spacer(Modifier.height(3.dp))
                     Canvas(Modifier.fillMaxWidth().height(72.dp * anteil)) {

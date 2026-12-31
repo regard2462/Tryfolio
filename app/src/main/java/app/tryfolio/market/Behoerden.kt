@@ -10,13 +10,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Behoerdendaten zu US-Firmen fuer die Seite einer Aktie.
-// Mitgeliefert (tools/washington): Lobbying aus den LD-2-Meldungen beim Clerk of the House und Entlassungsmeldungen
-// nach dem WARN Act aus dem WARN Feed (CC BY 4.0).
-// Zur Laufzeit ohne Anmeldung: Regierungsauftraege von USAspending.gov; Leerverkaeufe von FINRA nur mit eigenem
-// FINRA-Zugang (seit 5.94, siehe Finra.kt);
-// Wahlkampfspenden von der FEC (gemeinsamer DEMO_KEY oder eigener Schluessel von api.data.gov).
-// Patente nur mit eigenem Schluessel fuer das Open Data Portal des USPTO.
+// Government data on US companies for a stock's page.
+// Bundled (tools/washington): lobbying from the LD-2 reports filed with the Clerk of the House and layoff notices
+// under the WARN Act from the WARN Feed (CC BY 4.0).
+// At runtime without registration: government contracts from USAspending.gov; short sales from FINRA only with one's own
+// FINRA access (since 5.94, see Finra.kt);
+// campaign contributions from the FEC (shared DEMO_KEY or one's own key from api.data.gov).
+// Patents only with one's own key for the USPTO Open Data Portal.
 object Behoerden {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -24,14 +24,14 @@ object Behoerden {
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
-    private fun JsonElement?.zahl(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.doubleOrNull ?: it.content.replace(",", "").toDoubleOrNull() }
+    private fun JsonElement?.numberFrom(): Double? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.doubleOrNull ?: it.content.replace(",", "").toDoubleOrNull() }
 
-    // Lobbying (mitgeliefert)
+    // Lobbying (bundled)
 
     @Serializable
     data class Quartal(val j: Int, val q: Int, val b: Long, val f: Int = 0)
 
-    // Thema (Kennung der LD-2-Meldung) oder Gesetz mit der Zahl der Meldungen, die es nennen.
+    // Topic (identifier of the LD-2 report) or law with the number of reports that name it.
     @Serializable
     data class Nennung(val c: String, val n: Int = 0)
 
@@ -48,33 +48,33 @@ object Behoerden {
     @Serializable
     data class LobbyingDatei(val format: Int, val stand: String = "", val firmen: Map<String, Lobbying> = emptyMap())
 
-    fun lobbyingLesen(text: String): LobbyingDatei? = runCatching { json.decodeFromString(LobbyingDatei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
+    fun parseLobbying(text: String): LobbyingDatei? = runCatching { json.decodeFromString(LobbyingDatei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
 
-    // Englische Ordnungszahl: 1st, 2nd, 3rd, 4th, 11th bis 13th, 21st, 101st, 111th.
+    // English ordinal number: 1st, 2nd, 3rd, 4th, 11th to 13th, 21st, 101st, 111th.
     fun ordinal(n: Int): String {
         val z = n % 100
         val s = if (z in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
         return "$n$s"
     }
 
-    // Nummer des Kongresses zu einem Jahr: der 119. gilt 2025 und 2026, der 120. 2027 und 2028 usw.
-    fun kongressNummer(jahr: Int): Int = (jahr - 1789) / 2 + 1
+    // Number of the Congress for a year: the 119th applies to 2025 and 2026, the 120th to 2027 and 2028 etc.
+    fun congressNumber(jahr: Int): Int = (jahr - 1789) / 2 + 1
 
-    // Gesetz „H.R. 1234“ oder „S. 56“ zur Seite auf congress.gov (119. Kongress fuer 2025 und 2026).
-    fun gesetzAdresse(g: String, jahr: Int): String? {
+    // Bill „H.R. 1234“ or „S. 56“ to the page on congress.gov (119th Congress for 2025 and 2026).
+    fun billUrl(g: String, jahr: Int): String? {
         val m = Regex("^(H\\.R\\.|S\\.|H\\.Res\\.|S\\.Res\\.) (\\d+)$").find(g.trim()) ?: return null
         val art = when (m.groupValues[1]) { "H.R." -> "house-bill"; "S." -> "senate-bill"; "H.Res." -> "house-resolution"; else -> "senate-resolution" }
-        return "https://www.congress.gov/bill/${ordinal(kongressNummer(jahr))}-congress/$art/${m.groupValues[2]}"
+        return "https://www.congress.gov/bill/${ordinal(congressNumber(jahr))}-congress/$art/${m.groupValues[2]}"
     }
 
-    // Entlassungen (mitgeliefert)
+    // Layoffs (bundled)
 
     @Serializable
-    // t: S Schliessung, A Abbau, leer ohne Angabe des Staates
+    // t: S closure, A reduction, empty without a statement by the state
     data class Entlassung(val d: String, val s: String = "", val n: Int = 0, val o: String = "", val w: String = "", val t: String = "")
 
-    // Seite der Arbeitsbehoerde eines Bundesstaates mit den WARN-Meldungen; null, wo keine bekannt ist
-    fun warnSeite(staat: String): String? = WARN_SEITEN[staat.uppercase()]
+    // Page of a state's labor department with the WARN notices; null where none is known
+    fun warnPageUrl(staat: String): String? = WARN_SEITEN[staat.uppercase()]
 
     private val WARN_SEITEN = mapOf(
         "CA" to "https://edd.ca.gov/en/jobs_and_training/Layoff_Services_WARN",
@@ -102,114 +102,114 @@ object Behoerden {
     @Serializable
     data class EntlassungDatei(val format: Int, val stand: String = "", val neueste: String = "", val firmen: Map<String, List<Entlassung>> = emptyMap())
 
-    fun entlassungenLesen(text: String): EntlassungDatei? = runCatching { json.decodeFromString(EntlassungDatei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
+    fun parseLayoffs(text: String): EntlassungDatei? = runCatching { json.decodeFromString(EntlassungDatei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
 
-    // Regierungsauftraege (USAspending.gov)
+    // Government contracts (USAspending.gov)
 
     const val USA = "https://api.usaspending.gov/api/v2"
 
     private fun filter(name: String, von: String, bis: String) =
         """{"recipient_search_text":[${Json.encodeToString(kotlinx.serialization.serializer<String>(), name)}],"award_type_codes":["A","B","C","D"],"time_period":[{"start_date":"$von","end_date":"$bis"}]}"""
 
-    // Summen je Empfaenger in einem Zeitraum; die Suche trifft jeden Namen, der mit dem Wort beginnt, deshalb zaehlt
-    // danach nur, was passtEmpfaenger bestaetigt.
-    fun auftraegeEmpfaengerKoerper(name: String, von: String, bis: String) =
+    // Totals per recipient in a period; the search matches every name that starts with the word, so afterwards only
+    // what matchesRecipient confirms counts.
+    fun contractRecipientsBody(name: String, von: String, bis: String) =
         """{"filters":${filter(name, von, bis)},"category":"recipient","limit":100,"page":1}"""
 
-    fun auftraegeEmpfaengerLesen(text: String): List<Pair<String, Double>> = runCatching {
+    fun parseContractRecipients(text: String): List<Pair<String, Double>> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
-            (o["name"].text() ?: return@mapNotNull null) to (o["amount"].zahl() ?: 0.0)
+            (o["name"].text() ?: return@mapNotNull null) to (o["amount"].numberFrom() ?: 0.0)
         }
     }.getOrDefault(emptyList())
 
     private val EMPFAENGER_ZUSATZ = setOf("INC", "CORP", "CORPORATION", "CO", "COMPANY", "LLC", "LTD", "LP", "THE", "USA", "US", "HOLDINGS", "GROUP", "INCORPORATED")
 
-    // Empfaenger gehoert zur Firma: gleicher Stamm oder Stamm mit nur Rechtsformen dahinter. Toechter unter eigenem
-    // Namen fehlen damit, fremde Firmen mit aehnlichem Namen aber auch.
-    fun passtEmpfaenger(name: String, stamm: String): Boolean {
-        val s = stamm(name)
+    // Recipient belongs to the company: same stem, or stem with only legal forms after it. Subsidiaries under their own
+    // name are therefore missing, but so are unrelated companies with a similar name.
+    fun matchesRecipient(name: String, stamm: String): Boolean {
+        val s = stemOf(name)
         if (s == stamm) return true
         if (!s.startsWith("$stamm ")) return false
         return s.removePrefix("$stamm ").split(" ").all { it in EMPFAENGER_ZUSATZ }
     }
 
-    fun auftraegeListeKoerper(name: String, von: String, bis: String) =
+    fun contractListBody(name: String, von: String, bis: String) =
         """{"filters":${filter(name, von, bis)},"fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Start Date","Description","generated_internal_id"],"sort":"Award Amount","order":"desc","limit":8,"page":1}"""
 
-    // Zuschuesse (02 bis 05) und Kredite (07, 08) an einen Empfaenger (Verflechtungen): die Schnittstelle verlangt je Gruppe der
-    // Vergabearten eine eigene Anfrage. Gelesen wird wie bei den Auftraegen (auftraegeListeLesen, passtEmpfaenger).
+    // Grants (02 to 05) and loans (07, 08) to a recipient (entanglements): the API requires a separate request for each group of
+    // award types. Reading works as with the contracts (parseContractList, matchesRecipient).
     val ZUSCHUSS_GRUPPEN = listOf(listOf("02", "03", "04", "05"), listOf("07", "08"))
 
-    fun zuschussListeKoerper(name: String, codes: List<String>, von: String, bis: String) =
+    fun grantListBody(name: String, codes: List<String>, von: String, bis: String) =
         """{"filters":{"recipient_search_text":[${Json.encodeToString(kotlinx.serialization.serializer<String>(), name)}],"award_type_codes":[${codes.joinToString(",") { "\"$it\"" }}],"time_period":[{"start_date":"$von","end_date":"$bis"}]},"fields":["Award ID","Recipient Name","Award Amount","Awarding Agency","Start Date","Description","generated_internal_id"],"sort":"Award Amount","order":"desc","limit":20,"page":1}"""
 
     data class Auftrag(val id: String, val empfaenger: String, val betrag: Double, val behoerde: String, val beginn: String, val beschreibung: String, val intern: String)
 
-    fun auftraegeListeLesen(text: String): List<Auftrag> = runCatching {
+    fun parseContractList(text: String): List<Auftrag> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             Auftrag(
-                o["Award ID"].text().orEmpty(), o["Recipient Name"].text().orEmpty(), o["Award Amount"].zahl() ?: 0.0,
+                o["Award ID"].text().orEmpty(), o["Recipient Name"].text().orEmpty(), o["Award Amount"].numberFrom() ?: 0.0,
                 o["Awarding Agency"].text().orEmpty(), o["Start Date"].text().orEmpty(), o["Description"].text().orEmpty(),
                 o["generated_internal_id"].text().orEmpty(),
             )
         }
     }.getOrDefault(emptyList())
 
-    fun auftragAdresse(intern: String) = "https://www.usaspending.gov/award/" + java.net.URLEncoder.encode(intern, "UTF-8")
+    fun contractUrl(intern: String) = "https://www.usaspending.gov/award/" + java.net.URLEncoder.encode(intern, "UTF-8")
 
-    // Leerverkaeufe (FINRA)
+    // Short sales (FINRA)
 
     const val FINRA = "https://api.finra.org/data/group/otcMarket/name"
 
-    fun leerVolumenKoerper(symbol: String, von: String, bis: String) =
+    fun shortVolumeBody(symbol: String, von: String, bis: String) =
         """{"limit":200,"compareFilters":[{"compareType":"EQUAL","fieldName":"securitiesInformationProcessorSymbolIdentifier","fieldValue":"$symbol"}],"dateRangeFilters":[{"fieldName":"tradeReportDate","startDate":"$von","endDate":"$bis"}]}"""
 
-    fun leerBestandKoerper(symbol: String, von: String, bis: String) =
+    fun shortInterestBody(symbol: String, von: String, bis: String) =
         """{"limit":100,"compareFilters":[{"compareType":"EQUAL","fieldName":"symbolCode","fieldValue":"$symbol"}],"dateRangeFilters":[{"fieldName":"settlementDate","startDate":"$von","endDate":"$bis"}]}"""
 
-    // Ausserboerslich gemeldeter Umsatz eines Tags: davon leer verkauft und gesamt (ueber alle Meldestellen).
+    // Off-exchange reported volume of a day: of it sold short and total (across all reporting facilities).
     data class LeerTag(val tag: String, val leer: Double, val gesamt: Double) {
         val anteil: Double get() = if (gesamt > 0) leer / gesamt else 0.0
     }
 
-    fun leerVolumenLesen(text: String): List<LeerTag> = runCatching {
+    fun parseShortVolume(text: String): List<LeerTag> = runCatching {
         json.parseToJsonElement(text).arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             val t = o["tradeReportDate"].text() ?: return@mapNotNull null
-            Triple(t, o["shortParQuantity"].zahl() ?: 0.0, o["totalParQuantity"].zahl() ?: 0.0)
+            Triple(t, o["shortParQuantity"].numberFrom() ?: 0.0, o["totalParQuantity"].numberFrom() ?: 0.0)
         }.groupBy { it.first }.map { (t, l) -> LeerTag(t, l.sumOf { it.second }, l.sumOf { it.third }) }.sortedBy { it.tag }
     }.getOrDefault(emptyList())
 
-    // Leerverkaufsbestand zum Stichtag (zweimal im Monat): Aktien leer verkauft, Veraenderung, Tage zum Eindecken.
-    // Seit 5.94 drei Jahre (bis 72 Stichtage) fuer den Verlauf.
+    // Short interest at the reference date (twice a month): shares sold short, change, days to cover.
+    // Since 5.94 three years (up to 72 reference dates) for the history.
     data class LeerBestand(val stichtag: String, val aktien: Long, val vorher: Long, val tageEindecken: Double?)
 
-    fun leerBestandLesen(text: String): List<LeerBestand> = runCatching {
+    fun parseShortInterest(text: String): List<LeerBestand> = runCatching {
         json.parseToJsonElement(text).arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             LeerBestand(
                 o["settlementDate"].text() ?: return@mapNotNull null,
-                o["currentShortPositionQuantity"].zahl()?.toLong() ?: return@mapNotNull null,
-                o["previousShortPositionQuantity"].zahl()?.toLong() ?: 0L,
-                o["daysToCoverQuantity"].zahl()?.takeIf { it < 999 },
+                o["currentShortPositionQuantity"].numberFrom()?.toLong() ?: return@mapNotNull null,
+                o["previousShortPositionQuantity"].numberFrom()?.toLong() ?: 0L,
+                o["daysToCoverQuantity"].numberFrom()?.takeIf { it < 999 },
             )
         }.sortedBy { it.stichtag }
     }.getOrDefault(emptyList())
 
-    // Wahlkampfspenden (FEC)
+    // Campaign contributions (FEC)
 
     const val FEC = "https://api.open.fec.gov/v1"
     const val DEMO = "DEMO_KEY"
 
-    fun pacSuche(stamm: String, schluessel: String) =
+    fun pacSearchUrl(stamm: String, schluessel: String) =
         "$FEC/committees/?q=${java.net.URLEncoder.encode(stamm, "UTF-8")}&committee_type=Q&organization_type=C&sort=-last_file_date&per_page=10&api_key=$schluessel"
 
     data class Pac(val id: String, val name: String, val firma: String)
 
-    // Das PAC, dessen verbundene Firma zum Stamm passt; sonst das erste mit dem Stamm im Namen.
-    fun pacLesen(text: String, passt: (String) -> Boolean): Pac? = runCatching {
+    // The PAC whose connected company matches the stem; otherwise the first with the stem in its name.
+    fun parsePac(text: String, passt: (String) -> Boolean): Pac? = runCatching {
         val l = json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
             Pac(o["committee_id"].text() ?: return@mapNotNull null, o["name"].text().orEmpty(), o["affiliated_committee_name"].text().orEmpty())
@@ -217,36 +217,36 @@ object Behoerden {
         l.firstOrNull { it.firma.isNotBlank() && passt(it.firma) } ?: l.firstOrNull { passt(it.name) }
     }.getOrNull()
 
-    fun pacSummen(id: String, zyklus: Int, schluessel: String) = "$FEC/committee/$id/totals/?cycle=$zyklus&api_key=$schluessel"
+    fun pacTotalsUrl(id: String, zyklus: Int, schluessel: String) = "$FEC/committee/$id/totals/?cycle=$zyklus&api_key=$schluessel"
 
     data class PacSummen(val zyklus: Int, val einnahmen: Double, val anKandidaten: Double, val ausgaben: Double)
 
-    fun pacSummenLesen(text: String): PacSummen? = runCatching {
+    fun parsePacTotals(text: String): PacSummen? = runCatching {
         val o = json.parseToJsonElement(text).jsonObject["results"].arr()?.firstOrNull().obj() ?: return null
         PacSummen(
-            o["cycle"].zahl()?.toInt() ?: 0, o["receipts"].zahl() ?: 0.0,
-            o["fed_candidate_committee_contributions"].zahl() ?: 0.0, o["disbursements"].zahl() ?: 0.0,
+            o["cycle"].numberFrom()?.toInt() ?: 0, o["receipts"].numberFrom() ?: 0.0,
+            o["fed_candidate_committee_contributions"].numberFrom() ?: 0.0, o["disbursements"].numberFrom() ?: 0.0,
         )
     }.getOrNull()
 
-    fun pacEmpfaenger(id: String, zyklus: Int, schluessel: String) =
+    fun pacRecipientsUrl(id: String, zyklus: Int, schluessel: String) =
         "$FEC/schedules/schedule_b/by_recipient/?committee_id=$id&cycle=$zyklus&sort=-total&per_page=12&api_key=$schluessel"
 
-    fun pacEmpfaengerLesen(text: String): List<Pair<String, Double>> = runCatching {
+    fun parsePacRecipients(text: String): List<Pair<String, Double>> = runCatching {
         json.parseToJsonElement(text).jsonObject["results"].arr().orEmpty().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null
-            (o["recipient_name"].text() ?: return@mapNotNull null) to (o["total"].zahl() ?: 0.0)
+            (o["recipient_name"].text() ?: return@mapNotNull null) to (o["total"].numberFrom() ?: 0.0)
         }
     }.getOrDefault(emptyList())
 
-    // Patente: Adresse des USPTO Open Data Portal (nur mit eigenem Schluessel), Abfragen in FirmaPatente.kt
+    // Patents: address of the USPTO Open Data Portal (only with one's own key), queries in FirmaPatente.kt
 
     const val USPTO = "https://api.uspto.gov/api/v1/patent/applications/search"
 
-    // Name einer Firma ohne Rechtsform und Klammern, fuer Suchen bei Behoerden.
+    // Name of a company without legal form and parentheses, for searches at government agencies.
     private val ZUSATZ = setOf("INC", "CORP", "CORPORATION", "CO", "COMPANY", "LLC", "LTD", "PLC", "HOLDINGS", "GROUP", "THE")
 
-    fun stamm(name: String): String {
+    fun stemOf(name: String): String {
         val w = name.uppercase().replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[.,]"), " ").trim().split(Regex("\\s+")).toMutableList()
         while (w.size > 1 && w.last() in ZUSATZ) w.removeAt(w.size - 1)
         if (w.size > 1 && w.first() == "THE") w.removeAt(0)

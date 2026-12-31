@@ -45,22 +45,22 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 
-// Seite „Orders“ (5.93): Reiter Orders und Sparplaene. Orders zeigt die offenen Auftraege mit Gueltigkeit und
-// Stornieren, darunter die Historie; Sparplaene die Liste aller Sparplaene. startSeite 1 oeffnet die Sparplaene.
+// „Orders“ page (5.93): tabs Orders and Sparplaene (savings plans). Orders shows the open orders with validity and
+// cancel, below them the history; Sparplaene the list of all savings plans. startSeite 1 opens the savings plans.
 @Composable
 fun OrdersScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, onOpenDerivative: (String) -> Unit, onSearch: () -> Unit = {}, startSeite: Int = 0) {
     val account by state.account.collectAsStateWithLifecycle()
-    // [0.78] Kurse fuer das Verhaeltnis von Chance zu Risiko bei Stopp mit Ziel
+    // [0.78] Prices for the reward-to-risk ratio for stop with target
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val open = account.orders.filter { it.status == OrderStatus.OPEN }.sortedByDescending { it.createdAt }
     val done = account.orders.filter { it.status != OrderStatus.OPEN }.sortedByDescending { it.executedAt }
 
-    // Offene Order in Bearbeitung
+    // Open order being edited
     var bearbeiten by remember { mutableStateOf<String?>(null) }
-    // Offene Order, deren Stornieren noch bestaetigt werden muss
+    // Open order whose cancellation still has to be confirmed
     var stornieren by remember { mutableStateOf<String?>(null) }
 
     val pager = rememberPagerState(initialPage = startSeite.coerceIn(0, 1)) { 2 }
@@ -71,36 +71,36 @@ fun OrdersScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, 
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .sheetDismiss(dismiss) { !listen[pager.currentPage].canScrollBackward },
     ) {
-        // Ohne Untertitel, damit die Reiter beim Wechseln nicht springen; die Zusammenfassung steht in jedem Reiter
+        // Without a subtitle so that the tabs do not jump when switching; the summary is in each tab
         ScreenHeader(S.orders, null, onBack)
-        val wm = rememberReiterWidgetMenue(state) { i -> app.tryfolio.data.WidgetVorgabe.orders(i) }
-        MitlaufendeReiter(2, pager, titel = { if (it == 0) S.orders else S.savingsPlans }, modifier = Modifier.padding(vertical = 12.dp), langDruecken = wm.langDruecken, menue = { i -> wm.menue(i) }) { i ->
+        val wm = rememberTabWidgetMenu(state) { i -> app.tryfolio.data.WidgetVorgabe.orders(i) }
+        TrackingTabs(2, pager, titel = { if (it == 0) S.orders else S.savingsPlans }, modifier = Modifier.padding(vertical = 12.dp), langDruecken = wm.langDruecken, menue = { i -> wm.openTabMenu(i) }) { i ->
             scope.launch { pager.animateScrollToPage(i) }
         }
         HorizontalPager(
             state = pager, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().weight(1f).mausWischen(pager),
+            modifier = Modifier.fillMaxWidth().weight(1f).mouseSwipe(pager),
         ) { seite ->
-            if (seite == 1) PlaeneSeite(state, listen[1], onSearch)
+            if (seite == 1) PlansPage(state, listen[1], onSearch)
             else LazyColumn(Modifier.fillMaxSize(), state = listen[0]) {
         item { SectionHeader(S.open) }
         if (open.isEmpty()) item { EmptyHint(S.noOpenOrders, S.search to onSearch) }
         itemsIndexed(open, key = { _, it -> it.id }) { i, o ->
-            if (i > 0) Trennlinie()
+            if (i > 0) SeparatorLine()
             OrderLine(
                 o, onCancel = { stornieren = o.id },
                 onEdit = if (o.type != OrderType.MARKET) ({ bearbeiten = o.id }) else null,
-                partner = app.tryfolio.engine.OrderPaar.partner(open, o),
+                partner = app.tryfolio.engine.OrderPaar.contagionPartners(open, o),
                 kurs = if (o.derivative == null) quotes[o.symbol]?.price ?: 0.0 else 0.0,
             ) { if (o.derivative != null) onOpenDerivative(o.key) else onOpen(o.symbol) }
         }
         if (done.isNotEmpty()) {
             item { SectionHeader(S.doneOrders) }
             itemsIndexed(done.take(GESCHAEFTE_GEZEIGT), key = { _, it -> it.id }) { i, o ->
-                if (i > 0) Trennlinie()
+                if (i > 0) SeparatorLine()
                 OrderLine(o, onCancel = null) { if (o.derivative != null) onOpenDerivative(o.key) else onOpen(o.symbol) }
             }
-            // Alle ausgefuehrten Geschaefte stehen in der Aktivitaet unter Handel
+            // All executed trades are in the activity under Handel (trading)
             item { NavRow(S.dp("dv.alle")) { onOpen(SEITEN_PRAEFIX + AKTIVITAET_HANDEL) } }
         }
         item { Spacer(Modifier.height(40.dp)) }
@@ -109,10 +109,10 @@ fun OrdersScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, 
     }
 
     val offen = bearbeiten?.let { id -> open.firstOrNull { it.id == id } }
-    if (offen != null) OrderAendernSheet(state, offen, onDismiss = { bearbeiten = null }, onStornieren = { stornieren = offen.id })
+    if (offen != null) EditOrderSheet(state, offen, onDismiss = { bearbeiten = null }, onStornieren = { stornieren = offen.id })
 
-    // Ein Tipp storniert nicht sofort: erst die Rueckfrage wie beim Loeschen eines Sparplans. Ist die Order inzwischen
-    // ausgefuehrt, verschwindet die Frage.
+    // A tap does not cancel immediately: first the confirmation prompt as when deleting a savings plan. If the order has been
+    // executed in the meantime, the question disappears.
     stornieren?.let { id -> open.firstOrNull { it.id == id } }?.let { o ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { stornieren = null },
@@ -120,13 +120,13 @@ fun OrdersScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, 
             shape = RoundedCornerShape(Radius.card),
             title = { Text(S.auStornierenTitel) },
             text = {
-                // Art, Menge und Preis der Order, bei einem Paar der Hinweis auf die Gegenorder (880, 881)
-                val partner = app.tryfolio.engine.OrderPaar.partner(open, o)
+                // Type, quantity and price of the order, for a pair the note about the counter order (880, 881)
+                val partner = app.tryfolio.engine.OrderPaar.contagionPartners(open, o)
                 Column {
-                    Text(app.tryfolio.i18n.Runde8aTexte.t("st.text", o.name, orderKurz(o)))
+                    Text(app.tryfolio.i18n.Runde8aTexte.t("st.text", o.name, shortOrderText(o)))
                     if (partner != null) {
                         Text(
-                            app.tryfolio.i18n.Runde8aTexte.t(if (partner.type == OrderType.LIMIT) "st.ziel" else "st.stopp", Fmt.limitPreis(partner)),
+                            app.tryfolio.i18n.Runde8aTexte.t(if (partner.type == OrderType.LIMIT) "st.ziel" else "st.stopp", Fmt.limitPriceText(partner)),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                         )
                         TextButton(onClick = {
@@ -149,26 +149,26 @@ fun OrdersScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, 
     }
 }
 
-// Art, Menge und Preis einer Order in einer Zeile, etwa "Verkaufen 2 Stück · Stopp 40,00 $".
-private fun orderKurz(o: Order): String = buildString {
+// Type, quantity and price of an order in one line, e.g. "Verkaufen 2 Stück · Stopp 40,00 $".
+private fun shortOrderText(o: Order): String = buildString {
     append(if (o.side == app.tryfolio.data.Side.BUY) S.buy else S.sell).append(" ").append(Fmt.qty(o.qty)).append(" ").append(S.pieces)
     when (o.type) {
-        OrderType.LIMIT -> append("  ").append(S.limit).append(" ").append(Fmt.limitPreis(o))
-        OrderType.STOP -> append("  ").append(S.stop).append(" ").append(Fmt.limitPreis(o))
+        OrderType.LIMIT -> append("  ").append(S.limit).append(" ").append(Fmt.limitPriceText(o))
+        OrderType.STOP -> append("  ").append(S.stop).append(" ").append(Fmt.limitPriceText(o))
         OrderType.TRAILING_STOP -> append("  ").append(S.trailingInfo(Fmt.pct(o.trailPct), Fmt.priceEuro(o.limitPrice)))
         OrderType.MARKET -> {}
     }
 }
 
-// Kurze Zusammenfassung oben in einem Reiter der Seite Orders.
+// Short summary at the top of a tab of the Orders page.
 @Composable
-internal fun ReiterHinweis(text: String) {
+internal fun TabNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
 }
 
-// Kauf grün, Verkauf rot, dahinter die übrigen Angaben der Order als Punktzeile.
+// Buy green, sell red, followed by the other details of the order as a dot-separated line.
 @Composable
-private fun SeiteUndRest(seite: Side, rest: String) {
+private fun SideAndRest(seite: Side, rest: String) {
     val signal = LocalSignal.current
     Row(verticalAlignment = Alignment.Top) {
         Text(
@@ -176,7 +176,7 @@ private fun SeiteUndRest(seite: Side, rest: String) {
             color = if (seite == Side.BUY) signal.up else signal.down, maxLines = 1, softWrap = false,
         )
         Text(PUNKT, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-        PunktText(rest, Modifier.weight(1f))
+        DotSeparatedText(rest, Modifier.weight(1f))
     }
 }
 
@@ -190,21 +190,21 @@ private fun OrderLine(o: Order, onCancel: (() -> Unit)?, onEdit: (() -> Unit)? =
         InstrumentLogo(o.symbol, o.name, size = 36)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(o.name, style = MaterialTheme.typography.titleSmall)
-            // [0.81] Art des Produkts mit Basiswert und Verfall, damit Scheine mit gleichem Namen unterscheidbar sind
+            NameText(o.name, style = MaterialTheme.typography.titleSmall)
+            // [0.81] Product type with underlying and expiry, so that warrants with the same name are distinguishable
             o.derivative?.let { d ->
                 val art = app.tryfolio.i18n.Rest081Texte.t(if (d.kind.isKnockout) "d.ko" else if (d.kind.isFactor) "d.fz" else "d.os")
                 val teile = listOfNotNull(art, app.tryfolio.i18n.Rest081Texte.t("d.basis", d.underlyingName).takeIf { d.underlyingName.isNotBlank() },
                     app.tryfolio.i18n.Verstaendnis081Texte.t("dv.verfall", Fmt.date(d.expiry)).takeIf { d.kind.isOption })
-                PunktText(teile.joinToString(PUNKT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DotSeparatedText(teile.joinToString(PUNKT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SeiteUndRest(
+            SideAndRest(
                 o.side,
                 buildString {
                     append(Fmt.qty(o.qty)).append(" ").append(S.pieces)
                     when (o.type) {
-                        OrderType.LIMIT -> append("  ").append(S.limit).append(" ").append(Fmt.limitPreis(o))
-                        OrderType.STOP -> append("  ").append(S.stop).append(" ").append(Fmt.limitPreis(o))
+                        OrderType.LIMIT -> append("  ").append(S.limit).append(" ").append(Fmt.limitPriceText(o))
+                        OrderType.STOP -> append("  ").append(S.stop).append(" ").append(Fmt.limitPriceText(o))
                         OrderType.TRAILING_STOP -> append("  ").append(S.trailingInfo(Fmt.pct(o.trailPct), Fmt.priceEuro(o.limitPrice)))
                         OrderType.MARKET -> {}
                     }
@@ -212,18 +212,18 @@ private fun OrderLine(o: Order, onCancel: (() -> Unit)?, onEdit: (() -> Unit)? =
                 },
             )
             if (o.status == OrderStatus.OPEN && o.expiresAt > 0) {
-                // [0.81] Mit Zeitzone: Boersenhandel in Ortszeit der Boerse, sonst UTC-Versatz des Geraets
+                // [0.81] With time zone: exchange trading in exchange local time, otherwise the device's UTC offset
                 val boerse = remember(o.symbol, o.derivative) { app.tryfolio.engine.MarketHours.windowFor(app.tryfolio.market.Symbols.typeOf(o.symbol), o.derivative != null) != null }
-                Text(S.validUntil(Fmt.zeitMitZone(o.expiresAt, boerse)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(S.validUntil(Fmt.timeWithZone(o.expiresAt, boerse)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Stopp mit Ziel: die Gegenorder, die mit dieser steht und faellt
+            // Stop with target: the counter order that stands and falls with this one
             if (partner != null) Text(
-                S.st(if (partner.type == OrderType.LIMIT) "zl.mitZiel" else "zl.mitStopp", listOf(Fmt.limitPreis(partner))),
+                S.st(if (partner.type == OrderType.LIMIT) "zl.mitZiel" else "zl.mitStopp", listOf(Fmt.limitPriceText(partner))),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // [0.78] Chance zu Risiko gegen den aktuellen Kurs, einmal je Paar an der Stopp-Order
+            // [0.78] Reward to risk against the current price, once per pair at the stop order
             if (partner != null && o.type == OrderType.STOP && partner.type == OrderType.LIMIT) {
-                app.tryfolio.engine.Risikoregeln.chanceRisiko(kurs, o.limitPrice, partner.limitPrice)?.let { ChanceRisikoZeile(it) }
+                app.tryfolio.engine.Risikoregeln.rewardRiskRatio(kurs, o.limitPrice, partner.limitPrice)?.let { RewardRiskRow(it) }
             }
             val reasonText = o.reason.takeIf { it.isNotBlank() }?.let { S.reason(it) } ?: o.note.takeIf { it.isNotBlank() && o.status != OrderStatus.OPEN }
             if (reasonText != null) {
@@ -232,10 +232,10 @@ private fun OrderLine(o: Order, onCancel: (() -> Unit)?, onEdit: (() -> Unit)? =
         }
         if (onCancel != null) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onEdit != null) Box(Modifier.auswahlChip(false, onClick = onEdit), contentAlignment = Alignment.Center) {
+                if (onEdit != null) Box(Modifier.selectionChip(false, onClick = onEdit), contentAlignment = Alignment.Center) {
                     Text(S.orderAendern, style = MaterialTheme.typography.labelLarge)
                 }
-                Box(Modifier.auswahlChip(false, onClick = onCancel), contentAlignment = Alignment.Center) {
+                Box(Modifier.selectionChip(false, onClick = onCancel), contentAlignment = Alignment.Center) {
                     Text(S.cancelOrder, style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -257,32 +257,32 @@ private fun OrderLine(o: Order, onCancel: (() -> Unit)?, onEdit: (() -> Unit)? =
     }
 }
 
-// Stueckzahl, Limit- oder Stoppreis oder Trailing-Abstand ueber das Ziffernfeld, dazu die Gueltigkeit.
+// Quantity, limit or stop price or trailing distance via the number pad, plus the validity.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrderAendernSheet(state: AppState, o: Order, onDismiss: () -> Unit, onStornieren: () -> Unit) {
+private fun EditOrderSheet(state: AppState, o: Order, onDismiss: () -> Unit, onStornieren: () -> Unit) {
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val trailing = o.type == OrderType.TRAILING_STOP
-    // 0 = Stueckzahl, 1 = Preis oder Abstand
+    // 0 = quantity, 1 = price or distance
     var feld by remember(o.id) { mutableStateOf(1) }
     var menge by remember(o.id) { mutableStateOf(toInput(o.qty, 6)) }
-    // Der Preis steht in der Anzeigewaehrung; die Order selbst bleibt in Euro. Ein unveraenderter Preis behaelt seinen
-    // Euro-Wert (Rundung der Anzeige gilt nicht als Aenderung).
+    // The price is in the display currency; the order itself stays in euros. An unchanged price keeps its
+    // euro value (rounding of the display does not count as a change).
     var preis by remember(o.id) {
-        mutableStateOf(if (trailing) toInput(o.trailPct, 2) else toInput(Fmt.limitInAnzeige(o), 4))
+        mutableStateOf(if (trailing) toInput(o.trailPct, 2) else toInput(Fmt.limitInDisplayCurrency(o), 4))
     }
     var gueltig by remember(o.id) { mutableStateOf(o.validity) }
     val qty = parseAmount(menge)
     val wert = parseAmount(preis)
-    val limitEuro = if (trailing) wert else if (kotlin.math.abs(wert - Fmt.limitInAnzeige(o)) < 0.5e-4) o.limitPrice else Fmt.ausEingabe(wert)
+    val limitEuro = if (trailing) wert else if (kotlin.math.abs(wert - Fmt.limitInDisplayCurrency(o)) < 0.5e-4) o.limitPrice else Fmt.eurosFromInput(wert)
     val gueltigeEingabe = qty > 0 && wert > 0 && (!trailing || wert <= 50)
     val geaendert = qty != o.qty || gueltig != o.validity || (if (trailing) wert != o.trailPct else limitEuro != o.limitPrice)
     val preisName = when (o.type) { OrderType.STOP -> S.stopPrice; OrderType.TRAILING_STOP -> S.trailDistance; else -> S.limitPrice }
     val kurs = quotes[o.symbol]?.price?.takeIf { o.derivative == null } ?: 0.0
-    // Eine Stopp-Order prueft den neuen Preis gegen den Kurs: ohne aktuellen Kurs bleibt "Aenderung speichern" grau und nennt den Grund;
-    // der Kopf zeigt den alten Kurs mit seinem Stand. Limit-Orders brauchen fuer die Aenderung keinen Kurs.
-    val handelJetzt by rememberHandelJetzt()
-    val kursDa = app.tryfolio.engine.Runde12.handelbar(quotes[o.symbol], handelJetzt)
+    // A stop order checks the new price against the market price: without a current price "Aenderung speichern" (save change) stays gray and states the reason;
+    // the header shows the old price with its date. Limit orders need no price for the change.
+    val handelJetzt by rememberTradingNow()
+    val kursDa = app.tryfolio.engine.Runde12.isTradableQuote(quotes[o.symbol], handelJetzt)
     val sperre = o.type == OrderType.STOP && !kursDa
     val kursStand = quotes[o.symbol]?.let { q -> (q.marketTime.takeIf { it > 0 } ?: q.updatedAt).takeIf { it > 0 } }
 
@@ -297,12 +297,12 @@ private fun OrderAendernSheet(state: AppState, o: Order, onDismiss: () -> Unit, 
                 InstrumentLogo(o.symbol, o.name, size = 36)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    SeiteUndRest(o.side, preisName)
-                    NamenText(o.name, style = MaterialTheme.typography.titleMedium)
+                    SideAndRest(o.side, preisName)
+                    NameText(o.name, style = MaterialTheme.typography.titleMedium)
                 }
                 if (kurs > 0) Column(horizontalAlignment = Alignment.End) {
                     Text(Fmt.priceEuro(kurs), style = MaterialTheme.typography.titleSmall)
-                    if (!kursDa && kursStand != null) Text(standText(kursStand), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!kursDa && kursStand != null) Text(dataStateText(kursStand), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -311,8 +311,8 @@ private fun OrderAendernSheet(state: AppState, o: Order, onDismiss: () -> Unit, 
                 Chip(preisName, feld == 1) { feld = 1 }
             }
             Spacer(Modifier.height(14.dp))
-            BetragText(
-                if (feld == 0) "${displayAmount(menge)}\u00A0${S.pieces}" else if (trailing) "${displayAmount(preis)}\u00A0%" else Fmt.eingabeText(displayAmount(preis)),
+            AmountText(
+                if (feld == 0) "${displayAmount(menge)}\u00A0${S.pieces}" else if (trailing) "${displayAmount(preis)}\u00A0%" else Fmt.inputCurrencyText(displayAmount(preis)),
                 style = MaterialTheme.typography.displayMedium,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -339,14 +339,14 @@ private fun OrderAendernSheet(state: AppState, o: Order, onDismiss: () -> Unit, 
             }
             Spacer(Modifier.height(18.dp))
             if (sperre) Text(
-                handelSperreText(null, state.market.ohneVerbindung()), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
+                tradingBlockedText(null, state.market.isOffline()), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FloatingPill(label = S.cancelOrder, filled = false, modifier = Modifier.weight(1f)) { onStornieren() }
                 FloatingPill(label = S.orderAendernSpeichern, enabled = gueltigeEingabe && geaendert && !sperre, modifier = Modifier.weight(1f)) {
                     val p = if (trailing) o.limitPrice else limitEuro
-                    if (state.orderAendern(o.id, qty, p, if (trailing) wert else o.trailPct, gueltig)) onDismiss()
+                    if (state.modifyOrder(o.id, qty, p, if (trailing) wert else o.trailPct, gueltig)) onDismiss()
                 }
             }
         }

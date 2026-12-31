@@ -34,37 +34,37 @@ import androidx.compose.ui.graphics.asImageBitmap
 import app.tryfolio.ui.LogoFeld
 import app.tryfolio.ui.LogoPixel
 
-// Eigener Lader fuer Logos (seit 0.84): Zwischenspeicher im Arbeitsspeicher (Coil) und dauerhaft auf der Platte (LogoAblage).
-// - Vor dem Netz kommt die Platte: ein gespeichertes Logo wird ohne Abruf gezeigt (auch im Flugmodus, auch nach dem Neustart).
-// - Eine Antwort des Servers mit einem Bild wird abgelegt, ein klares Nein (4xx) wird fuer eine Weile gemerkt, damit nicht bei
-//   jedem Bildaufbau neu gefragt wird. Netzfehler (kein Empfang) werden nie gemerkt.
-// - Ist ein Eintrag aelter als die Nachpruefung, wird er gezeigt und im Hintergrund neu geholt.
+// Own loader for logos (since 0.84): cache in memory (Coil) and permanently on disk (LogoAblage).
+// - The disk comes before the network: a saved logo is shown without a fetch (also in airplane mode, also after restart).
+// - A server response with an image is stored, a clear no (4xx) is remembered for a while, so that it is not asked again
+//   on every image build. Network errors (no reception) are never remembered.
+// - If an entry is older than the recheck period, it is shown and fetched again in the background.
 private const val KOPF = "X-Logo-Url"
 
 private object LogoLader {
     @Volatile private var lader: ImageLoader? = null
 
-    fun holen(context: Context): ImageLoader = lader ?: synchronized(this) {
-        lader ?: bauen(context.applicationContext).also { lader = it }
+    fun fetchOrGet(context: Context): ImageLoader = lader ?: synchronized(this) {
+        lader ?: buildFrom(context.applicationContext).also { lader = it }
     }
 
-    private fun bauen(context: Context): ImageLoader {
+    private fun buildFrom(context: Context): ImageLoader {
         val client = OkHttpClient.Builder()
             .addInterceptor(app.tryfolio.market.OhneGithub.sperre)
             .addNetworkInterceptor(app.tryfolio.market.OhneGithub.sperre)
             .addInterceptor { chain ->
                 val aussen = chain.request()
-                // Die Bildadresse der App steht im Kopf X-Logo-Url (die Adresse in OkHttp kann anders geschrieben sein)
+                // The image address of the app is in the header X-Logo-Url (the address in OkHttp may be written differently)
                 val schluessel = aussen.header(KOPF)
                 val req = if (schluessel != null) aussen.newBuilder().removeHeader(KOPF).build() else aussen
                 val resp = chain.proceed(req)
                 val platte = LogoAblage.platte ?: return@addInterceptor resp
                 val url = schluessel ?: req.url.toString()
-                if (resp.code in 400..499) { platte.fehlschlag(url); return@addInterceptor resp }
+                if (resp.code in 400..499) { platte.noteFailure(url); return@addInterceptor resp }
                 val body = resp.body
                 if (!resp.isSuccessful || body.contentLength() > app.tryfolio.ui.LogoPlatte.MAX_EINZEL) return@addInterceptor resp
                 val bytes = body.bytes()
-                platte.speichern(url, bytes)
+                platte.persist(url, bytes)
                 resp.newBuilder().body(bytes.toResponseBody(body.contentType())).build()
             }
             .build()
@@ -75,19 +75,19 @@ private object LogoLader {
                 val url = req.data as? String
                 val platte = LogoAblage.platte
                 if (url == null || platte == null || !url.startsWith("http")) return chain.proceed(req)
-                // Schon im Arbeitsspeicher: nichts zu tun
-                if (self?.memoryCache?.get(MemoryCache.Key(app.tryfolio.engine.LogoAufloesung.schluessel(url))) != null) return chain.proceed(req)
+                // Already in memory: nothing to do
+                if (self?.memoryCache?.get(MemoryCache.Key(app.tryfolio.engine.LogoAufloesung.keyOf(url))) != null) return chain.proceed(req)
                 val frisch = req.parameters.value<Boolean>("frisch") == true
-                // Coil-Interceptors laufen auf dem Hauptthread: Plattenzugriff immer auf Dispatchers.IO auslagern
-                val treffer = if (!frisch) withContext(Dispatchers.IO) { platte.holen(url) } else null
+                // Coil interceptors run on the main thread: always move disk access to Dispatchers.IO
+                val treffer = if (!frisch) withContext(Dispatchers.IO) { platte.fetchOrGet(url) } else null
                 if (treffer != null) {
                     val r = chain.proceed(req.newBuilder().data(ByteBuffer.wrap(treffer.bytes)).build())
                     if (r !is ErrorResult) {
-                        if (treffer.nachpruefen) hintergrundHolen(context, url)
+                        if (treffer.nachpruefen) fetchLogoBackground(context, url)
                         return r
                     }
                 }
-                if (!frisch && withContext(Dispatchers.IO) { platte.gesperrt(url) }) return ErrorResult(null, req, java.io.IOException("Logo gesperrt"))
+                if (!frisch && withContext(Dispatchers.IO) { platte.isBlocked(url) }) return ErrorResult(null, req, java.io.IOException("Logo gesperrt"))
                 return chain.proceed(req)
             }
         }
@@ -100,37 +100,37 @@ private object LogoLader {
             .build().also { self = it }
     }
 
-    // Neu holen am Server, ohne Platte und Arbeitsspeicher; die Antwort landet ueber den Okhttp-Zugriff in der Platte
-    private fun hintergrundHolen(context: Context, url: String) {
+    // Fetch again from the server, without disk and memory; the response ends up on disk through the OkHttp access
+    private fun fetchLogoBackground(context: Context, url: String) {
         val l = lader ?: return
-        l.enqueue(anfrage(context, url).setParameter("frisch", true).size(32)
+        l.enqueue(buildRequest(context, url).setParameter("frisch", true).size(32)
             .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build())
     }
 }
 
-// Logos der Liste im Voraus holen: nur die Platte fuellen, nichts im Arbeitsspeicher belegen. Wahr, wenn die Adresse ein
-// Bild geliefert hat (oder schon abgelegt war).
-suspend fun logoVorladen(url: String): Boolean {
+// Fetch the logos of the list in advance: fill only the disk, occupy nothing in memory. True if the address delivered an
+// image (or it was already stored).
+suspend fun preloadLogo(url: String): Boolean {
     val platte = LogoAblage.platte
     if (platte != null) {
         val lokal = withContext(Dispatchers.IO) {
-            if (platte.holen(url) != null) true
-            else if (platte.gesperrt(url)) false
+            if (platte.fetchOrGet(url) != null) true
+            else if (platte.isBlocked(url)) false
             else null
         }
         if (lokal != null) return lokal
     }
     val context = Plattform.kontext
-    val r = LogoLader.holen(context).execute(
-        anfrage(context, url).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()
+    val r = LogoLader.fetchOrGet(context).execute(
+        buildRequest(context, url).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()
     )
     return r is SuccessResult
 }
 
-// Laedt ein Logo mit Coil. onSuccess bekommt die Pixel fuer Darstellung und Markenfarbe. Steht das Bild schon im
-// Arbeitsspeicher, wird es im ersten Bild gezeichnet, ohne Zwischenzustand.
+// Loads a logo with Coil. onSuccess receives the pixels for display and brand color. If the image is already in
+// memory, it is drawn in the first frame, without an intermediate state.
 @Composable
-fun LogoBild(
+fun LogoImage(
     url: String,
     contentDescription: String?,
     modifier: Modifier,
@@ -139,8 +139,8 @@ fun LogoBild(
     onError: () -> Unit,
 ) {
     val context = LocalContext.current
-    val lader = remember { LogoLader.holen(context) }
-    val gemerkt = remember(url) { lader.memoryCache?.get(MemoryCache.Key(app.tryfolio.engine.LogoAufloesung.schluessel(url)))?.bitmap }
+    val lader = remember { LogoLader.fetchOrGet(context) }
+    val gemerkt = remember(url) { lader.memoryCache?.get(MemoryCache.Key(app.tryfolio.engine.LogoAufloesung.keyOf(url)))?.bitmap }
     val gemerktBild = remember(gemerkt) { gemerkt?.asImageBitmap() }
     if (gemerkt != null && gemerktBild != null) {
         val ok by rememberUpdatedState(onSuccess)
@@ -148,28 +148,28 @@ fun LogoBild(
         Image(gemerktBild, contentDescription, modifier, contentScale = contentScale, filterQuality = FilterQuality.High)
         return
     }
-    // Mindestens 256 Pixel entschluesseln: Coil nimmt sonst bei einem 256er Logo fuer eine Anzeige von 88 Pixeln die halbe Aufloesung
-    // (inSampleSize lässt Pixel aus), Schriftzuege und Rahmen werden unscharf. Das Verkleinern uebernimmt die Anzeige mit Filter.
-    val request = remember(url) { anfrage(context, url).size(256).build() }
+    // Decode at least 256 pixels: otherwise Coil takes half the resolution of a 256 logo for a display of 88 pixels
+    // (inSampleSize skips pixels), lettering and frames become blurry. The display does the downscaling with a filter.
+    val request = remember(url) { buildRequest(context, url).size(256).build() }
     AsyncImage(
         model = request,
         imageLoader = lader,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
-        // Beim Verkleinern glatt statt treppig
+        // Smooth instead of jagged when downscaling
         filterQuality = FilterQuality.High,
         onSuccess = { state -> onSuccess((state.result.drawable as? BitmapDrawable)?.bitmap?.let { BitmapPixel(context, url, it) }) },
         onError = { onError() },
     )
 }
 
-// asset: steht fuer mitgelieferte Bilder. Wikimedia (Wikidata-Logos): Abruf mit der Kennung der App und Projektadresse
-// (Vorgabe von Wikimedia).
-private fun anfrage(context: Context, url: String): ImageRequest.Builder = ImageRequest.Builder(context)
+// asset: stands for bundled images. Wikimedia (Wikidata logos): fetch with the app's identifier and project address
+// (requirement of Wikimedia).
+private fun buildRequest(context: Context, url: String): ImageRequest.Builder = ImageRequest.Builder(context)
     .data(if (url.startsWith("asset:")) "file:///android_asset/" + url.removePrefix("asset:") else url)
-    .addHeader("User-Agent", app.tryfolio.market.Browserkennung.kennungFuerAdresse(url, app.tryfolio.market.Ersatzabrufe.KENNUNG) ?: app.tryfolio.market.Browserkennung.appKennung())
-    .memoryCacheKey(app.tryfolio.engine.LogoAufloesung.schluessel(url))
+    .addHeader("User-Agent", app.tryfolio.market.Browserkennung.userAgentForUrl(url, app.tryfolio.market.Ersatzabrufe.KENNUNG) ?: app.tryfolio.market.Browserkennung.appUserAgent())
+    .memoryCacheKey(app.tryfolio.engine.LogoAufloesung.keyOf(url))
     .apply { if (url.all { it.code in 0x21..0x7e }) addHeader(KOPF, url) }
     .allowHardware(false)
 
@@ -178,41 +178,41 @@ private class BitmapPixel(private val context: Context, private val url: String,
     override val breite: Int get() = bitmap.width
     override val hoehe: Int get() = bitmap.height
 
-    // Coil entschluesselt ein Bild nur so gross wie die Anzeige (oft nur 100 Pixel). Zum Freistellen und Entfaerben wird die
-    // Quelle neu gelesen, bis maxKante, nie hochgerechnet. Die Platte hat sie schon, das Netz wird nicht noch einmal gefragt.
-    // Aufruf abseits des Hauptthreads (Dispatchers.Default der Zwischenspeicher).
-    private fun gross(maxKante: Int): Bitmap {
+    // Coil decodes an image only as large as the display (often only 100 pixels). For cutting out and decoloring, the
+    // source is read again, up to maxKante, never upscaled. The disk already has it, the network is not asked again.
+    // Call off the main thread (Dispatchers.Default of the caches).
+    private fun largeForm(maxKante: Int): Bitmap {
         if (maxOf(bitmap.width, bitmap.height) >= maxKante) return bitmap
         return runCatching {
             val r = runBlocking {
-                LogoLader.holen(context).execute(
-                    anfrage(context, url).size(maxKante).memoryCachePolicy(CachePolicy.DISABLED).build()
+                LogoLader.fetchOrGet(context).execute(
+                    buildRequest(context, url).size(maxKante).memoryCachePolicy(CachePolicy.DISABLED).build()
                 )
             }
             ((r as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.takeIf { it.width * it.height > bitmap.width * bitmap.height } ?: bitmap
         }.getOrDefault(bitmap)
     }
 
-    // Auf hoechstens ziel Pixel je Seite verkleinern, in Halbierungsschritten (ein grosser Sprung mit Bilinear sprengt Pixel).
-    // [0.90] Die Zwischenstufen werden sofort freigegeben (recycle): Bitmaps liegen im nativen Speicher und blieben sonst bis zur
-    // naechsten Muellsammlung liegen, bei vielen Logos gleichzeitig (Maerkte, Bewegungen) hunderte Megabyte.
-    private fun verkleinern(quelle: Bitmap, ziel: Int): Bitmap {
+    // Downscale to at most ziel pixels per side, in halving steps (one large jump with bilinear blows up pixels).
+    // [0.90] The intermediate stages are released immediately (recycle): bitmaps are in native memory and would otherwise stay until the
+    // next garbage collection, with many logos at once (markets, movers) hundreds of megabytes.
+    private fun downscaleBitmap(quelle: Bitmap, ziel: Int): Bitmap {
         var b = quelle
-        fun weiter(breite: Int, hoehe: Int) {
+        fun advance(breite: Int, hoehe: Int) {
             val n = Bitmap.createScaledBitmap(b, breite.coerceAtLeast(1), hoehe.coerceAtLeast(1), true)
             if (n !== b && b !== quelle) b.recycle()
             b = n
         }
-        while (maxOf(b.width, b.height) > ziel * 2) weiter(b.width / 2, b.height / 2)
+        while (maxOf(b.width, b.height) > ziel * 2) advance(b.width / 2, b.height / 2)
         val f = maxOf(b.width, b.height).toDouble() / ziel
-        if (f > 1.0) weiter((b.width / f).toInt(), (b.height / f).toInt())
+        if (f > 1.0) advance((b.width / f).toInt(), (b.height / f).toInt())
         return b
     }
 
-    override fun feld(maxKante: Int): LogoFeld? = runCatching {
-        val g = gross(maxKante)
+    override fun fieldOf(maxKante: Int): LogoFeld? = runCatching {
+        val g = largeForm(maxKante)
         val eigen = g !== bitmap
-        val b = try { verkleinern(g, maxKante) } catch (e: Throwable) { if (eigen) g.recycle(); throw e }
+        val b = try { downscaleBitmap(g, maxKante) } catch (e: Throwable) { if (eigen) g.recycle(); throw e }
         try {
             val px = IntArray(b.width * b.height)
             b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
@@ -223,7 +223,7 @@ private class BitmapPixel(private val context: Context, private val url: String,
         }
     }.getOrNull()
 
-    override fun verkleinert(n: Int): IntArray? {
+    override fun downscaledPixels(n: Int): IntArray? {
         val small = runCatching { Bitmap.createScaledBitmap(bitmap, n, n, true) }.getOrNull() ?: return null
         return try {
             val px = IntArray(n * n)
@@ -235,8 +235,8 @@ private class BitmapPixel(private val context: Context, private val url: String,
     }
 }
 
-// ARGB-Pixel eines Logos als Bild, zum Anzeigen des freigestellten Logos.
-fun logoBildErzeugen(feld: LogoFeld): ImageBitmap? = runCatching {
-    // Mit Mip-Stufen, damit das Verkleinern in der Anzeige glatt bleibt
+// ARGB pixels of a logo as an image, for showing the cut-out logo.
+fun createLogoImage(feld: LogoFeld): ImageBitmap? = runCatching {
+    // With mip levels, so that downscaling in the display stays smooth
     Bitmap.createBitmap(feld.px, feld.breite, feld.hoehe, Bitmap.Config.ARGB_8888).also { it.setHasMipMap(true) }.asImageBitmap()
 }.getOrNull()

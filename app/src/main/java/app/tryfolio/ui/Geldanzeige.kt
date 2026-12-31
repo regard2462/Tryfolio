@@ -12,65 +12,65 @@ import app.tryfolio.engine.Derivatives
 import app.tryfolio.engine.ExchangeRates
 import app.tryfolio.engine.Waehrungsfolge
 
-// Betraege in fremder Waehrung per Tippen umschalten, in der Reihenfolge der Einstellung „Waehrungen beim Antippen“
-// (Vorgabe: Originalwaehrung, gewaehlte Waehrung, US-Dollar, Euro). wahl ist ein Eintrag dieser Folge, ORIGINAL steht
-// fuer die Waehrung des Betrags. Umgerechnet wird mit den Wechselkursen der App (Euro-Referenzkurse von Yahoo,
-// stuendlich erneuert). Fehlt ein Kurs, bleibt der Betrag in der Originalwaehrung.
+// Switch amounts in foreign currency by tapping, in the order of the setting „Waehrungen beim Antippen“ (Currencies on tap)
+// (default: original currency, chosen currency, US dollar, euro). wahl is an entry of this sequence, ORIGINAL stands
+// for the currency of the amount. Conversion uses the app's exchange rates (Yahoo's euro reference rates,
+// refreshed hourly). If a rate is missing, the amount stays in the original currency.
 class Geldanzeige(
     private val kurse: Map<String, Double>,
     private val wahl: String,
     private val setzen: (String) -> Unit,
-    private val folge: List<String> = Waehrungsfolge.wirksam(Fmt.folge, Fmt.basis),
-    // Kurs je Euro, wenn die Tabelle der Wechselkurse die Waehrung noch nicht kennt (direkt nach dem Start)
+    private val folge: List<String> = Waehrungsfolge.effectiveDisabled(Fmt.folge, Fmt.basis),
+    // Rate per euro if the exchange rate table does not yet know the currency (directly after start)
     private val ersatz: (String) -> Double? = { null },
 ) {
-    private fun satz(w: String): Double? = ExchangeRates.rate(w, kurse) ?: ersatz(w)
+    private fun sentenceOrRate(w: String): Double? = ExchangeRates.rate(w, kurse) ?: ersatz(w)
 
 
-    private fun zielFuer(eintrag: String, waehrung: String) = if (eintrag == Waehrungsfolge.ORIGINAL) waehrung else eintrag
+    private fun targetCurrencyFor(eintrag: String, waehrung: String) = if (eintrag == Waehrungsfolge.ORIGINAL) waehrung else eintrag
 
-    // Waehrung, in der ein Betrag in waehrung gerade angezeigt wird.
-    fun ziel(waehrung: String): String {
-        val z = zielFuer(wahl, waehrung)
-        return if (z == waehrung || umrechenbar(waehrung, z)) z else waehrung
+    // Currency in which an amount in waehrung is currently displayed.
+    fun targetOf(waehrung: String): String {
+        val z = targetCurrencyFor(wahl, waehrung)
+        return if (z == waehrung || isConvertible(waehrung, z)) z else waehrung
     }
 
-    private fun umrechenbar(von: String, nach: String) = satz(von) != null && satz(nach) != null
+    private fun isConvertible(von: String, nach: String) = sentenceOrRate(von) != null && sentenceOrRate(nach) != null
 
-    fun umrechnen(wert: Double, waehrung: String): Pair<Double, String> {
-        val z = ziel(waehrung)
+    fun convertAmount(wert: Double, waehrung: String): Pair<Double, String> {
+        val z = targetOf(waehrung)
         if (z == waehrung) return wert to waehrung
-        val von = satz(waehrung) ?: return wert to waehrung
-        val nach = satz(z) ?: return wert to waehrung
+        val von = sentenceOrRate(waehrung) ?: return wert to waehrung
+        val nach = sentenceOrRate(z) ?: return wert to waehrung
         return wert / von * nach to z
     }
 
-    fun preis(wert: Double, waehrung: String): String {
-        val (v, w) = umrechnen(wert, waehrung)
+    fun priceFor(wert: Double, waehrung: String): String {
+        val (v, w) = convertAmount(wert, waehrung)
         return Fmt.price(v, Derivatives.currencySymbol(w))
     }
 
-    fun kompakt(wert: Double, waehrung: String): String {
-        val (v, w) = umrechnen(wert, waehrung)
+    fun compacted(wert: Double, waehrung: String): String {
+        val (v, w) = convertAmount(wert, waehrung)
         return Fmt.compact(v) + " " + w
     }
 
-    // Naechster Eintrag der Folge, der sich fuer waehrung sichtbar unterscheidet; nach dem letzten wieder der erste.
-    fun weiter(waehrung: String) {
+    // Next entry of the sequence that visibly differs for waehrung; after the last one the first again.
+    fun advance(waehrung: String) {
         if (folge.isEmpty()) return
-        val jetzt = ziel(waehrung)
+        val jetzt = targetOf(waehrung)
         val ab = folge.indexOf(wahl)
         for (k in 1..folge.size) {
             val e = folge[Math.floorMod(ab + k, folge.size)]
-            val z = zielFuer(e, waehrung)
-            if (z != jetzt && (z == waehrung || umrechenbar(waehrung, z))) { setzen(e); return }
+            val z = targetCurrencyFor(e, waehrung)
+            if (z != jetzt && (z == waehrung || isConvertible(waehrung, z))) { setzen(e); return }
         }
     }
 
     companion object {
-        // Erster Eintrag zu den bisherigen Stufen: 0 Originalwaehrung, 1 US-Dollar, sonst die gerade angezeigte Waehrung.
-        // Gehoert die Originalwaehrung nicht zur Folge, beginnt auch 0 mit der angezeigten Waehrung.
-        fun startEintrag(start: Int): String = when {
+        // First entry for the previous levels: 0 original currency, 1 US dollar, otherwise the currency currently displayed.
+        // If the original currency is not part of the sequence, 0 also starts with the displayed currency.
+        fun startCurrencyEntry(start: Int): String = when {
             start == 0 && Fmt.mitOriginal -> Waehrungsfolge.ORIGINAL
             start == 1 -> "USD"
             else -> Fmt.anzeigeWaehrung
@@ -79,36 +79,36 @@ class Geldanzeige(
 }
 
 @Composable
-fun rememberGeldanzeige(state: AppState, schluessel: String, start: Int = 0): Geldanzeige {
+fun rememberMoneyDisplay(state: AppState, schluessel: String, start: Int = 0): Geldanzeige {
     val kurse by state.market.fxKurse.collectAsStateWithLifecycle()
-    var wahl by rememberSaveable(schluessel, start) { mutableStateOf(Geldanzeige.startEintrag(start)) }
+    var wahl by rememberSaveable(schluessel, start) { mutableStateOf(Geldanzeige.startCurrencyEntry(start)) }
     return Geldanzeige(kurse, wahl, { wahl = it })
 }
 
-// Betrag in der Waehrung, in der die Seite gerade zeigt (Anzeigewaehrung, bei Tipp auf den Kurs die Heimatwaehrung), per Tippen auf den
-// Betrag in den anderen der Folge. Die Waehrung wird bei jedem Aufbau neu gelesen und nicht beim ersten Aufbau festgehalten, damit
-// sie nach dem Start nicht von der Seite abweicht, solange Einstellungen und Wechselkurse noch laden. folgt: Eintrag der Folge, dem
-// der Betrag folgt, solange nicht getippt wurde.
+// Amount in the currency in which the page currently shows (display currency, on tapping the price the home currency), tap on the
+// amount to move to the others of the sequence. The currency is read anew at every composition and not fixed at the first one, so that
+// it does not differ from the page after start while settings and exchange rates are still loading. folgt: entry of the sequence that
+// the amount follows as long as it has not been tapped.
 @Composable
-fun rememberGeldanzeigeFolgend(state: AppState, schluessel: String, folgt: String): Geldanzeige {
+fun rememberFollowingMoneyDisplay(state: AppState, schluessel: String, folgt: String): Geldanzeige {
     val kurse by state.market.fxKurse.collectAsStateWithLifecycle()
     var eigene by rememberSaveable(schluessel) { mutableStateOf<String?>(null) }
-    return Geldanzeige(kurse, eigene ?: folgt, { eigene = it }, ersatz = { w -> Fmt.jeEuro(w).takeIf { it > 0 } })
+    return Geldanzeige(kurse, eigene ?: folgt, { eigene = it }, ersatz = { w -> Fmt.perEuro(w).takeIf { it > 0 } })
 }
 
-// Betrag eines Insidergeschaefts in der Anzeigewaehrung; zweite Angabe: Original klein dahinter, wenn umgerechnet wurde.
+// Amount of an insider transaction in the display currency; second figure: original small behind it if converted.
 class InsiderGeld(private val anzeige: Geldanzeige) {
     val ziel: String get() = Fmt.anzeigeWaehrung
-    fun umrechnen(wert: Double, w: String): Pair<Double, String> = anzeige.umrechnen(wert, w.ifBlank { ziel })
+    fun convertAmount(wert: Double, w: String): Pair<Double, String> = anzeige.convertAmount(wert, w.ifBlank { ziel })
     fun text(wert: Double, w: String): Pair<String, String?> {
-        val (v, z) = umrechnen(wert, w)
-        fun f(x: Double, c: String) = Fmt.mitSymbol(Fmt.compact(x), Derivatives.currencySymbol(c))
+        val (v, z) = convertAmount(wert, w)
+        fun f(x: Double, c: String) = Fmt.textWithSymbol(Fmt.compact(x), Derivatives.currencySymbol(c))
         return f(v, z) to (if (w.isNotBlank() && z != w) f(wert, w) else null)
     }
 }
 
 @Composable
-fun rememberInsiderGeld(state: AppState): InsiderGeld {
+fun rememberInsiderMoney(state: AppState): InsiderGeld {
     val kurse by state.market.fxKurse.collectAsStateWithLifecycle()
     return remember(kurse, Fmt.anzeigeWaehrung) { InsiderGeld(Geldanzeige(kurse, Fmt.anzeigeWaehrung, {})) }
 }

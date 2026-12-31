@@ -10,19 +10,19 @@ import java.io.File
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-// Datei-Zwischenspeicher der Tageskursreihen, die die Rechner brauchen (Hebel, Margin, Backtest, Krisen): je Reihe eine kleine
-// gepackte Datei mit Abrufzeit. Er haelt den letzten Stand auch ueber einen Neustart, damit bei einem Netzfehler "veraltet erlaubt"
-// gilt (Zeitgrenzen). Feste Plaetze nach dem Hash des Schluessels: die Zahl der Dateien ist begrenzt, ohne den Ordner zu lesen;
-// ein anderer Schluessel auf demselben Platz ersetzt den alten.
+// File cache of the daily price series that the calculators need (leverage, margin, backtest, crises): per series a small
+// compressed file with fetch time. It keeps the last state across a restart too, so that on a network error "stale allowed"
+// applies (Zeitgrenzen). Fixed slots by the hash of the key: the number of files is limited without reading the folder;
+// a different key in the same slot replaces the old one.
 class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAETZE) {
 
     class Stand(val abgerufen: Long, val kerzen: List<Candle>)
 
-    private fun datei(schluessel: String): File =
+    private fun fileOf(schluessel: String): File =
         File(ordner, "reihe" + ((schluessel.hashCode() and Int.MAX_VALUE) % plaetze) + ".bin")
 
-    fun lesen(schluessel: String): Stand? = runCatching {
-        val bytes = SichereDatei(datei(schluessel)).lesen()
+    fun readFrom(schluessel: String): Stand? = runCatching {
+        val bytes = SichereDatei(fileOf(schluessel)).readFrom()
         if (bytes.isEmpty()) return@runCatching null
         DataInputStream(GZIPInputStream(ByteArrayInputStream(bytes))).use { i ->
             if (i.readInt() != KENNUNG) return@runCatching null
@@ -34,7 +34,7 @@ class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAE
         }
     }.getOrNull()
 
-    fun schreiben(schluessel: String, abgerufen: Long, kerzen: List<Candle>) {
+    fun writeOut(schluessel: String, abgerufen: Long, kerzen: List<Candle>) {
         if (kerzen.size < 2 || kerzen.size > MAX_PUNKTE) return
         runCatching {
             ordner.mkdirs()
@@ -48,14 +48,14 @@ class TagesreihenDatei(private val ordner: File, private val plaetze: Int = PLAE
                     for (k in kerzen) { o.writeLong(k.t); o.writeDouble(k.open); o.writeDouble(k.high); o.writeDouble(k.low); o.writeDouble(k.close); o.writeDouble(k.volume) }
                 }
             }
-            SichereDatei(datei(schluessel)).schreiben(roh.toByteArray())
+            SichereDatei(fileOf(schluessel)).writeOut(roh.toByteArray())
         }
     }
 
     companion object {
         private const val KENNUNG = 0x54524431
         const val PLAETZE = 48
-        // Die ganze Notierungszeit eines Werts seit 1928 hat gut 25.000 Handelstage
+        // The whole listing history of a security since 1928 has a good 25,000 trading days
         const val MAX_PUNKTE = 30_000
     }
 }

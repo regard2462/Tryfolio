@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.sbcModus
+import app.tryfolio.sbcMode
 import app.tryfolio.data.Quote
 import app.tryfolio.engine.Analysis
 import app.tryfolio.engine.Bewertungsblick
@@ -49,85 +49,85 @@ import app.tryfolio.market.MarketApi
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Bewertung und Kennzahlen auf der Wertpapierseite (5.92): sechs Kernwerte, darunter bei Aktien drei Ampelzeilen
-// (Bewertung, Bilanz, Wachstum) in Alltagssprache, jede antippbar fuer die Einzelheiten. Alle Kennzahlen stehen im
-// Blatt, der Vergleich mit aehnlichen Aktien auf eigener Seite.
+// Valuation and metrics on the security page (5.92): six core values, below them for stocks three traffic light rows
+// (valuation, balance sheet, growth) in everyday language, each tappable for the details. All metrics are in
+// the sheet, the comparison with similar stocks on its own page.
 
-// Betraege aus der Berichtswaehrung in der Waehrung, in der die Seite gerade Kurse zeigt. Ohne Wechselkurs bleibt ein
-// Betrag in seiner Waehrung.
+// Amounts from the reporting currency in the currency in which the page currently shows prices. Without an exchange rate an
+// amount stays in its currency.
 class SeitenWaehrung(val ziel: String, private val fx: Map<String, Double>) {
 
-    // [0.81] Gleich ist, wer gleich umrechnet: Die Seite baut das Objekt bei jedem Aufbau neu, Rechnungen, die es als Schluessel
-    // tragen (Bewertungsmodelle), liefen sonst bei jedem Aufbau neu
+    // [0.81] Equal is whatever converts equally: the page rebuilds the object on every composition; calculations that carry it as a key
+    // (valuation models) would otherwise run again on every composition
     override fun equals(other: Any?): Boolean = other is SeitenWaehrung && other.ziel == ziel && other.fx == fx
 
     override fun hashCode(): Int = ziel.hashCode() * 31 + fx.size
 
-    fun umrechnen(wert: Double, waehrung: String): Pair<Double, String> {
+    fun convertAmount(wert: Double, waehrung: String): Pair<Double, String> {
         if (waehrung.isBlank() || ziel.isBlank() || waehrung == ziel) return wert to waehrung.ifBlank { ziel }
         val von = ExchangeRates.rate(waehrung, fx) ?: return wert to waehrung
         val nach = ExchangeRates.rate(ziel, fx) ?: return wert to waehrung
         return wert / von * nach to ziel
     }
 
-    fun kompakt(wert: Double, waehrung: String): String {
-        val (v, w) = umrechnen(wert, waehrung)
-        return (if (v < 0) "−" else "") + Fmt.mitSymbol(Fmt.compact(abs(v)), Derivatives.currencySymbol(w))
+    fun compacted(wert: Double, waehrung: String): String {
+        val (v, w) = convertAmount(wert, waehrung)
+        return (if (v < 0) "−" else "") + Fmt.textWithSymbol(Fmt.compact(abs(v)), Derivatives.currencySymbol(w))
     }
 
-    fun preis(wert: Double, waehrung: String): String {
-        val (v, w) = umrechnen(wert, waehrung)
+    fun priceFor(wert: Double, waehrung: String): String {
+        val (v, w) = convertAmount(wert, waehrung)
         return Fmt.price(v, Derivatives.currencySymbol(w))
     }
 
-    // [0.90] Betrag je Aktie (Dividende, Modellwert): ab zehn Cent zwei Nachkommastellen wie alle anderen Betraege (0,76 $ statt 0,7600 $); darunter wie preis
-    fun betrag(wert: Double, waehrung: String): String {
-        val (v, w) = umrechnen(wert, waehrung)
-        return if (abs(v) >= 0.1 && abs(v) < 1.0) Fmt.mitSymbol(Fmt.num(v, 2), Derivatives.currencySymbol(w)) else Fmt.price(v, Derivatives.currencySymbol(w))
+    // [0.90] Per-share amount (dividend, model value): from ten cents two decimals like all other amounts (0,76 $ instead of 0,7600 $); below that like preis
+    fun amountFor(wert: Double, waehrung: String): String {
+        val (v, w) = convertAmount(wert, waehrung)
+        return if (abs(v) >= 0.1 && abs(v) < 1.0) Fmt.textWithSymbol(Fmt.num(v, 2), Derivatives.currencySymbol(w)) else Fmt.price(v, Derivatives.currencySymbol(w))
     }
 
-    // Dieselben Wechselkurse mit anderer Zielwaehrung.
+    // The same exchange rates with a different target currency.
     fun nach(waehrung: String): SeitenWaehrung = SeitenWaehrung(waehrung, fx)
 }
 
 @Composable
-internal fun ampelFarbe(a: Ampel?): Color = when (a) {
+internal fun trafficLightColor(a: Ampel?): Color = when (a) {
     Ampel.GRUEN -> LocalSignal.current.up
     Ampel.GELB -> LocalSignal.current.warn
     Ampel.ROT -> LocalSignal.current.down
     null -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-internal fun ampelZeichen(a: Ampel?): String = when (a) {
+internal fun trafficLightSymbol(a: Ampel?): String = when (a) {
     Ampel.GRUEN -> AmpelZeichen.GUT
     Ampel.GELB -> AmpelZeichen.ACHTUNG
     Ampel.ROT -> AmpelZeichen.KRITISCH
     null -> AmpelZeichen.HINWEIS
 }
 
-// Titel einer Zeile aus Titel, Hauptaussage und Nebenangaben: weiss, halbfett, nie grau.
+// Title of a row made of title, main statement and secondary details: white, semibold, never grey.
 @Composable
-internal fun ZeilenTitel(text: String, modifier: Modifier = Modifier) {
+internal fun RowTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        KlammerUmbruch.fuerAnzeige(text), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+        KlammerUmbruch.rowsForDisplay(text), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface, modifier = modifier,
     )
 }
 
-// Zeile mit Ampel, Titel und einem Satz; ein Tipp oeffnet die Einzelheiten.
+// Row with traffic light, title and a sentence; a tap opens the details.
 @Composable
-internal fun AmpelZeile(titel: String, ampel: Ampel?, satz: String?, unter: String? = null, onClick: (() -> Unit)?) {
+internal fun TrafficLightRow(titel: String, ampel: Ampel?, satz: String?, unter: String? = null, onClick: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AmpelPunkt(ampelZeichen(ampel), ampelFarbe(ampel), Modifier.padding(end = 12.dp))
+        TrafficLightDot(trafficLightSymbol(ampel), trafficLightColor(ampel), Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
-            // [R26] Titel weiss und halbfett, Hauptaussage weiss, Nebenangabe grau und hoechstens zwei Zeilen
-            ZeilenTitel(titel)
-            if (!satz.isNullOrBlank()) Text(KlammerUmbruch.fuerAnzeige(satz), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-            if (!unter.isNullOrBlank()) PunktText(unter, maxZeilen = 2)
+            // [R26] Title white and semibold, main statement white, secondary detail grey and at most two lines
+            RowTitle(titel)
+            if (!satz.isNullOrBlank()) Text(KlammerUmbruch.rowsForDisplay(satz), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (!unter.isNullOrBlank()) DotSeparatedText(unter, maxZeilen = 2)
         }
         if (onClick != null) {
             Spacer(Modifier.width(8.dp))
@@ -136,49 +136,49 @@ internal fun AmpelZeile(titel: String, ampel: Ampel?, satz: String?, unter: Stri
     }
 }
 
-// Blatt fuer Einzelheiten: Titel, Name des Werts, darunter der Inhalt zum Rollen.
+// Sheet for details: title, name of the security, below it the content to scroll.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DetailBlatt(titel: String, name: String, onDismiss: () -> Unit, inhalt: @Composable () -> Unit) {
+internal fun ValuationDetailSheet(titel: String, name: String, onDismiss: () -> Unit, inhalt: @Composable () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        Column(Modifier.fillMaxWidth().rollenMitStand().padding(bottom = 32.dp)) {
+        Column(Modifier.fillMaxWidth().scrollWithSavedPosition().padding(bottom = 32.dp)) {
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
-            NamenText(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-            UnterkategorieInhalt { MitQuellenAnhang { inhalt() } }
+            NameText(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+            SubcategoryContent { WithSourcesAppendix { inhalt() } }
         }
     }
 }
 
-// Was die Bewertungszeile braucht: heutiges KGV, Ziel-KGV (Branche oder 15), eingepreistes, bisheriges und
-// erwartetes Wachstum.
+// What the valuation row needs: today's P/E, target P/E (industry or 15), priced-in, past and
+// expected growth.
 internal data class Bewertungslage(
     val kgv: Double, val zielKgv: Double, val noetig: ReverseDcf.Ergebnis, val bisher: Double?, val erwartet: Double?,
     val bewertung: Bewertungsblick.Bewertung,
-    // Geschaeftsjahre, aus denen das bisherige Wachstum gerechnet ist (erstes und letztes Jahr der Gewinnreihe)
+    // Fiscal years from which the past growth is calculated (first and last year of the earnings series)
     val von: String? = null, val bis: String? = null,
-    // [0.90] Jahr, dessen Gewinn weit unter den uebrigen lag (LynchTyp.basiseffekt): das bisherige Wachstum misst dann die Erholung davon
+    // [0.90] Year whose earnings were far below the others (LynchTyp.basiseffekt): the past growth then measures the recovery from it
     val basisJahr: String? = null,
 )
 
-// Im Kurs steckendes Wachstum der Bewertungszeile: bei einer Gewinnspitze mit dem KGV auf den Schnittgewinn. Zweiter Wert: true, wenn
-// der Schnitt gilt. Seite und Bericht rufen dieselbe Funktion auf, damit beide dieselbe Zahl nennen.
-internal fun noetigWachstum(lage: Bewertungslage, p: MarketApi.Profile, schnitt: GewinnSchnitt.Ergebnis?): Pair<ReverseDcf.Ergebnis, Boolean> {
-    val spitze = GewinnSchnitt.spitzenKgv(schnitt, app.tryfolio.engine.BullBear.zyklisch(p.sector, p.industry)) != null
+// Growth priced into the price for the valuation row: at an earnings peak with the P/E on the average earnings. Second value: true if
+// the average applies. Page and report call the same function so that both state the same number.
+internal fun requiredGrowthFor(lage: Bewertungslage, p: MarketApi.Profile, schnitt: GewinnSchnitt.Ergebnis?): Pair<ReverseDcf.Ergebnis, Boolean> {
+    val spitze = GewinnSchnitt.peakEarningsPe(schnitt, app.tryfolio.engine.BullBear.isCyclical(p.sector, p.industry)) != null
     val schnittNoetig = if (spitze && schnitt != null && schnitt.kgv > 0) {
-        ReverseDcf.wachstum(schnitt.kgv, Bewertungsblick.RENDITE, lage.zielKgv, Bewertungsblick.JAHRE, p.dividendYield)
+        ReverseDcf.growthOf(schnitt.kgv, Bewertungsblick.RENDITE, lage.zielKgv, Bewertungsblick.JAHRE, p.dividendYield)
     } else null
     return (schnittNoetig ?: lage.noetig) to (schnittNoetig != null)
 }
 
-// [0.90] Das eine KGV der Seite: Kurs der Handelswaehrung durch den Gewinn je Aktie des Profils (Abschluss, verwaessert), solange beide dieselbe Waehrung
-// meinen; sonst das KGV der Quelle (Profil vor Kursabruf). Kennzahlenblatt, Bewertungskarte, Reverse DCF, Baender und Modelle rechnen alle damit, damit das
-// KGV und der Gewinn je Aktie nicht mit dem Abruf springen (Apple 37,72 gegen 37,05, Gewinn 8,82 gegen 8,98 $).
-internal fun seitenKgv(p: MarketApi.Profile?, quote: Quote?): Double? {
+// [0.90] The one P/E of the page: price in the trading currency divided by the profile's EPS (statement, diluted), as long as both mean the same
+// currency; otherwise the source's P/E (profile before price fetch). Metrics sheet, valuation card, reverse DCF, bands and models all calculate with it so that
+// the P/E and EPS do not jump with the fetch (Apple 37,72 vs. 37,05, earnings 8,82 vs. 8,98 $).
+internal fun pagePeRatio(p: MarketApi.Profile?, quote: Quote?): Double? {
     if (p != null && !p.jeAktieGesperrt && p.eps > 0.0) {
         val handel = quote?.nativeCurrency.orEmpty()
         val np = quote?.nativePrice ?: 0.0
@@ -186,40 +186,40 @@ internal fun seitenKgv(p: MarketApi.Profile?, quote: Quote?): Double? {
             (np / p.eps).takeIf { it.isFinite() && it > 0.0 }?.let { return it }
         }
     }
-    return Bewertungsblick.kgv(p?.trailingPe, quote?.peRatio)
+    return Bewertungsblick.priceEarningsOrNull(p?.trailingPe, quote?.peRatio)
 }
 
-internal fun bewertungslage(p: MarketApi.Profile, quote: Quote?, branche: Double?): Bewertungslage? {
-    val kgv = seitenKgv(p, quote) ?: return null
+internal fun assessValuation(p: MarketApi.Profile, quote: Quote?, branche: Double?): Bewertungslage? {
+    val kgv = pagePeRatio(p, quote) ?: return null
     if (p.eps < 0 || p.jeAktieGesperrt) return null
-    val zielKgv = Bewertungsblick.zielKgv(branche)
-    val noetig = ReverseDcf.wachstum(kgv, Bewertungsblick.RENDITE, zielKgv, Bewertungsblick.JAHRE, p.dividendYield) ?: return null
-    val bisher = ReverseDcf.bisher(p.yearly.map { it.earnings })
+    val zielKgv = Bewertungsblick.targetPe(branche)
+    val noetig = ReverseDcf.growthOf(kgv, Bewertungsblick.RENDITE, zielKgv, Bewertungsblick.JAHRE, p.dividendYield) ?: return null
+    val bisher = ReverseDcf.pastGrowth(p.yearly.map { it.earnings })
     val erwartet = p.forwardPe.takeIf { it > 0 }?.let { (kgv / it - 1.0) * 100.0 }
         ?: p.mehr.gewinnWachstumFolgejahr.takeIf { it != 0.0 }
     val jahre = p.yearly.map { it.label.take(4) }.filter { j -> j.length == 4 && j.all { it.isDigit() } }
     val mitZeitraum = bisher != null && jahre.size == p.yearly.size && jahre.size >= 2
     return Bewertungslage(
-        kgv, zielKgv, noetig, bisher, erwartet, Bewertungsblick.bewertung(noetig.wachstum, bisher, erwartet),
+        kgv, zielKgv, noetig, bisher, erwartet, Bewertungsblick.valuationOf(noetig.wachstum, bisher, erwartet),
         von = jahre.firstOrNull().takeIf { mitZeitraum }, bis = jahre.lastOrNull().takeIf { mitZeitraum },
-        basisJahr = jahre.firstOrNull().takeIf { bisher != null && jahre.size == p.yearly.size && app.tryfolio.engine.LynchTyp.startjahrSchwach(p.yearly.map { it.earnings }) },
+        basisJahr = jahre.firstOrNull().takeIf { bisher != null && jahre.size == p.yearly.size && app.tryfolio.engine.LynchTyp.isStartYearWeak(p.yearly.map { it.earnings }) },
     )
 }
 
-// Boersenwert in der Berichtswaehrung; quote.marketCap steht in Euro. null, wenn keine Umrechnung moeglich ist.
-internal fun boersenwertBericht(waehrung: String, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Double? = run {
+// Market capitalization in the reporting currency; quote.marketCap is in euros. null if no conversion is possible.
+internal fun marketCapInReportCurrency(waehrung: String, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Double? = run {
     val r = ExchangeRates.rate(waehrung, fx) ?: return@run null
     quote?.marketCap?.takeIf { it > 0 }?.let { it * r }
-        ?: p.marketCap.takeIf { it > 0 }?.let { mc -> ExchangeRates.rateHaupt(quote?.nativeCurrency.orEmpty(), fx)?.let { mc / it * r } }
+        ?: p.marketCap.takeIf { it > 0 }?.let { mc -> ExchangeRates.majorRate(quote?.nativeCurrency.orEmpty(), fx)?.let { mc / it * r } }
 }
 
-// Messungen der Bilanz-Zeile mit Namen: Piotroski misst die Entwicklung zum Vorjahr, Altman den Stand. Dieselben Stufen wie in
-// der Karte „Bilanzqualitaet“ (Qualitaet.stufe, Zone), auch fuer die Qualitaetspruefung bei den Modellen.
-internal fun bilanzMessungen(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schuldenKritisch: Boolean): List<String> {
+// Measurements of the balance sheet row with names: Piotroski measures the development against the prior year, Altman the current state. The same levels as in
+// the „Bilanzqualitaet“ card (Qualitaet.stufe, Zone), also for the quality check of the models.
+internal fun balanceSheetChecks(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schuldenKritisch: Boolean): List<String> {
     val t = Widerspruch081Texte
     return listOfNotNull(
         f?.takeIf { it.geprueft > 0 }?.let { p ->
-            val stufe = Qualitaet.stufe(p)
+            val stufe = Qualitaet.levelOf(p)
             if (stufe == null) t.t("b.pio.ohne", p.score.toString(), p.geprueft.toString())
             else t.t("b.pio", p.score.toString(), p.geprueft.toString(), t.t("b.stufe." + stufe.name))
         },
@@ -228,9 +228,9 @@ internal fun bilanzMessungen(f: Qualitaet.Piotroski?, z: Qualitaet.Altman?, schu
     )
 }
 
-// Zeilen unter der Finanzen-Zeile: Zeitraum, Grund der Ampel (jede Ampel ausser Gruen nennt ihren) und bei einem
-// Ausreisserjahr beide Lesarten des Wachstums (ohne und mit dem Jahr).
-internal fun finanzenUnter(
+// Lines below the finance row: period, reason for the traffic light (every light except green states its own) and for an
+// outlier year both readings of the growth (without and with the year).
+internal fun financialsSubtitle(
     zeitraum: String?, urteil: Widerspruch.Urteil?, umsatzPct: Double?, gewinnPct: Double?,
     lesarten: Widerspruch.Lesarten?, sonder: Widerspruch.Sonder?,
     verlustLage: Widerspruch.VerlustLage = Widerspruch.VerlustLage.KEINE, betrag: (Double) -> String,
@@ -250,7 +250,7 @@ internal fun finanzenUnter(
             Widerspruch.Grund.VERLUST_BLEIBT -> app.tryfolio.i18n.Rest081Texte.t("fin.verlust")
             else ->
                 if (verlustLage == Widerspruch.VerlustLage.GROESSER) Runde7bTexte.t("a.verlust.groesser", Fmt.pct(abs(gewinnPct ?: 0.0), 0))
-                // „leicht“ nur bis minus 5 Prozent, darüber einfach rückläufig (ab minus 15 Prozent „fällt um“)
+                // „leicht“ (slightly) only down to minus 5 percent, beyond that simply declining (from minus 15 percent „fällt um“)
                 else t.t(if ((gewinnPct ?: 0.0) > -5.0) "g.gewinn.minus" else "g.gewinn.minus2", Fmt.signedPct(gewinnPct ?: 0.0, 0))
         }
     }
@@ -258,14 +258,14 @@ internal fun finanzenUnter(
     return zeilen.joinToString("\n").ifEmpty { null }
 }
 
-// Satz zum Ausreisserjahr: steht nur im Blatt der Finanzen, nicht in der Zeile.
-internal fun finanzenAusreisser(
+// Sentence on the outlier year: only in the finance sheet, not in the row.
+internal fun financialsOutliers(
     urteil: Widerspruch.Urteil?, lesarten: Widerspruch.Lesarten?, sonder: Widerspruch.Sonder?, betrag: (Double) -> String,
 ): String? {
     val t = Widerspruch081Texte
     val ausreisser = Widerspruch.Grund.AUSREISSER in urteil?.gruende.orEmpty()
     val satz = when {
-        // Ausreisserjahr zwischen Anfang und Ende: beide Reihen haben dasselbe Wachstum, eine Zahl sagt es ehrlicher als zwei gleiche
+        // Outlier year between start and end: both series have the same growth, one number says it more honestly than two identical ones
         lesarten != null && lesarten.gleich -> Runde7bTexte.t(
             "a.ausreisser.mitte", lesarten.jahr.toString(), lesarten.mit?.let { Fmt.signedPct(it, 1) }.orEmpty(), betrag(lesarten.medianOhne),
         )
@@ -279,33 +279,33 @@ internal fun finanzenAusreisser(
     return satz?.let { if (ausreisser) t.t("g.grund", it) else it }
 }
 
-// Piotroski und Altman aus den Jahresabschluessen; der Boersenwert fuer Altman in der Berichtswaehrung.
-internal fun qualitaetAus(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Pair<Qualitaet.Piotroski?, Qualitaet.Altman?> {
+// Piotroski and Altman from the annual statements; the market capitalization for Altman in the reporting currency.
+internal fun qualityFrom(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Pair<Qualitaet.Piotroski?, Qualitaet.Altman?> {
     val f = Qualitaet.piotroski(jahre)
     val letztes = jahre.lastOrNull()
     val waehrung = letztes?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
-    // [0.90] Hersteller mit Finanzsparte: kein Altman Z (Kundenkredite zaehlten als Industrieschulden)
-    val z = letztes?.takeIf { !Qualitaet.finanzsparte(p.industry, jahre) }?.let { l -> Qualitaet.fassung(p.sector, p.industry)?.let { Qualitaet.altman(l, boersenwertBericht(waehrung, p, quote, fx), it) } }
+    // [0.90] Manufacturer with a finance arm: no Altman Z (customer loans would count as industrial debt)
+    val z = letztes?.takeIf { !Qualitaet.isFinancialSegment(p.industry, jahre) }?.let { l -> Qualitaet.modelVariant(p.sector, p.industry)?.let { Qualitaet.altman(l, marketCapInReportCurrency(waehrung, p, quote, fx), it) } }
     return f to z
 }
 
-// Kurs/Cashflow, Zinsdeckung, ROIC und Owner Earnings aus dem letzten Geschaeftsjahr; Banken und Versicherer wie bei
-// Piotroski und Altman ausgenommen.
-internal fun kapitalAus(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>, sbcModus: Int = app.tryfolio.engine.Aktienverguetung.AUTO): Kapitalkennzahlen.Ergebnis? {
-    if (Qualitaet.ausgenommen(p.sector, p.industry)) return null
+// Price/cash flow, interest coverage, ROIC and owner earnings from the last fiscal year; banks and insurers excluded as with
+// Piotroski and Altman.
+internal fun capitalMetricsFrom(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>, sbcModus: Int = app.tryfolio.engine.Aktienverguetung.AUTO): Kapitalkennzahlen.Ergebnis? {
+    if (Qualitaet.isExcludedByTemplate(p.sector, p.industry)) return null
     val waehrung = jahre.lastOrNull()?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
-    return Kapitalkennzahlen.berechne(jahre, boersenwertBericht(waehrung, p, quote, fx), sbcModus)
+    return Kapitalkennzahlen.computeFrom(jahre, marketCapInReportCurrency(waehrung, p, quote, fx), sbcModus)
 }
 
-// Gewinn- und Kapitalrendite der Zauberformel; Banken, Versicherer und Versorger ausgenommen wie in der Finder-Vorlage.
-internal fun zauberformelAus(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Pair<Double, Double>? {
-    if (Qualitaet.ausgenommen(p.sector, p.industry) || p.sector.lowercase().contains("utilit")) return null
+// Earnings yield and return on capital of the magic formula; banks, insurers and utilities excluded as in the finder template.
+internal fun magicFormulaFrom(jahre: List<Qualitaet.Jahr>, p: MarketApi.Profile, quote: Quote?, fx: Map<String, Double>): Pair<Double, Double>? {
+    if (Qualitaet.isExcludedByTemplate(p.sector, p.industry) || p.sector.lowercase().contains("utilit")) return null
     val waehrung = jahre.lastOrNull()?.waehrung?.ifBlank { null } ?: p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
-    return FinderRaster.zauberformel(jahre, boersenwertBericht(waehrung, p, quote, fx))
+    return FinderRaster.magicFormula(jahre, marketCapInReportCurrency(waehrung, p, quote, fx))
 }
 
 @Composable
-internal fun BewertungUndKennzahlen(
+internal fun ValuationAndMetrics(
     state: AppState,
     symbol: String,
     name: String,
@@ -319,29 +319,29 @@ internal fun BewertungUndKennzahlen(
     onAlle: () -> Unit,
     onFinanzen: (String?) -> Unit,
     onVergleich: () -> Unit,
-    // Auf der Wertpapierseite bleiben geladene Daten im Merker: Beim Zurueckscrollen wird nichts neu geholt
+    // On the security page loaded data stays in the memo: when scrolling back nothing is fetched again
     merker: SeitenMerker? = null,
-    // Die Hauptquelle der Kennzahlen ist abgeschaltet: Urteile, die auf Angaben von dort beruhen, gibt es nicht
+    // The main source of the metrics is switched off: verdicts based on data from there do not exist
     luecke: Boolean = false,
-    // Oeffnet eine Route der App (Zeile Zyklus unter dem Typ nach Lynch)
+    // Opens a route of the app (cycle row below the Lynch type)
     oeffnen: ((String) -> Unit)? = null,
 ) {
     var blatt by remember(symbol) { mutableStateOf<String?>(null) }
     SectionHeader(if (aktie) S.bkTitel else S.keyFigures)
-    // Ohne Kennzahlen (Krypto, ETF, Index ohne Netz) steht der Grund da, nicht nur "Alle Kennzahlen" (3310)
+    // Without metrics (crypto, ETF, index without network) the reason is shown, not just "Alle Kennzahlen" (3310)
     if (!aktie && kern.isEmpty()) Text(
-        app.tryfolio.i18n.Runde12Texte.t(if (state.market.ohneVerbindung()) "leer.netz" else "kz.fehlen"),
+        app.tryfolio.i18n.Runde12Texte.t(if (state.market.isOffline()) "leer.netz" else "kz.fehlen"),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     )
     val p = profile
-    // Werte, die Yahoo leer ließ und die aus den SEC-Abschluessen gerechnet sind: Quelle im Anhang der Seite
-    if (p != null && p.secFelder.isNotEmpty()) QuellenMelden(QuelleLink("SEC EDGAR", "https://www.sec.gov/edgar/sec-api-documentation"))
-    if (p != null && p.esefFelder.isNotEmpty()) QuellenMelden(QuelleLink(app.tryfolio.market.EsefRueckfall.QUELLE_NAME, app.tryfolio.market.EsefRueckfall.QUELLE_SEITE))
-    // KGV auf den Durchschnittsgewinn: eigene Zeile unter dem erwarteten KGV, der Hinweis zu Gewinnspitzen und
-    // Verlustjahren steht in der Bewertung
-    var jahreSchnitt by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
-    LaunchedEffect(symbol, aktie) { if (aktie && jahreSchnitt == null) jahreSchnitt = state.jahresabschluesse(symbol) }
-    val schnitt = if (aktie && p != null) rememberGewinnSchnitt(state, symbol, quote, p, seite, jahreSchnitt) else null
+    // Values that Yahoo left empty and that are calculated from the SEC statements: source in the page's appendix
+    if (p != null && p.secFelder.isNotEmpty()) ReportSources(QuelleLink("SEC EDGAR", "https://www.sec.gov/edgar/sec-api-documentation"))
+    if (p != null && p.esefFelder.isNotEmpty()) ReportSources(QuelleLink(app.tryfolio.market.EsefRueckfall.QUELLE_NAME, app.tryfolio.market.EsefRueckfall.QUELLE_SEITE))
+    // P/E on average earnings: separate row below the forward P/E, the note on earnings peaks and
+    // loss years is in the valuation
+    var jahreSchnitt by remembered<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
+    LaunchedEffect(symbol, aktie) { if (aktie && jahreSchnitt == null) jahreSchnitt = state.annualStatements(symbol) }
+    val schnitt = if (aktie && p != null) rememberAverageEarnings(state, symbol, quote, p, seite, jahreSchnitt) else null
     val zeilen = remember(kern, schnitt) {
         val i = kern.indexOfFirst { it.first == S.forwardPe }
         if (schnitt == null || i < 0) kern else kern.take(i + 1) + (S.kgvSchnitt to "${Fmt.num(schnitt.kgv)}×") + kern.drop(i + 1)
@@ -349,51 +349,51 @@ internal fun BewertungUndKennzahlen(
     StatPages(listOf(zeilen), onRowClick = onRowClick, aktion = aktion)
     if (aktie && p != null) {
         val fx by state.market.fxKurse.collectAsStateWithLifecycle()
-        // Bewertung: eingepreistes Wachstum gegen das bisherige, dazu der faire Wert bei bisherigem Wachstum
-        var branche by gemerkt<Double?>(merker, "kz/branche") { null }
-        var brancheGeholt by gemerkt(merker, "kz/brancheGeholt") { false }
+        // Valuation: priced-in growth against the past one, plus the fair value at past growth
+        var branche by remembered<Double?>(merker, "kz/branche") { null }
+        var brancheGeholt by remembered(merker, "kz/brancheGeholt") { false }
         LaunchedEffect(symbol) {
             if (brancheGeholt) return@LaunchedEffect
-            branche = branchenKgv(state, symbol)
+            branche = sectorPe(state, symbol)
             brancheGeholt = true
         }
-        val lage = remember(p, quote?.peRatio, branche) { bewertungslage(p, quote, branche) }
-        // Gewinnspitze: der letzte Jahresgewinn liegt weit ueber dem Schnitt, und die Gewinne schwanken (zyklische Branche
-        // oder ein Rueckgang in der Reihe). KGV und fairer Wert aus dem Spitzengewinn wirken dann zu guenstig. Wer jedes
-        // Jahr mehr verdient, behaelt seine Bewertung und bekommt nur den Hinweis.
-        val spitze = GewinnSchnitt.spitzenKgv(schnitt, app.tryfolio.engine.BullBear.zyklisch(p.sector, p.industry)) != null
-        val bank = Bewertungsblick.bilanzgeschaeft(p.industry)
+        val lage = remember(p, quote?.peRatio, branche) { assessValuation(p, quote, branche) }
+        // Earnings peak: the last annual earnings are far above the average, and earnings fluctuate (cyclical industry
+        // or a decline in the series). P/E and fair value from the peak earnings then look too cheap. Whoever earns more
+        // every year keeps their valuation and only gets the note.
+        val spitze = GewinnSchnitt.peakEarningsPe(schnitt, app.tryfolio.engine.BullBear.isCyclical(p.sector, p.industry)) != null
+        val bank = Bewertungsblick.isBalanceSheetBusiness(p.industry)
         if (bank) {
-            // Banken und Versicherer nach Buchwert und Eigenkapitalrendite (5.94), das KGV sagt bei ihnen wenig
-            // [0.90] Kapitalkosten der Bank aus dem zentralen Satz (Zins nach Handelswaehrung, Praemie, Beta, Laenderpraemie), wie in den Modellen
-            val umfeld = rememberKapitalUmfeld(state, quote?.nativeCurrency.orEmpty())
+            // Banks and insurers by book value and return on equity (5.94), the P/E says little for them
+            // [0.90] The bank's cost of capital from the central rate (interest by trading currency, premium, beta, country premium), as in the models
+            val umfeld = rememberCapitalEnvironment(state, quote?.nativeCurrency.orEmpty())
             val kosten = remember(p, umfeld, state.riskFree) {
                 val z = umfeld?.zins ?: app.tryfolio.engine.Kapitalkosten.Zins(state.riskFree * 100.0, app.tryfolio.engine.Kapitalkosten.ZinsQuelle.EINSTELLUNG)
-                app.tryfolio.engine.Kapitalkosten.satz(z.wert, z.quelle, p.beta.takeIf { it != 0.0 }, umfeld?.erp ?: app.tryfolio.engine.Kapitalkosten.ERP_FEST, laenderPraemieFuer(p.country)).eigenkapital
+                app.tryfolio.engine.Kapitalkosten.sentenceOrRate(z.wert, z.quelle, p.beta.takeIf { it != 0.0 }, umfeld?.erp ?: app.tryfolio.engine.Kapitalkosten.ERP_FEST, countryPremiumFor(p.country)).eigenkapital
             }
-            val b = remember(p, kosten) { Bewertungsblick.bankBewertung(p.priceToBook, p.returnOnEquity, p.beta.takeIf { it != 0.0 }, kosten) }
-            if (b != null) AmpelZeile(
+            val b = remember(p, kosten) { Bewertungsblick.bankValuation(p.priceToBook, p.returnOnEquity, p.beta.takeIf { it != 0.0 }, kosten) }
+            if (b != null) TrafficLightRow(
                 S.bkBewertung, b.ampel,
-                S.bkBankSatz(Fmt.num(b.kbv, 2), Fmt.pct(b.roe, 1), b.angemessen?.let { Fmt.num(it, 2) }),
-                S.bkBankUnter(Fmt.pct(b.kapitalkosten, 1), Fmt.pct(Bewertungsblick.BANK_WACHSTUM, 0)),
+                S.bkBankSentence(Fmt.num(b.kbv, 2), Fmt.pct(b.roe, 1), b.angemessen?.let { Fmt.num(it, 2) }),
+                S.bkBankSubtitle(Fmt.pct(b.kapitalkosten, 1), Fmt.pct(Bewertungsblick.BANK_WACHSTUM, 0)),
                 onClick = onAlle,
             )
         } else if (lage != null && luecke && (lage.erwartet == null || lage.bisher == null)) {
-            // Ohne die Angaben der abgeschalteten Quelle faellt das Urteil anders aus als mit ihnen: keins statt eines schiefen
-            AmpelZeile(S.bkBewertung, null, app.tryfolio.i18n.Runde15Texte.t("kz.keinUrteil", app.tryfolio.i18n.Runde12Texte.quelleName(app.tryfolio.engine.Quellenrang.Q.YAHOO)), null) { blatt = "bewertung" }
+            // Without the data of the switched-off source the verdict turns out differently than with it: none instead of a skewed one
+            TrafficLightRow(S.bkBewertung, null, app.tryfolio.i18n.Runde15Texte.t("kz.keinUrteil", app.tryfolio.i18n.Runde12Texte.sourceNameOf(app.tryfolio.engine.Quellenrang.Q.YAHOO)), null) { blatt = "bewertung" }
         } else if (lage != null) {
-            // Bei einer Gewinnspitze rechnet die Zeile mit dem Schnittgewinn der letzten Jahre: Das KGV aus dem Spitzengewinn
-            // setzte sonst fast kein Wachstum voraus und gaebe ein falsches Bild
-            val (e, istSchnitt) = noetigWachstum(lage, p, schnitt)
+            // At an earnings peak the row calculates with the average earnings of recent years: the P/E from the peak earnings
+            // would otherwise imply almost no growth and give a wrong picture
+            val (e, istSchnitt) = requiredGrowthFor(lage, p, schnitt)
             val schnittNoetig = e.takeIf { istSchnitt }
-            // Art: 1 mehr als (oberer Rand), -1 weniger als (unterer Rand), 2 der Gewinn darf sogar schrumpfen
+            // Kind: 1 more than (upper bound), -1 less than (lower bound), 2 earnings may even shrink
             val art = when {
                 e.ausserhalb -> if (e.wachstum > 0) 1 else -1
                 e.wachstum < 0 -> 2
                 else -> 0
             }
-            // Die Zeile nennt dieselben zwei Zahlen wie das Blatt dahinter: das im Kurs steckende Wachstum (Reverse DCF) und das bisherige
-            // (sonst das erwartete) Wachstum. Die Ampel vergleicht genau diese beiden.
+            // The row names the same two numbers as the sheet behind it: the growth priced in (reverse DCF) and the past
+            // (otherwise the expected) growth. The traffic light compares exactly these two.
             fun wz(v: Double) = if (v >= 0) Fmt.pct(v, 1) else Fmt.signedPct(v, 1)
             val steckt = if (e.ausserhalb) app.tryfolio.i18n.Bewertung086Texte.t(if (e.wachstum > 0) "z.ueber" else "z.unter", Fmt.pct(abs(e.wachstum), 0)) else wz(e.wachstum)
             val vgl = lage.bisher ?: lage.erwartet
@@ -406,86 +406,86 @@ internal fun BewertungUndKennzahlen(
                 },
                 steckt, vgl?.let { wz(it) }.orEmpty(), lage.von.orEmpty(), lage.bis.orEmpty(),
             ) + (lage.basisJahr?.takeIf { lage.bisher != null }?.let { ". " + app.tryfolio.i18n.Fassung090Befunde2Texte.t("z.basisjahr", it) } ?: "")
-            // [0912] Eine Entscheidung fuer Zeile und Punkt der Waage (bewertungAmpelSeite)
-            val ampel = bewertungAmpelSeite(lage, p, schnitt).first
-            // Zeitraum im Titel: das KGV rechnet mit den letzten zwoelf Monaten, bei einer Gewinnspitze mit dem Schnitt der Jahre
-            AmpelZeile(Widerspruch081Texte.t(if (schnittNoetig != null) "z.bewertung.schnitt" else "z.bewertung"), ampel, abstandText, null) { blatt = "bewertung" }
+            // [0912] One decision for the row and the dot of the balance (valuationSignalForPage)
+            val ampel = valuationSignalForPage(lage, p, schnitt).first
+            // Period in the title: the P/E calculates with the last twelve months, at an earnings peak with the average of the years
+            TrafficLightRow(Widerspruch081Texte.t(if (schnittNoetig != null) "z.bewertung.schnitt" else "z.bewertung"), ampel, abstandText, null) { blatt = "bewertung" }
         } else if (p.eps < 0 || (quote?.peRatio ?: 0.0) < 0) {
-            AmpelZeile(S.bkBewertung, null, S.bkBewertungVerlust, null) { blatt = "bewertung" }
+            TrafficLightRow(S.bkBewertung, null, S.bkBewertungVerlust, null) { blatt = "bewertung" }
         }
-        // Bilanz einer Bank: Gesamtkapitalrendite und Eigenkapitalquote (5.94)
+        // Balance sheet of a bank: return on total assets and equity ratio (5.94)
         if (bank) {
-            var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
-            LaunchedEffect(symbol) { if (jahre == null) jahre = state.jahresabschluesse(symbol) }
+            var jahre by remembered<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
+            LaunchedEffect(symbol) { if (jahre == null) jahre = state.annualStatements(symbol) }
             val letztes = jahre?.lastOrNull()
             val bb = remember(p, letztes) {
-                // [0.90] Versicherer: die Eigenkapitalquote-Schwellen (8 % und 5 %) sind Bankregeln; ein Versicherer wird nur an der Gesamtkapitalrendite gemessen
-                Bewertungsblick.bankBilanz(p.mehr.gesamtkapitalRendite, Bewertungsblick.ekQuote(letztes?.bilanzsumme, letztes?.verbindlichkeiten).takeIf { !p.industry.lowercase().contains("insurance") })
+                // [0.90] Insurers: the equity ratio thresholds (8 % and 5 %) are banking rules; an insurer is measured only on return on total assets
+                Bewertungsblick.bankBalanceSheet(p.mehr.gesamtkapitalRendite, Bewertungsblick.equityRatio(letztes?.bilanzsumme, letztes?.verbindlichkeiten).takeIf { !p.industry.lowercase().contains("insurance") })
             }
-            if (bb != null) AmpelZeile(
-                S.balance, bb.ampel, S.bkBankBilanzSatz(bb.roa?.let { Fmt.pct(it, 2) }, bb.ekQuote?.let { Fmt.pct(it, 1) }), S.bkBankBilanzUnter,
+            if (bb != null) TrafficLightRow(
+                S.balance, bb.ampel, S.bkBankBalanceSentence(bb.roa?.let { Fmt.pct(it, 2) }, bb.ekQuote?.let { Fmt.pct(it, 1) }), S.bkBankBilanzUnter,
                 onClick = onAlle,
             )
-            // [0.84] US-Banken-Qualitaetskennzahlen und Bankpleiten (FDIC BankFind Suite API, Public Domain)
-            FdicBankKarte(symbol, name, quote, p)
+            // [0.84] US bank quality metrics and bank failures (FDIC BankFind Suite API, public domain)
+            FdicBankCard(symbol, name, quote, p)
         }
-        // Bilanz: Ampel und ein Satz, Piotroski und Altman erst im Blatt
-        if (!Qualitaet.ausgenommen(p.sector, p.industry)) {
-            var jahre by gemerkt<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
-            // Eine leere Antwort (Netz, Pause der Quelle) bleibt nicht stehen: ein zweiter Versuch nach kurzer Frist
+        // Balance sheet: traffic light and one sentence, Piotroski and Altman only in the sheet
+        if (!Qualitaet.isExcludedByTemplate(p.sector, p.industry)) {
+            var jahre by remembered<List<Qualitaet.Jahr>?>(merker, "kz/jahre") { null }
+            // An empty response (network, source pausing) does not stick: a second attempt after a short interval
             LaunchedEffect(symbol) {
-                if (jahre.isNullOrEmpty()) jahre = state.jahresabschluesse(symbol)
-                if (jahre.isNullOrEmpty()) { kotlinx.coroutines.delay(4_000L); jahre = state.jahresabschluesse(symbol) }
+                if (jahre.isNullOrEmpty()) jahre = state.annualStatements(symbol)
+                if (jahre.isNullOrEmpty()) { kotlinx.coroutines.delay(4_000L); jahre = state.annualStatements(symbol) }
             }
             val j = jahre
-            if (j == null) AmpelZeile(S.balance, null, S.loading, null, null)
+            if (j == null) TrafficLightRow(S.balance, null, S.loading, null, null)
             else {
-                // [0912] Eine Entscheidung fuer Zeile und Punkt der Waage (bilanzAmpelSeite): Piotroski und Altman, eine kritische Zeile unter
-                // „Stabilitaet“ im Blatt stuft Gruen auf Gelb
-                // Die Zeile steht immer da, auch ohne Abschluesse oder ohne Ampel (Zugang zum Blatt nie verlieren): Beneish und
-                // Ertragsqualitaet im Blatt brauchen weder Piotroski noch Altman. Ist die Liste leer, sagen Zeile und Blatt es
-                // mit demselben Hinweis (S.qsKeineDaten, im Blatt von der Qualitaetskarte).
-                val sb = remember(j, p, quote?.marketCap, fx) { bilanzAmpelSeite(j, p, quote, fx) }
+                // [0912] One decision for the row and the dot of the balance (balanceSignalForPage): Piotroski and Altman, a critical row under
+                // „Stabilitaet“ in the sheet downgrades green to yellow
+                // The row is always there, even without statements or without a traffic light (never lose access to the sheet): Beneish and
+                // earnings quality in the sheet need neither Piotroski nor Altman. If the list is empty, row and sheet say so
+                // with the same note (S.qsKeineDaten, in the sheet from the quality card).
+                val sb = remember(j, p, quote?.marketCap, fx) { balanceSignalForPage(j, p, quote, fx) }
                 run {
                     val jahr = j.lastOrNull()?.ende?.take(4).orEmpty()
-                    AmpelZeile(
+                    TrafficLightRow(
                         if (jahr.isBlank()) S.balance else Widerspruch081Texte.t("b.titel", jahr), sb?.ampel,
                         null, if (j.isEmpty()) S.qsKeineDaten else null,
                     ) { blatt = "bilanz" }
                 }
             }
         }
-        // Wachstum: Umsatz und Gewinn des letzten Geschaeftsjahrs in der Waehrung der Seite
-        // Gewinn und Umsatz aus den Jahresabschluessen, wo das Diagramm der Quelle abweicht: Seite und Bericht nennen dieselbe Zahl
-        val pj = remember(p, jahreSchnitt) { app.tryfolio.market.ProfilPlausibel.jahreAbgeglichen(p, jahreSchnitt) }
+        // Growth: revenue and earnings of the last fiscal year in the page's currency
+        // Earnings and revenue from the annual statements where the source's chart deviates: page and report state the same number
+        val pj = remember(p, jahreSchnitt) { app.tryfolio.market.ProfilPlausibel.reconcileFiscalYears(p, jahreSchnitt) }
         val latest = pj.yearly.lastOrNull()
         val prev = pj.yearly.dropLast(1).lastOrNull()
         val umsatz = latest?.revenue?.takeIf { it > 0 } ?: p.revenue.takeIf { it > 0 }
         if (umsatz != null) {
             val fw = p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
-            // Das Quartalswachstum nur ohne Geschaeftsjahr, sonst passte es nicht zur Beschriftung
-            val uw = Bewertungsblick.veraenderung(Widerspruch.jahreswert(latest?.revenue), Widerspruch.jahreswert(prev?.revenue)) ?: p.revenueGrowth.takeIf { it != 0.0 && latest == null }
-            // Ein fehlender Gewinn kommt als 0 an und ist keine Aussage: ohne Wert keine Zeile, keine Veraenderung, kein Grund
-            val gewinn = Widerspruch.jahreswert(latest?.earnings)
-            val gewinnVor = Widerspruch.jahreswert(prev?.earnings)
-            val gw = Bewertungsblick.veraenderung(gewinn, gewinnVor)
-            val verlustLage = Widerspruch.verlustLage(gewinn, gewinnVor)
-            // Zwei klare Zeilen: Umsatz und Gewinn mit Betrag rechts und der Veraenderung als farbiges Dreieck mit Prozent
-            val wechsel = Bewertungsblick.wechsel(gewinn, gewinnVor)
-            // Sondersituation und Ausreisserjahr aus den Jahresabschluessen: kein rotes Kreuz allein wegen eines Einmaljahres, der
-            // Grund jeder Ampel steht unter der Zeile, bei einem Ausreisser beide Lesarten des Wachstums
-            val sonder = remember(jahreSchnitt) { jahreSchnitt?.let { Widerspruch.sondersituation(it) } }
-            val lesarten = remember(jahreSchnitt) { jahreSchnitt?.let { Widerspruch.lesarten(it) } }
-            val urteil = Widerspruch.urteil(uw, gw, gewinn, gewinnVor, sonder != null)
-            val finUnter = finanzenUnter(
+            // Quarterly growth only without a fiscal year, otherwise it would not match the label
+            val uw = Bewertungsblick.changeBetween(Widerspruch.positiveAnnualValue(latest?.revenue), Widerspruch.positiveAnnualValue(prev?.revenue)) ?: p.revenueGrowth.takeIf { it != 0.0 && latest == null }
+            // Missing earnings arrive as 0 and say nothing: without a value no row, no change, no reason
+            val gewinn = Widerspruch.positiveAnnualValue(latest?.earnings)
+            val gewinnVor = Widerspruch.positiveAnnualValue(prev?.earnings)
+            val gw = Bewertungsblick.changeBetween(gewinn, gewinnVor)
+            val verlustLage = Widerspruch.lossSituation(gewinn, gewinnVor)
+            // Two clear rows: revenue and earnings with the amount on the right and the change as a colored triangle with percent
+            val wechsel = Bewertungsblick.changeOver(gewinn, gewinnVor)
+            // Special situation and outlier year from the annual statements: no red cross just because of a one-off year, the
+            // reason for every traffic light is below the row, for an outlier both readings of the growth
+            val sonder = remember(jahreSchnitt) { jahreSchnitt?.let { Widerspruch.specialSituation(it) } }
+            val lesarten = remember(jahreSchnitt) { jahreSchnitt?.let { Widerspruch.earningsReadings(it) } }
+            val urteil = Widerspruch.verdictOf(uw, gw, gewinn, gewinnVor, sonder != null)
+            val finUnter = financialsSubtitle(
                 null, urteil, uw, gw, lesarten, sonder, verlustLage = verlustLage,
-            ) { seite.kompakt(it, fw) }
-            val ausreisserSatz = finanzenAusreisser(urteil, lesarten, sonder) { seite.kompakt(it, fw) }
-            FinanzenZeile(
+            ) { seite.compacted(it, fw) }
+            val ausreisserSatz = financialsOutliers(urteil, lesarten, sonder) { seite.compacted(it, fw) }
+            FinancialsRow(
                 urteil?.ampel,
-                seite.kompakt(umsatz, fw), uw,
-                gewinn?.let { seite.kompakt(it, fw) }, gw, wechsel?.let { S.finWechsel(it.name) }, wechsel?.let { if (it == Bewertungsblick.Wechsel.VERLUST_ZU_GEWINN) 1.0 else -1.0 },
-                // Der Zeitraum steht im Titel (Geschaeftsjahr und Vorjahr), nicht in einer eigenen Zeile darunter
+                seite.compacted(umsatz, fw), uw,
+                gewinn?.let { seite.compacted(it, fw) }, gw, wechsel?.let { S.finChange(it.name) }, wechsel?.let { if (it == Bewertungsblick.Wechsel.VERLUST_ZU_GEWINN) 1.0 else -1.0 },
+                // The period is in the title (fiscal year and prior year), not in a separate line below
                 finUnter, latest?.label?.takeIf { it.isNotBlank() }?.let { Widerspruch081Texte.t("g.titelJahr", it.take(4)) } ?: Widerspruch081Texte.t("g.titel"),
                 gewinnVerlust = gw?.let { g ->
                     when (verlustLage) {
@@ -496,121 +496,121 @@ internal fun BewertungUndKennzahlen(
                 },
             ) { onFinanzen(ausreisserSatz) }
         }
-        // [0.78] Levermann-Punkte und Typ nach Lynch
-        BewertungMethodenZeilen(state, symbol, name, quote, p, jahreSchnitt, schnitt, merker, oeffnen)
+        // [0.78] Levermann score and Lynch type
+        ValuationMethodRows(state, symbol, name, quote, p, jahreSchnitt, schnitt, merker, oeffnen)
     }
     ActionLineWide(S.bwAlleKennzahlen, onClick = onAlle)
     if (aktie) NavRow(S.kvEinstieg, onClick = onVergleich)
-    // Branche der Firma: die gewichtigsten Werte des Sektors, Unterbranchen, Fonds
+    // The company's industry: the most heavily weighted stocks of the sector, sub-industries, funds
     val sektor = profile?.sector.orEmpty()
     if (aktie && sektor.isNotBlank()) NavRow(app.tryfolio.i18n.Runde24Texte.t("br.zeile", S.sectorName(sektor)), onClick = { blatt = "branche" })
 
     when (blatt) {
-        "bewertung" -> BewertungBlatt(state, symbol, name, quote, profile, seite) { blatt = null }
-        "bilanz" -> BilanzBlatt(state, symbol, name, quote, profile) { blatt = null }
-        "branche" -> BrancheBlatt(state, profile?.sector.orEmpty(), profile?.industry.orEmpty(), onRowClick) { blatt = null }
+        "bewertung" -> ValuationSheet(state, symbol, name, quote, profile, seite) { blatt = null }
+        "bilanz" -> BalanceSheetSheet(state, symbol, name, quote, profile) { blatt = null }
+        "branche" -> IndustrySheet(state, profile?.sector.orEmpty(), profile?.industry.orEmpty(), onRowClick) { blatt = null }
     }
 }
 
-// Einzelheiten zur Bewertung: was im Kurs steckt (mit waehlbaren Annahmen) und der faire Wert zum Selbstrechnen.
+// Valuation details: what is priced in (with selectable assumptions) and the fair value to calculate yourself.
 @Composable
-internal fun BewertungBlatt(state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, seite: SeitenWaehrung, onDismiss: () -> Unit) {
-    // Gewinnspitze: dasselbe KGV auf den Schnittgewinn wie in der Bewertungszeile der Seite, damit Zeile, Blatt und
-    // Rechner dasselbe im Kurs steckende Wachstum nennen
+internal fun ValuationSheet(state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, seite: SeitenWaehrung, onDismiss: () -> Unit) {
+    // Earnings peak: the same P/E on the average earnings as in the page's valuation row, so that row, sheet and
+    // calculator state the same priced-in growth
     var jahre by remember(symbol) { mutableStateOf<List<Qualitaet.Jahr>?>(null) }
-    LaunchedEffect(symbol) { if (jahre == null) jahre = runCatching { state.jahresabschluesse(symbol) }.getOrNull() }
-    val schnitt = if (profile != null) rememberGewinnSchnitt(state, symbol, quote, profile, seite, jahre) else null
-    val spitzenKgv = profile?.let { GewinnSchnitt.spitzenKgv(schnitt, app.tryfolio.engine.BullBear.zyklisch(it.sector, it.industry)) }
-    DetailBlatt(S.bkBewertung, name, onDismiss) {
-        BewertungBlattInhalt(state, symbol, quote, profile, spitzenKgv)
+    LaunchedEffect(symbol) { if (jahre == null) jahre = runCatching { state.annualStatements(symbol) }.getOrNull() }
+    val schnitt = if (profile != null) rememberAverageEarnings(state, symbol, quote, profile, seite, jahre) else null
+    val spitzenKgv = profile?.let { GewinnSchnitt.peakEarningsPe(schnitt, app.tryfolio.engine.BullBear.isCyclical(it.sector, it.industry)) }
+    ValuationDetailSheet(S.bkBewertung, name, onDismiss) {
+        ValuationSheetContent(state, symbol, quote, profile, spitzenKgv)
     }
 }
 
-// Inhalt des Bewertungsblatts in seiner endgueltigen Reihenfolge. Was sofort aus dem Profil steht (Was im Kurs steckt, faire Werte,
-// Selbstrechner) kommt zuerst; die Karte „Bewertung gegen die eigene Geschichte“ laedt Kurse und Berichte aus dem Netz und steht
-// deshalb ganz unten mit festem Platzhalter. So rueckt beim Laden nichts Sichtbares nach unten (frueher stand sie oben, blieb bis
-// zur Antwort leer und schob dann alles weg).
+// Content of the valuation sheet in its final order. What is immediately available from the profile (what is priced in, fair values,
+// self-calculator) comes first; the card „Bewertung gegen die eigene Geschichte“ loads prices and reports from the network and therefore
+// is at the very bottom with a fixed placeholder. This way nothing visible moves down while loading (previously it was at the top, stayed
+// empty until the response and then pushed everything away).
 @Composable
-internal fun BewertungBlattInhalt(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, spitzenKgv: Double?) {
-    ReverseDcfKarte(state, symbol, quote, profile, spitzenKgv)
-    FairesKgvUndErtragswert(state, symbol, quote, profile)
+internal fun ValuationSheetContent(state: AppState, symbol: String, quote: Quote?, profile: MarketApi.Profile?, spitzenKgv: Double?) {
+    ReverseDcfCard(state, symbol, quote, profile, spitzenKgv)
+    FairPeAndEarningsValue(state, symbol, quote, profile)
     if ((profile?.eps ?: 0.0) > 0) {
         SectionHeader(S.bkFairSelbst)
         FairValueTool(state, symbol, profile, spitzenKgv)
     } else ToolNote(S.bkBewertungVerlust)
-    BewertungSpanneKarte(state, symbol, quote, profile, platzhalter = true)
+    ValuationRangeCard(state, symbol, quote, profile, platzhalter = true)
 }
 
-// Einzelheiten zur Bilanz: Piotroski-F-Score mit allen Pruefungen und Altman-Z-Score.
+// Balance sheet details: Piotroski F-score with all checks and Altman Z-score.
 @Composable
-internal fun BilanzBlatt(state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, onDismiss: () -> Unit) {
-    DetailBlatt(S.balance, name, onDismiss) {
-        QualitaetKarte(state, symbol, quote, profile)
-        profile?.let { StabilitaetAbschnitt(it, state, symbol) }
+internal fun BalanceSheetSheet(state: AppState, symbol: String, name: String, quote: Quote?, profile: MarketApi.Profile?, onDismiss: () -> Unit) {
+    ValuationDetailSheet(S.balance, name, onDismiss) {
+        QualityCard(state, symbol, quote, profile)
+        profile?.let { StabilitySection(it, state, symbol) }
     }
 }
 
-// Weitere Kennzahlen einer Aktie fuer das Blatt „Alle Kennzahlen“, in Gruppen. Dividendenwachstum und Veraenderung der
-// Aktienzahl kommen aus Dividenden und Jahresabschluessen, die erst im Blatt geladen werden.
+// Further metrics of a stock for the sheet „Alle Kennzahlen“, in groups. Dividend growth and change in the
+// share count come from dividends and annual statements that are only loaded in the sheet.
 @Composable
-internal fun mehrKennzahlen(
+internal fun additionalMetrics(
     state: AppState, symbol: String, quote: Quote?, p: MarketApi.Profile, seite: SeitenWaehrung,
-    // Zeilen der Seite, die vorn in „Bewertung“ und „Dividende“ gehoeren
+    // Rows of the page that belong at the front in „Bewertung“ and „Dividende“
     vorn: Pair<List<Pair<String, String>>, List<Pair<String, String>>>? = null,
 ): List<Pair<String, List<Pair<String, String>>>> {
     var dividendenWachstum by remember(symbol) { mutableStateOf<Double?>(null) }
-    // Dividende der letzten zwoelf Monate aus den Zahlungen in Euro, dieselbe Zahl wie im Finanzblatt
+    // Dividend of the last twelve months from the payments in euros, the same number as in the financial sheet
     var dividendeZwoelf by remember(symbol) { mutableStateOf<Double?>(null) }
-    // Kursaenderung zwoelf Monate aus den Tageskursen, dieselbe Rechnung wie bei den Levermann-Punkten
+    // Twelve-month price change from the daily prices, the same calculation as for the Levermann score
     var kurs12 by remember(symbol) { mutableStateOf<Double?>(null) }
     var aktienJahr by remember(symbol) { mutableStateOf<Double?>(null) }
     var abschluss by remember(symbol) { mutableStateOf<List<Qualitaet.Jahr>>(emptyList()) }
     LaunchedEffect(symbol) {
-        // Die lange Reihe: das Wachstum braucht mindestens zwei volle Jahre
-        val ev = runCatching { state.dividendenVerlauf(symbol) }.getOrDefault(emptyList())
+        // The long series: growth needs at least two full years
+        val ev = runCatching { state.dividendPastPayments(symbol) }.getOrDefault(emptyList())
         if (ev.isNotEmpty()) {
             val d = Analysis.dividends(ev)
             dividendenWachstum = d.growth
             dividendeZwoelf = d.trailing.takeIf { it > 0 }
         }
-        kurs12 = runCatching { app.tryfolio.engine.Levermann.kursGegen(state.zahlenKerzen(symbol), 12) }.getOrNull()
-        val j = runCatching { state.jahresabschluesse(symbol) }.getOrDefault(emptyList())
+        kurs12 = runCatching { app.tryfolio.engine.Levermann.priceReaction(state.earningsCandles(symbol), 12) }.getOrNull()
+        val j = runCatching { state.annualStatements(symbol) }.getOrDefault(emptyList())
         abschluss = j
         val a = j.lastOrNull()?.aktien
         val b = j.dropLast(1).lastOrNull()?.aktien
-        aktienJahr = Bewertungsblick.veraenderung(a, b)
+        aktienJahr = Bewertungsblick.changeBetween(a, b)
     }
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
     val m = p.mehr
     val fw = p.financialCurrency.ifBlank { quote?.nativeCurrency.orEmpty() }
     val hw = quote?.nativeCurrency.orEmpty()
-    fun mal(v: Double) = "${Fmt.num(v, 1)}×"
+    fun multiplyBy(v: Double) = "${Fmt.num(v, 1)}×"
     fun pct(v: Double) = Fmt.pct(v, 1)
-    // Boersenwert in der Berichtswaehrung fuer die Free-Cashflow-Rendite
-    val boersenwert = p.marketCap.takeIf { it > 0 }?.let { mc -> seite.nach(fw).umrechnen(mc, ExchangeRates.hauptwaehrung(hw)).takeIf { it.second == fw }?.first }
-    val kap = remember(abschluss, p, quote?.marketCap, fx) { kapitalAus(abschluss, p, quote, fx, state.sbcModus()) }
-    val zauber = remember(abschluss, p, quote?.marketCap, fx) { zauberformelAus(abschluss, p, quote, fx) }
-    val schnitt = rememberGewinnSchnitt(state, symbol, quote, p, seite, abschluss)
-    // [0.81] Ein Wert fuer den freien Cashflow in der Zeile und in der Rendite: die letzten zwoelf Monate aus den Abschluessen, sonst Yahoos Wert
-    // aus financialData (vorher stand in der Zeile der eine, in der Rendite der andere, mit 85 Mio. neben 5,3 % Rendite)
-    // Bei Banken und Versicherern sagt der freie Cashflow nichts (Einlagen und Kredite laufen durch den operativen Cashflow): ohne Zeile (Runde 8b, 987)
-    val fcfWert = if (Qualitaet.ausgenommen(p.sector, p.industry)) null else abschluss.lastOrNull()?.freierCashflowLaufend ?: p.freeCashflow.takeIf { it != 0.0 }
+    // Market capitalization in the reporting currency for the free cash flow yield
+    val boersenwert = p.marketCap.takeIf { it > 0 }?.let { mc -> seite.nach(fw).convertAmount(mc, ExchangeRates.majorCurrency(hw)).takeIf { it.second == fw }?.first }
+    val kap = remember(abschluss, p, quote?.marketCap, fx) { capitalMetricsFrom(abschluss, p, quote, fx, state.sbcMode()) }
+    val zauber = remember(abschluss, p, quote?.marketCap, fx) { magicFormulaFrom(abschluss, p, quote, fx) }
+    val schnitt = rememberAverageEarnings(state, symbol, quote, p, seite, abschluss)
+    // [0.81] One value for free cash flow in the row and in the yield: the last twelve months from the statements, otherwise Yahoo's value
+    // from financialData (before, the row showed one and the yield the other, with 85 Mio. next to 5,3 % yield)
+    // For banks and insurers free cash flow says nothing (deposits and loans run through operating cash flow): no row (round 8b, 987)
+    val fcfWert = if (Qualitaet.isExcludedByTemplate(p.sector, p.industry)) null else abschluss.lastOrNull()?.freierCashflowLaufend ?: p.freeCashflow.takeIf { it != 0.0 }
     val bewertung = listOfNotNull(
         schnitt?.let { S.kgvSchnitt to "${Fmt.num(it.kgv)}×" },
-        p.priceToSales.takeIf { it > 0 }?.let { S.bkKuv to mal(it) },
-        p.priceToBook.takeIf { it > 0 }?.let { S.priceToBook to mal(it) },
-        p.evToEbitda.takeIf { it > 0 }?.let { KennzahlHinweise.unterSetzen(S.bkEvEbitda, mal(it), app.tryfolio.i18n.Bewertung086Texte.t("kz.evEbitda.hint")); S.bkEvEbitda to mal(it) },
-        kap?.kursCashflow?.let { S.bkKursCashflow to mal(it) },
+        p.priceToSales.takeIf { it > 0 }?.let { S.bkKuv to multiplyBy(it) },
+        p.priceToBook.takeIf { it > 0 }?.let { S.priceToBook to multiplyBy(it) },
+        p.evToEbitda.takeIf { it > 0 }?.let { KennzahlHinweise.setRowSubtitle(S.bkEvEbitda, multiplyBy(it), app.tryfolio.i18n.Bewertung086Texte.t("kz.evEbitda.hint")); S.bkEvEbitda to multiplyBy(it) },
+        kap?.kursCashflow?.let { S.bkKursCashflow to multiplyBy(it) },
         m.peg.takeIf { it > 0 }?.let { S.bkPeg to Fmt.num(it, 2) },
-        // Freier Cashflow der letzten zwoelf Monate aus den Abschluessen, sonst Yahoos Wert aus financialData
+        // Free cash flow of the last twelve months from the statements, otherwise Yahoo's value from financialData
         fcfWert?.let { fcf ->
             if (boersenwert != null && boersenwert > 0) S.bkFcfRendite to Fmt.signedPct(fcf / boersenwert * 100, 1) else null
         },
         kap?.ownerRendite?.let { S.bkOwnerEarnings to Fmt.signedPct(it, 1) },
     )
-    // Marge, EBITDA-Marge und Aktienzahl der Quelle nur, wenn sie zu den Abschluessen und zum Boersenwert passen
+    // Margin, EBITDA margin and share count of the source only if they fit the statements and the market capitalization
     val letzterAbschluss = abschluss.lastOrNull()
-    fun margeBrauchbar(v: Double, betrag: Double?) = Runde18.margeOk(v, betrag, letzterAbschluss?.umsatz)
+    fun isMarginUsable(v: Double, betrag: Double?) = Runde18.isMarginPlausible(v, betrag, letzterAbschluss?.umsatz)
     val ebitdaBetrag = m.ebitdaMarge.takeIf { it != 0.0 }?.let { mm -> letzterAbschluss?.umsatz?.let { u -> u * mm / 100.0 } }
     val rentabel = listOfNotNull(
         p.returnOnEquity.takeIf { it != 0.0 }?.let { S.returnOnEquity to pct(it) },
@@ -618,56 +618,57 @@ internal fun mehrKennzahlen(
         kap?.roic?.let { S.bkRoic to pct(it) },
         zauber?.let { S.bkZauberGewinn to pct(it.first) },
         zauber?.let { S.bkZauberKapital to pct(it.second) },
-        // [0.90] Banken und Versicherer: Bruttomarge und Liquiditaetsgrad der Quelle sagen bei ihnen nichts (Allianz: Liquiditaetsgrad 173), die Zeilen entfallen
-        p.grossMargin.takeIf { it != 0.0 && !Qualitaet.ausgenommen(p.sector, p.industry) && margeBrauchbar(it, letzterAbschluss?.bruttogewinn) }?.let { S.grossMargin to pct(it) },
-        p.operatingMargin.takeIf { it != 0.0 && margeBrauchbar(it, letzterAbschluss?.ebit) }?.let { S.operatingMargin to pct(it) },
-        m.ebitdaMarge.takeIf { it != 0.0 && !app.tryfolio.engine.Runde20.ebitdaFalsch(ebitdaBetrag ?: 0.0, letzterAbschluss?.umsatz, p.grossMargin, letzterAbschluss?.bruttogewinn) }?.let { S.bkEbitdaMarge to pct(it) },
-        // [0.90] Passt die Marge der Quelle nicht zum Abschluss (Nestle: Quelle 8,4 %, Abschluss anders), steht die Marge des letzten Abschlusses da statt keiner Zeile
-        (p.profitMargin.takeIf { it != 0.0 && margeBrauchbar(it, letzterAbschluss?.nettogewinn) }
+        // [0.90] Banks and insurers: the source's gross margin and current ratio say nothing for them (Allianz: current ratio 173), the rows are omitted
+        p.grossMargin.takeIf { it != 0.0 && !Qualitaet.isExcludedByTemplate(p.sector, p.industry) && isMarginUsable(it, letzterAbschluss?.bruttogewinn) }?.let { S.grossMargin to pct(it) },
+        p.operatingMargin.takeIf { it != 0.0 && isMarginUsable(it, letzterAbschluss?.ebit) }?.let { S.operatingMargin to pct(it) },
+        m.ebitdaMarge.takeIf { it != 0.0 && !app.tryfolio.engine.Runde20.isEbitdaWrong(ebitdaBetrag ?: 0.0, letzterAbschluss?.umsatz, p.grossMargin, letzterAbschluss?.bruttogewinn) }?.let { S.bkEbitdaMarge to pct(it) },
+        // [0.90] If the source's margin does not match the statement (Nestle: source 8,4 %, statement different), the margin of the last statement is shown instead of no row
+        (p.profitMargin.takeIf { it != 0.0 && isMarginUsable(it, letzterAbschluss?.nettogewinn) }
             ?: letzterAbschluss?.let { j -> j.nettogewinn?.takeIf { it.isFinite() }?.let { n -> j.umsatz?.takeIf { it > 0.0 && it.isFinite() }?.let { u -> n / u * 100.0 } } }
                 ?.takeIf { it.isFinite() && it != 0.0 && kotlin.math.abs(it) < 100.0 })?.let { S.profitMargin to pct(it) },
     )
     val kraft = listOfNotNull(
         p.debtToEquity.takeIf { it > 0 }?.let { S.bkVerschuldung to Fmt.num(it, 2) },
-        kap?.zinsdeckung?.let { S.bkZinsdeckung to mal(it) },
-        m.liquiditaet1.takeIf { it > 0 && !Qualitaet.ausgenommen(p.sector, p.industry) }?.let { S.bkLiquiditaet to Fmt.num(it, 2) },
-        // [0.90] Banken und Versicherer: Liquide Mittel und Schulden der Quelle sind Bilanzsummen (Deutsche Bank 706 und 603 Mrd.), die Zeilen entfallen
-        p.totalCash.takeIf { it > 0 && !Qualitaet.ausgenommen(p.sector, p.industry) }?.let { S.totalCash to seite.kompakt(it, fw) },
-        p.totalDebt.takeIf { it > 0 && !Qualitaet.ausgenommen(p.sector, p.industry) }?.let { S.totalDebt to seite.kompakt(it, fw) },
-        fcfWert?.let { app.tryfolio.i18n.Finanz084Texte.t("fcf.zwoelf") to seite.kompakt(it, fw) },
+        kap?.zinsdeckung?.let { S.bkZinsdeckung to multiplyBy(it) },
+        m.liquiditaet1.takeIf { it > 0 && !Qualitaet.isExcludedByTemplate(p.sector, p.industry) }?.let { S.bkLiquiditaet to Fmt.num(it, 2) },
+        // [0.90] Banks and insurers: cash and debt of the source are balance sheet totals (Deutsche Bank 706 and 603 Mrd.), the rows are omitted
+        p.totalCash.takeIf { it > 0 && !Qualitaet.isExcludedByTemplate(p.sector, p.industry) }?.let { S.totalCash to seite.compacted(it, fw) },
+        p.totalDebt.takeIf { it > 0 && !Qualitaet.isExcludedByTemplate(p.sector, p.industry) }?.let { S.totalDebt to seite.compacted(it, fw) },
+        fcfWert?.let { app.tryfolio.i18n.Finanz084Texte.t("fcf.zwoelf") to seite.compacted(it, fw) },
     )
-    // Eine Aktie ohne laufende Dividende zeigt keine Werte aus alter Zeit (Schnitt von fuenf Jahren, Wachstum): sie stuenden
-    // neben dem Strich bei der Dividendenrendite als Widerspruch
-    val zahltDividende = Dividendenlage.zahlt(p.dividendYield, p.dividendRate)
+    // A stock without a current dividend shows no values from the past (five-year average, growth): they would contradict
+    // the dash at the dividend yield next to them
+    val zahltDividende = Dividendenlage.paysDividend(p.dividendYield, p.dividendRate)
     val dividende = listOfNotNull(
-        dividendeZwoelf?.let { S.dividendPerShare to seite.betrag(it, "EUR") }
-            ?: p.dividendRate.takeIf { it > 0 }?.let { S.dividendPerShare to seite.betrag(it, hw) },
+        dividendeZwoelf?.let { S.dividendPerShare to seite.amountFor(it, "EUR") }
+            ?: p.dividendRate.takeIf { it > 0 }?.let { S.dividendPerShare to seite.amountFor(it, hw) },
         p.payoutRatio.takeIf { it > 0 }?.let { S.payoutRatio to pct(it) },
         m.dividendeFuenfJahre.takeIf { it > 0 && zahltDividende }?.let { S.bkDividendeFuenf to Fmt.pct(it, 2) },
         dividendenWachstum?.takeIf { zahltDividende }?.let { S.bkDividendenWachstum to Fmt.signedPct(it, 1) },
     )
-    // Prüfung der Aktienzahl gegen Börsenwert durch Kurs. Ohne Kurs der Seite (noch nicht geladen) galt die Zahl ungeprüft als brauchbar
-    // und stand falsch da (Novo Nordisk: nur B-Aktien); dann zählen Börsenwert und Kurs des Profils, beide in der Handelswährung.
+    // Check of the share count against market capitalization divided by price. Without the page's price (not yet loaded) the number counted as
+    // usable unchecked and was shown wrong (Novo Nordisk: only B shares); then market capitalization and price of the profile count, both in
+    // the trading currency.
     val kursDa = quote != null && quote.marketCap > 0 && quote.price > 0
     val bwPruefung = if (kursDa) quote?.marketCap else p.marketCap.takeIf { it > 0 }
     val kursPruefung = if (kursDa) quote?.price else p.currentPrice.takeIf { it > 0 }
     val aktionaere = listOfNotNull(
         m.leerQuote.takeIf { it > 0 }?.let { S.bkLeerQuote to Fmt.pct(it, 2) },
-        m.leerTage.takeIf { it > 0 }?.let { KennzahlHinweise.unterSetzen(S.bkLeerTage, Fmt.num(it, 1), app.tryfolio.i18n.Bewertung086Texte.t("kz.leerTage.hint")); S.bkLeerTage to Fmt.num(it, 1) },
+        m.leerTage.takeIf { it > 0 }?.let { KennzahlHinweise.setRowSubtitle(S.bkLeerTage, Fmt.num(it, 1), app.tryfolio.i18n.Bewertung086Texte.t("kz.leerTage.hint")); S.bkLeerTage to Fmt.num(it, 1) },
         m.insider.takeIf { it > 0 }?.let { S.bkInsider to Fmt.pct(it, 1) },
         m.institutionen.takeIf { it > 0 }?.let { S.bkInstitutionen to Fmt.pct(it, 1) },
-        // Mit Hinweis steht die Zahl auch dann da, wenn sie unter Boersenwert durch Kurs liegt: sie zaehlt dort nur eine Gattung
-        m.aktien.takeIf { it > 0 && (m.aktienNurGattung || Runde18.aktienOk(it, bwPruefung, kursPruefung)) }?.let {
+        // With a note the number is shown even if it is below market capitalization divided by price: it then counts only one share class
+        m.aktien.takeIf { it > 0 && (m.aktienNurGattung || Runde18.isShareCountPlausible(it, bwPruefung, kursPruefung)) }?.let {
             val wert = Fmt.compact(it)
-            if (m.aktienNurGattung) KennzahlHinweise.unterSetzen(S.bkAktien, wert, app.tryfolio.i18n.Runde18Texte.t("aktienGattung"))
+            if (m.aktienNurGattung) KennzahlHinweise.setRowSubtitle(S.bkAktien, wert, app.tryfolio.i18n.Runde18Texte.t("aktienGattung"))
             S.bkAktien to wert
         },
         aktienJahr?.let { S.bkAktienVeraenderung to Fmt.signedPct(it, 1) },
     )
     val erwartung = listOfNotNull(
-        if (p.targetLow > 0 && p.targetHigh > 0) S.bkZielSpanne to S.bkVonBis(seite.preis(p.targetLow, hw), seite.preis(p.targetHigh, hw)) else null,
-        m.kurszielMedian.takeIf { it > 0 }?.let { S.bkZielMedian to seite.preis(it, hw) },
-        m.gewinnErwartet.takeIf { it != 0.0 }?.let { S.bkGewinnErwartet to seite.preis(it, fw) },
+        if (p.targetLow > 0 && p.targetHigh > 0) S.bkZielSpanne to S.bkFromTo(seite.priceFor(p.targetLow, hw), seite.priceFor(p.targetHigh, hw)) else null,
+        m.kurszielMedian.takeIf { it > 0 }?.let { S.bkZielMedian to seite.priceFor(it, hw) },
+        m.gewinnErwartet.takeIf { it != 0.0 }?.let { S.bkGewinnErwartet to seite.priceFor(it, fw) },
         m.gewinnWachstumJahr.takeIf { it != 0.0 }?.let { S.bkGewinnWachstumJahr to Fmt.signedPct(it, 1) },
         m.gewinnWachstumFolgejahr.takeIf { it != 0.0 }?.let { S.bkGewinnWachstumFolge to Fmt.signedPct(it, 1) },
         m.umsatzWachstumFolgejahr.takeIf { it != 0.0 }?.let { S.bkUmsatzWachstumFolge to Fmt.signedPct(it, 1) },

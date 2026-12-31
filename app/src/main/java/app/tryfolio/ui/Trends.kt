@@ -72,58 +72,58 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.foundation.layout.widthIn
 
-// Reiter „Trends“ der Seite Maerkte: Branchen und Themen in einer Liste (TrendListe.kt) mit Verlauf je Branche,
-// Sektorrotation, „Beschleunigt sich selbst“, was bei Yahoo Finance gefragt ist und welche Werte auf Reddit und 4chan /biz/ am meisten erwaehnt
-// werden (ApeWisdom). Woche, Monat und Jahr fuer die Erwaehnungen kommen aus dem Verlauf, den die App mitschreibt.
+// Tab „Trends“ of the Markets page: industries and themes in one list (TrendListe.kt) with history per industry,
+// sector rotation, „Beschleunigt sich selbst“ (accelerating by itself), what is in demand at Yahoo Finance and which
+// securities are mentioned most on Reddit and 4chan /biz/ (ApeWisdom). Week, month and year for the mentions come from the history that the app records itself.
 @Composable
-internal fun TrendsSeite(
+internal fun TrendsPage(
     state: AppState,
     onOpen: (String) -> Unit,
-    // Auswahl und Scrolllage der Seite.
+    // Selection and scroll position of the page.
     lage: TrendsLage = remember { TrendsLage() },
-    // Nur die echte Seite schreibt ihre Scrolllage zurueck, das Bild darunter nicht.
+    // Only the real page writes back its scroll position, the image underneath does not.
     merken: Boolean = true,
-    // Fear & Greed und Fruehwarnzeichen oben; auf der Seite Maerkte stehen sie in einem eigenen Reiter
+    // Fear & Greed and early warning signals at the top; on the Markets page they are in their own tab
     mitStimmung: Boolean = true,
-    // Ziel von aussen: „durchbrueche“ (Anfang der Liste Branchen und Themen) oder „durchbrueche:thema“ (Zeile des Themas)
+    // Target from outside: „durchbrueche“ (start of the list Branchen und Themen) or „durchbrueche:thema“ (row of the theme)
     startAbschnitt: String? = null,
-    // Nachrichten einer Branche oder eines Themas oeffnen (Kennung der Zeile)
+    // Open news of an industry or a theme (identifier of the row)
     onNews: (String) -> Unit = {},
 ) {
     var alleYahoo by lage::alleYahoo
     var yahoo by remember { mutableStateOf<List<Quote>?>(null) }
-    // Reddit: alle Quellen auf einmal, damit beim Wischen die Nachbarseite schon da ist
+    // Reddit: all sources at once, so that the neighboring page is already there when swiping
     var reddit by remember { mutableStateOf<Map<String, List<MarketApi.Erwaehnung>>>(emptyMap()) }
     var archiv by remember { mutableStateOf<Trendverlauf.Archiv?>(null) }
-    // Mit eigenem Reddit-Zugang kommen die deutschen Subreddits als weitere Seite dazu
+    // With your own Reddit access the German subreddits are added as a further page
     val einstellungen by state.settingsFlow.collectAsStateWithLifecycle()
-    val filter = remember(state.redditAktiv(einstellungen)) { redditFilter(state.redditAktiv(einstellungen)) }
+    val filter = remember(state.isRedditActive(einstellungen)) { redditFilter(state.isRedditActive(einstellungen)) }
     var rotation by remember { mutableStateOf<Branchentrends.Rotation?>(null) }
     LaunchedEffect(Unit) {
         coroutineScope {
             launch { yahoo = state.yahooTrends() }
-            launch { rotation = runCatching { state.sektorRotation() }.getOrNull() }
+            launch { rotation = runCatching { state.sectorRotation() }.getOrNull() }
         }
     }
-    // Branchen und Themen: ein Zeitraum wie beim Chart (1T bis 1J) fuer Branchen und Koerbe
+    // Industries and themes: one period as with the chart (1T to 1J) for industries and baskets
     var branchenZeitraum by lage::branchenZeitraum
-    val trend = rememberTrendListe(state, branchenZeitraum)
+    val trend = rememberTrendList(state, branchenZeitraum)
     val trendZustand = remember { TrendListeZustand() }
     LaunchedEffect(filter) {
         coroutineScope {
             filter.forEach { (q, _) ->
                 launch {
                     val l = state.redditTrends(q)
-                    // Erst nach dem Abruf lesen: der Abruf schreibt den heutigen Tag in den Verlauf
-                    archiv = state.trendArchiv()
+                    // Read only after the fetch: the fetch writes today into the history
+                    archiv = state.trendArchive()
                     reddit = reddit + (q to l)
                 }
             }
         }
     }
 
-    // Reddit-Quellen als Seiten eines Pagers wie im Copytrading: die ganze Seite folgt dem Finger, die Pille gleitet
-    // mit. Die gemerkte Seite nur zum Start lesen.
+    // Reddit sources as pages of a pager as in copytrading: the whole page follows the finger, the pill glides
+    // along. Read the remembered page only at the start.
     val redditPager = rememberPagerState(initialPage = Snapshot.withoutReadObservation { lage.redditSeite }.coerceIn(0, filter.size - 1)) { filter.size }
     val redditScope = rememberCoroutineScope()
     if (merken) LaunchedEffect(redditPager) {
@@ -131,17 +131,17 @@ internal fun TrendsSeite(
     }
     var redditZeit by lage::redditZeit
     var redditAlle by remember(redditZeit) { mutableStateOf(false) }
-    val heute = Trendverlauf.tag(System.currentTimeMillis())
+    val heute = Trendverlauf.dayOf(System.currentTimeMillis())
     val redditJe = remember(filter, reddit, archiv, redditZeit, redditAlle, heute) {
-        filter.map { (q, _) -> redditDaten(q, REDDIT_ZEITEN[redditZeit], reddit[q], archiv, redditAlle, heute, if (q == app.tryfolio.engine.RedditAuswertung.QUELLE) { sym, name -> state.redditDeStunden(sym, name) } else null, state.redditDeAbdeckung) }
+        filter.map { (q, _) -> redditData(q, REDDIT_ZEITEN[redditZeit], reddit[q], archiv, redditAlle, heute, if (q == app.tryfolio.engine.RedditAuswertung.QUELLE) { sym, name -> state.redditDeHours(sym, name) } else null, state.redditDeAbdeckung) }
     }
-    // Startlage ohne Beobachtung lesen, sonst baut jeder Scrollschritt die ganze Seite neu auf.
-    val liste = rememberListeAb({ lage.index }, { lage.versatz })
+    // Read the initial position without observation, otherwise every scroll step rebuilds the whole page.
+    val liste = rememberListScrolledPast({ lage.index }, { lage.versatz })
     if (merken && startAbschnitt != null) LaunchedEffect(trend.geladen) {
         if (trend.geladen) {
             val thema = startAbschnitt.substringAfter(':', "").ifBlank { null }
-            // „reddit“: Kopf der Reddit-Liste (Verweis aus der Stimmung)
-            liste.zuSchluessel(if (startAbschnitt == "reddit") "reddit-kopf" else thema?.let { trendZustand.zuThema(it) } ?: TREND_KOPF)
+            // „reddit“: header of the Reddit list (reference from sentiment)
+            liste.scrollToKey(if (startAbschnitt == "reddit") "reddit-kopf" else thema?.let { trendZustand.themeForTrend(it) } ?: TREND_KOPF)
         }
     }
     if (merken) LaunchedEffect(liste) {
@@ -150,11 +150,11 @@ internal fun TrendsSeite(
 
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
-        // Fear & Greed und Reddit-Stimmung
-        if (mitStimmung) item(key = "stimmung") { StimmungsAbschnitt(state, onOpen) }
-        trendListe(state, trend, trendZustand, branchenZeitraum, { branchenZeitraum = it }, onOpen, onNews)
-        rotation?.let { r -> item(key = "rotation") { RotationKarte(r) } }
-        item(key = "beschleunigt") { BeschleunigtAbschnitt(state, trend.inhalt) }
+        // Fear & Greed and Reddit sentiment
+        if (mitStimmung) item(key = "stimmung") { SentimentSection(state, onOpen) }
+        trendListSection(state, trend, trendZustand, branchenZeitraum, { branchenZeitraum = it }, onOpen, onNews)
+        rotation?.let { r -> item(key = "rotation") { RotationCard(r) } }
+        item(key = "beschleunigt") { AcceleratingSection(state, trend.inhalt) }
 
         item(key = "yahoo-kopf") { SectionHeader(S.trYahoo) }
         val yl = yahoo
@@ -165,64 +165,64 @@ internal fun TrendsSeite(
                 AssetRow(
                     state = state, trenner = zi > 0,
                     symbol = q.symbol,
-                    name = app.tryfolio.engine.Runde10c.yahooKurzname(displayName(q.symbol, q.name)),
-                    subtitle = q.symbol + "  " + Fmt.quotePreis(q),
+                    name = app.tryfolio.engine.Runde10c.yahooShortName(displayName(q.symbol, q.name)),
+                    subtitle = q.symbol + "  " + Fmt.quotePriceText(q),
                     change = q.changePct,
                     changeText = Fmt.pct(abs(q.changePct)),
                     onClick = { onOpen(q.symbol) },
                 )
             }
         }
-        if (yl != null && app.tryfolio.market.SecRueckfall.zeigtCoinGecko(yl.take(if (alleYahoo) yl.size else 10).map { it.symbol }, state.trendAusCoinGecko)) item(key = "yahoo-coingecko") { CoinGeckoNennung() }
-        if ((yl?.size ?: 0) > 10) item(key = "yahoo-mehr") { ListenPfeil(alleYahoo, label = if (alleYahoo) null else S.bbAlle(yl?.size ?: 0)) { alleYahoo = !alleYahoo } }
+        if (yl != null && app.tryfolio.market.SecRueckfall.showsCoinGecko(yl.take(if (alleYahoo) yl.size else 10).map { it.symbol }, state.trendAusCoinGecko)) item(key = "yahoo-coingecko") { CoinGeckoAttribution() }
+        if ((yl?.size ?: 0) > 10) item(key = "yahoo-mehr") { ListArrow(alleYahoo, label = if (alleYahoo) null else S.bbAll(yl?.size ?: 0)) { alleYahoo = !alleYahoo } }
 
         item(key = "reddit-kopf") {
-            // Methodik hinter dem Info-Symbol; sichtbar bleibt nur, was nicht erreicht wurde (siehe unten)
-            val deMethodik = if (filter.size > REDDIT_FILTER.size) " " + S.trRedditDeHinweis + (state.redditDeAbdeckung?.let { " " + S.trRedditDeAbdeckung(it) } ?: "") else ""
-            MarktInfoKopf(S.trReddit, S.trRedditHinweis + deMethodik)
-            MitlaufendeReiter(
+            // Methodology behind the info icon; only what was not reached stays visible (see below)
+            val deMethodik = if (filter.size > REDDIT_FILTER.size) " " + S.trRedditDeHinweis + (state.redditDeAbdeckung?.let { " " + S.trRedditDeCoverage(it) } ?: "") else ""
+            MarketInfoHeader(S.trReddit, S.trRedditHinweis + deMethodik)
+            TrackingTabs(
                 filter.size, pager = redditPager, titel = { filter[it].second() },
                 modifier = Modifier.padding(vertical = 4.dp),
             ) { i -> redditScope.launch { redditPager.animateScrollToPage(i) } }
-            // Zeitraum der Erwaehnungen in der Zeitleiste wie beim Chart
-            ZeitLeiste(REDDIT_ZEITEN.map { S.trRedditZeit(it) }, selected = redditZeit, onSelect = { redditZeit = it },
+            // Period of the mentions in the timeline as with the chart
+            TimeBar(REDDIT_ZEITEN.map { S.trRedditPeriod(it) }, selected = redditZeit, onSelect = { redditZeit = it },
                 modifier = Modifier.padding(horizontal = 12.dp))
         }
-        // Die Reddit-Quellen sind Seiten eines Pagers: jede Seite hat ihre eigenen Zeilen und Zeilenhoehen und rastet beim
-        // Wischen ganz ein. Der Pager gibt am Rand nichts an die aeusseren Reiter weiter, solange dieselbe Geste lief.
+        // The Reddit sources are pages of a pager: each page has its own rows and row heights and snaps fully into place when
+        // swiping. The pager passes nothing on to the outer tabs at the edge as long as the same gesture is running.
         item(key = "reddit-seiten", contentType = "reddit-seiten") {
-            // Pfeil, solange die Liste gekuerzt ist oder lang aufgeklappt steht
+            // Arrow as long as the list is shortened or expanded at length
             val redditPfeil: (RedditDaten?) -> Boolean = { d -> d != null && (d.mehr || (redditAlle && d.zeilen.size > REDDIT_KURZ)) }
             val richtung = LocalWischRichtung.current
             HorizontalPager(
                 state = redditPager, verticalAlignment = Alignment.Top,
                 userScrollEnabled = richtung?.senkrecht != true,
                 key = { filter.getOrNull(it)?.first ?: it },
-                modifier = Modifier.fillMaxWidth().innenPagerBegrenzen().animateContentSize(),
+                modifier = Modifier.fillMaxWidth().confineInnerPager().animateContentSize(),
             ) { q ->
                 val d = redditJe.getOrNull(q)
                 Column(Modifier.fillMaxWidth()) {
                     if (d != null) {
                         RedditStand(d)
-                        d.zeilen.forEachIndexed { k, z -> key(k) { MitTrenner(k > 0) { RedditZeile(state, z, onOpen) } } }
-                        if (redditPfeil(d)) ListenPfeil(redditAlle, label = if (redditAlle) null else S.bbAlle(d.gesamt)) { redditAlle = !redditAlle }
+                        d.zeilen.forEachIndexed { k, z -> key(k) { WithDivider(k > 0) { RedditRow(state, z, onOpen) } } }
+                        if (redditPfeil(d)) ListArrow(redditAlle, label = if (redditAlle) null else S.bbAll(d.gesamt)) { redditAlle = !redditAlle }
                     }
                 }
             }
         }
-        // Fehlende Subreddits der deutschen Zaehlung stehen erst nach dem Abruf fest
+        // Missing subreddits of the German count are only known after the fetch
         item(key = "reddit-hinweis") {
             if (filter.size > REDDIT_FILTER.size) state.redditDeFehlt.takeIf { it.isNotEmpty() }?.let { fehlt ->
-                Hinweis(S.trRedditDeFehlt(fehlt.joinToString(", ") { sub -> "r/$sub" }))
+                Hinweis(S.trRedditDeMissing(fehlt.joinToString(", ") { sub -> "r/$sub" }))
             }
         }
         item { Spacer(Modifier.height(40.dp)) }
     }
     }
-    TrendListeBlaetter(trend, trendZustand)
+    TrendListSheets(trend, trendZustand)
 }
 
-// Reddit-Zeilen in der gekuerzten Liste
+// Reddit rows in the shortened list
 private const val REDDIT_KURZ = 15
 
 private class RedditDaten(val hinweis: String?, val leer: String?, val zeilen: List<RedditEintrag>, val mehr: Boolean, val gesamt: Int = 0)
@@ -239,20 +239,20 @@ private class RedditEintrag(
     val balken: List<Int>?,
     val beschriftung: List<String?>,
     val bekanntAb: Int,
-    // Zeitachse der Balken: Beginn des ersten Balkens, Breite eines Balkens (Millisekunden) und Zeitraum in Tagen fuer den Kurs
+    // Time axis of the bars: start of the first bar, width of one bar (milliseconds) and period in days for the price
     val balkenStart: Long = 0L,
     val balkenBreite: Long = TAG_MS,
     val kursTage: Int = 1,
 )
 
-// Eine Quelle auf Reddit: bei 24 Stunden die Liste von ApeWisdom mit Rang und Veraenderung, sonst die Rangliste aus dem
-// Verlauf mit Balken je Tag (Jahr: je Woche) und dem Tag, an dem der Wert am meisten besprochen wurde.
-private fun redditDaten(
+// One source on Reddit: for 24 hours the list from ApeWisdom with rank and change, otherwise the ranking from the
+// history with bars per day (year: per week) and the day on which the security was discussed most.
+private fun redditData(
     quelle: String, tage: Int, liste: List<MarketApi.Erwaehnung>?, a: Trendverlauf.Archiv?, alle: Boolean, heute: Long,
     stunden: ((String, String) -> List<Int>?)? = null, abdeckung: Int? = null,
 ): RedditDaten {
     val krypto = quelle == "all-crypto"
-    // Kryptowerte stehen bei ApeWisdom als „BTC.X“, in der App als „BTC-EUR“; 4chan mischt Aktien und Krypto
+    // Cryptocurrencies appear at ApeWisdom as „BTC.X“, in the app as „BTC-EUR“; 4chan mixes stocks and crypto
     val symbolFuer = { k: String -> if (krypto || k.trim().uppercase().endsWith(".X")) Trendverlauf.normal(k) + "-EUR" else k }
     val zahl = if (alle) 50 else REDDIT_KURZ
     val jetztMs = System.currentTimeMillis()
@@ -260,22 +260,22 @@ private fun redditDaten(
         if (liste == null) return RedditDaten(null, S.trLaedt, emptyList(), false)
         if (liste.isEmpty()) return RedditDaten(null, S.trRedditKeine, emptyList(), false)
         val zeilen = liste.take(zahl).map { e ->
-            // Veraenderung der Erwaehnungen gegenueber vor 24 Stunden; „neu“ nur bei bekanntem Vorwert 0, ohne Vorwert nichts
+            // Change of mentions compared with 24 hours ago; „neu“ (new) only with a known previous value of 0, without a previous value nothing
             val vorher = e.erwaehnungenVorher?.takeIf { it > 0 }
             val delta = vorher?.let { (e.erwaehnungen.toDouble() / it - 1) * 100 }
             val kuerzel = Trendverlauf.normal(e.ticker)
             RedditEintrag(
                 symbol = symbolFuer(e.ticker),
                 name = e.name.ifBlank { kuerzel },
-                untertitel = S.trRang(e.rang, kuerzel),
+                untertitel = S.trRank(e.rang, kuerzel),
                 rangAenderung = e.rangVorher?.takeIf { it > 0 }?.let { it - e.rang } ?: 0,
                 aenderung = delta,
                 aenderungText = delta?.let { Fmt.pct(abs(it), 0) },
                 rechts = if (e.erwaehnungenVorher == 0) S.copyNew else null,
-                rechtsKlein = S.trErwaehnungen(e.erwaehnungen),
-                // Erwaehnungen je Stunde aus den gelesenen Beitraegen; wo die Beitraege nicht 24 Stunden decken, sind die
-                // frueheren Stunden unbekannt
-                balken = stunden?.invoke(e.ticker, e.name)?.takeIf { l -> l.any { it > 0 } }, beschriftung = stundenBeschriftung(),
+                rechtsKlein = S.trMentions(e.erwaehnungen),
+                // Mentions per hour from the posts read; where the posts do not cover 24 hours, the
+                // earlier hours are unknown
+                balken = stunden?.invoke(e.ticker, e.name)?.takeIf { l -> l.any { it > 0 } }, beschriftung = hourLabels(),
                 bekanntAb = (24 - (abdeckung ?: 24)).coerceAtLeast(0),
                 balkenStart = jetztMs - 24 * 3_600_000L, balkenBreite = 3_600_000L, kursTage = 1,
             )
@@ -284,34 +284,34 @@ private fun redditDaten(
     }
     if (a == null) return RedditDaten(null, S.trLaedt, emptyList(), false)
     val seit = Trendverlauf.seit(a, quelle)
-    // Hinweis, solange der Verlauf kuerzer ist als der Zeitraum
-    val hinweis = if (seit == null || heute - seit + 1 < tage) S.trVerlaufSeit(seit?.let { Fmt.date(it * TAG_MS) }) else null
-    val rangliste = Trendverlauf.rangliste(a, quelle, tage, heute)
+    // Note as long as the history is shorter than the period
+    val hinweis = if (seit == null || heute - seit + 1 < tage) S.trHistorySince(seit?.let { Fmt.date(it * TAG_MS) }) else null
+    val rangliste = Trendverlauf.rankingOf(a, quelle, tage, heute)
     if (rangliste.isEmpty()) return RedditDaten(hinweis, if (liste?.isEmpty() == true) S.trRedditKeine else S.heatmapLeer, emptyList(), false)
     val woche = tage > 60
-    // Der Name aus der 24-Stunden-Liste gilt auch in den langen Zeiträumen, sonst heißt SPY dort wie das tokenisierte .X-Papier
+    // The name from the 24-hour list also applies to the long periods, otherwise SPY there is named like the tokenized .X paper
     val listeNamen = liste.orEmpty().filter { !it.ticker.trim().uppercase().endsWith(".X") && it.name.isNotBlank() }
         .associate { Trendverlauf.normal(it.ticker) to it.name }
-    // Unbekannte Tage (vor dem ersten Abruf) nur als Strich
+    // Unknown days (before the first fetch) only as a dash
     val bekannt = (seit ?: heute).let { s -> if (woche) ((s - (heute - tage + 1)) / 7).toInt() else (s - (heute - tage + 1)).toInt() }.coerceAtLeast(0)
     var beschriftung: List<String?>? = null
     val zeilen = rangliste.take(zahl).mapIndexed { i, (k, summe) ->
-        val delta = app.tryfolio.engine.RedditVorperiode.aenderung(a, quelle, k, tage, heute)
-        val spitze = Trendverlauf.spitze(a, quelle, k, tage, heute)
-        val reihe = Trendverlauf.reihe(a, quelle, k, tage, heute)
-        val balken = if (woche) Trendverlauf.buendeln(reihe, 7) else reihe
+        val delta = app.tryfolio.engine.RedditVorperiode.changeOf(a, quelle, k, tage, heute)
+        val spitze = Trendverlauf.topOf(a, quelle, k, tage, heute)
+        val reihe = Trendverlauf.seriesOf(a, quelle, k, tage, heute)
+        val balken = if (woche) Trendverlauf.bundle(reihe, 7) else reihe
         val spitzeText = spitze?.let { (t, _) ->
-            if (woche) S.trSpitzeWoche(Fmt.dayMonth(maxOf(wochenAnfang(t, heute, tage), seit ?: Long.MIN_VALUE) * TAG_MS)) else S.trSpitze(Fmt.dayMonth(t * TAG_MS))
+            if (woche) S.trPeakWeek(Fmt.dayMonth(maxOf(weekStartDay(t, heute, tage), seit ?: Long.MIN_VALUE) * TAG_MS)) else S.trPeak(Fmt.dayMonth(t * TAG_MS))
         }
-        val b = beschriftung ?: balkenBeschriftung(balken.size, heute, woche).also { beschriftung = it }
+        val b = beschriftung ?: barLabels(balken.size, heute, woche).also { beschriftung = it }
         RedditEintrag(
             symbol = symbolFuer(k),
             name = listeNamen[k] ?: a.namen[k]?.ifBlank { null } ?: k,
-            untertitel = listOfNotNull(S.trRang(i + 1, k), spitzeText).joinToString("  "),
+            untertitel = listOfNotNull(S.trRank(i + 1, k), spitzeText).joinToString("  "),
             aenderung = delta, aenderungText = delta?.let { Fmt.pct(abs(it), 0) },
-            // Mit Aenderung zur Vorperiode steht sie rechts, die Zahl der Erwaehnungen darunter
+            // With the change versus the previous period, it is on the right, the number of mentions below it
             rechts = if (delta != null) null else Fmt.num(summe.toDouble(), 0),
-            rechtsKlein = if (delta != null) S.trErwaehnungen(summe) else S.trErwaehnungenKurz,
+            rechtsKlein = if (delta != null) S.trMentions(summe) else S.trErwaehnungenKurz,
             balken = balken, beschriftung = b, bekanntAb = bekannt,
             balkenStart = (heute - balken.size * (if (woche) 7L else 1L) + 1) * TAG_MS, balkenBreite = (if (woche) 7L else 1L) * TAG_MS, kursTage = tage,
         )
@@ -324,14 +324,14 @@ private fun RedditStand(d: RedditDaten) {
     Column(Modifier.fillMaxWidth()) {
         d.hinweis?.let { Hinweis(it) }
         d.leer?.let { EmptyHint(it) }
-        // Bezug der Prozentzahl und des Platzes steht in der Seite, nicht nur hinter dem Info-Symbol
+        // The reference of the percentage and the rank is stated in the page, not only behind the info icon
         if (d.leer == null) Text(app.tryfolio.i18n.Runde10cTexte.t("rd.basis"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
     }
 }
 
 @Composable
-private fun RedditZeile(state: AppState, e: RedditEintrag, onOpen: (String) -> Unit) {
-    // Zeilen mit Balken klappen auf (Kurs und Erwaehnungen auf einer Zeitachse); ohne Balken oeffnet der Tipp den Wert
+private fun RedditRow(state: AppState, e: RedditEintrag, onOpen: (String) -> Unit) {
+    // Rows with bars expand (price and mentions on one time axis); without bars the tap opens the security
     var offen by remember(e.symbol, e.kursTage) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         AssetRow(
@@ -346,8 +346,8 @@ private fun RedditZeile(state: AppState, e: RedditEintrag, onOpen: (String) -> U
             onClick = { if (e.balken == null) onOpen(e.symbol) else offen = !offen },
         )
         e.balken?.let { b ->
-            if (offen) KursUndErwaehnungen(state, e, b) { onOpen(e.symbol) }
-            else Erwaehnungsbalken(
+            if (offen) PriceAndMentions(state, e, b) { onOpen(e.symbol) }
+            else MentionBars(
                 b, beschriftung = e.beschriftung, bekanntAb = e.bekanntAb,
                 modifier = Modifier.padding(start = 70.dp, end = 20.dp).padding(bottom = 10.dp),
             )
@@ -355,15 +355,15 @@ private fun RedditZeile(state: AppState, e: RedditEintrag, onOpen: (String) -> U
     }
 }
 
-// Aufgeklappte Zeile eines Werts: Erwaehnungen als Balken und der Kurs als Linie auf einer gemeinsamen Zeitachse, damit
-// man sieht, ob das Gerede vor oder nach der Kursbewegung kam. Der Kurs wird erst beim Aufklappen geladen (eine Abfrage
-// ueber den zwischengespeicherten Kursweg); bis dahin stehen die Balken allein. Tippen oder Ziehen liest Zeit, Kurs und
-// Erwaehnungen der Stelle ab.
+// Expanded row of a security: mentions as bars and the price as a line on a shared time axis, so that
+// one can see whether the chatter came before or after the price movement. The price is only loaded on expanding (one query
+// via the cached price path); until then the bars stand alone. Tapping or dragging reads off time, price and
+// mentions of the position.
 @Composable
-private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<Int>, onOpen: () -> Unit) {
+private fun PriceAndMentions(state: AppState, e: RedditEintrag, balken: List<Int>, onOpen: () -> Unit) {
     val start = e.balkenStart
     val ende = start + balken.size * e.balkenBreite
-    val range = remember(e.kursTage) { Verlaufsdarstellung.rangeFuer(if (e.kursTage <= 1) 2 else e.kursTage) }
+    val range = remember(e.kursTage) { Verlaufsdarstellung.rangeForDays(if (e.kursTage <= 1) 2 else e.kursTage) }
     var kerzen by remember(e.symbol, range) { mutableStateOf<List<Candle>?>(null) }
     LaunchedEffect(e.symbol, range) {
         val k = runCatching { state.candles(e.symbol, range) }.getOrDefault(emptyList())
@@ -377,7 +377,7 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
     val zeitText = { t: Long -> if (stunden) Fmt.time(t) else Fmt.dayMonth(t) }
     val schrift = MaterialTheme.colorScheme.onSurfaceVariant
     val balkenFarbe = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-    // Kurslinie nach Richtung ueber den ganzen Zeitraum
+    // Price line by direction over the whole period
     val signalFarben = LocalSignal.current
     val linie = when {
         kurs.size < 2 -> MaterialTheme.colorScheme.onSurface
@@ -390,7 +390,7 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
     var gewaehlt by remember(kurs, balken) { mutableStateOf<Float?>(null) }
     Column(Modifier.fillMaxWidth().padding(start = 70.dp, end = 20.dp).padding(bottom = 8.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(110.dp).fingerLesen(start, ende) { p, groesse ->
+            Modifier.fillMaxWidth().height(110.dp).fingerScrub(start, ende) { p, groesse ->
                 gewaehlt = p?.let { (it.x / groesse.width).coerceIn(0f, 1f) }
             },
         ) {
@@ -408,14 +408,14 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
             if (kurs.size >= 2) {
                 val lo = kurs.minOf { it.second }
                 val hi = kurs.maxOf { it.second }.let { if (it - lo < 1e-9) lo + 1 else it }
-                // Der Kurs bekommt die oberen drei Fuenftel, damit er die Balken nicht ueberdeckt
+                // The price gets the upper three fifths so that it does not cover the bars
                 fun y(v: Double) = oben + hoehe * 0.55f * (1f - ((v - lo) / (hi - lo)).toFloat())
                 val pfad = Path()
                 kurs.forEachIndexed { i, (t, v) -> if (i == 0) pfad.moveTo(x(t), y(v)) else pfad.lineTo(x(t), y(v)) }
                 drawPath(pfad, linie, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-                // Hoechster und tiefster Kurs am linken Rand
+                // Highest and lowest price at the left edge
                 for ((v, istHoch) in listOf(hi to true, lo to false)) {
-                    val m = messer.measure(Fmt.euro(v, 2), klein.copy(color = schrift))
+                    val m = messer.measure(Fmt.parseEuroAmount(v, 2), klein.copy(color = schrift))
                     val ty = if (istHoch) y(v) - m.size.height - 1.dp.toPx() else y(v) + 1.dp.toPx()
                     drawText(m, topLeft = Offset(0f, ty.coerceAtLeast(oben)))
                 }
@@ -424,10 +424,10 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
                 val t = start + (f * (ende - start)).toLong()
                 val px = f * size.width
                 drawLine(schrift, Offset(px, oben), Offset(px, size.height), strokeWidth = 1f)
-                val ki = Verlaufsdarstellung.naechster(kurs.map { it.first }, t)
+                val ki = Verlaufsdarstellung.nextOne(kurs.map { it.first }, t)
                 val kw = ki?.let { kurs[it].second }
-                val n = Verlaufsdarstellung.korbVon(t, start, e.balkenBreite, balken.size)?.let { balken[it] } ?: 0
-                val text = S.trKursLese(zeitText(t), kw?.let { Fmt.euro(it, 2) } ?: "–", n)
+                val n = Verlaufsdarstellung.bucketOf(t, start, e.balkenBreite, balken.size)?.let { balken[it] } ?: 0
+                val text = S.trPriceReading(zeitText(t), kw?.let { Fmt.parseEuroAmount(it, 2) } ?: "–", n)
                 val m = messer.measure(text, klein.copy(color = schrift))
                 drawText(m, topLeft = Offset((px - m.size.width / 2).coerceIn(0f, (size.width - m.size.width).coerceAtLeast(0f)), 0f))
             }
@@ -437,7 +437,7 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
             if (kerzen == null) Text(S.trLaedt, style = klein, color = schrift)
             else Text(zeitText(ende - 1), style = klein, color = schrift)
         }
-        LegendeLeiste(
+        LegendBar(
             listOfNotNull(
                 LegendeEintrag(DiagrammTexte.t("tr.erw"), balkenFarbe, LegendeForm.FLAECHE),
                 if (kurs.size >= 2) LegendeEintrag(DiagrammTexte.t("tr.kurs"), linie, LegendeForm.LINIE) else null,
@@ -445,34 +445,34 @@ private fun KursUndErwaehnungen(state: AppState, e: RedditEintrag, balken: List<
             Modifier.padding(top = 2.dp),
         )
         Text(S.trZumWert, style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(0.dp, onClick = onOpen).padding(vertical = 8.dp))
+            modifier = Modifier.textClick(0.dp, onClick = onOpen).padding(vertical = 8.dp))
     }
 }
 
-// Erster Tag des Wochenblocks, in dem tag liegt (Bloecke wie in Trendverlauf.buendeln, der juengste endet heute).
-private fun wochenAnfang(tag: Long, heute: Long, tage: Int): Long {
+// First day of the week block that tag lies in (blocks as in Trendverlauf.buendeln, the most recent ends today).
+private fun weekStartDay(tag: Long, heute: Long, tage: Int): Long {
     val von = heute - tage + 1
     val rest = tage % 7
     if (rest > 0 && tag < von + rest) return von
     return von + rest + (tag - von - rest) / 7 * 7
 }
 
-// Beschriftung unter den 24 Stundenbalken: jede sechste Stunde mit der Uhrzeit, der juengste Balken endet jetzt.
-private fun stundenBeschriftung(jetzt: Long = System.currentTimeMillis()): List<String?> = List(24) { i ->
+// Labels below the 24 hourly bars: every sixth hour with the time, the most recent bar ends now.
+private fun hourLabels(jetzt: Long = System.currentTimeMillis()): List<String?> = List(24) { i ->
     if (i % 6 == 0) Fmt.time(jetzt - (24 - i) * 3_600_000L).substringBefore(':') else null
 }
 
-// Beschriftung unter den Balken: bei bis zu sieben Tagen jeder Wochentag, bei 30 oder 60 Tagen jeder siebte
-// bzw. vierzehnte Tag vom juengsten aus, beim Jahr (Wochen) Januar, April, Juli und Oktober. heute: juengster Tag.
-internal fun balkenBeschriftung(anzahl: Int, heute: Long, wochen: Boolean = false): List<String?> {
+// Labels below the bars: for up to seven days every weekday, for 30 or 60 days every seventh
+// or fourteenth day counted from the most recent, for the year (weeks) January, April, July and October. heute: most recent day.
+internal fun barLabels(anzahl: Int, heute: Long, wochen: Boolean = false): List<String?> {
     val sprache = app.tryfolio.i18n.I18n.locale
-    fun datum(tag: Long) = java.time.LocalDate.ofEpochDay(tag)
+    fun dateOf(tag: Long) = java.time.LocalDate.ofEpochDay(tag)
     if (wochen) {
-        // Bloecke wie in Trendverlauf.buendeln: der juengste endet heute
+        // Blocks as in Trendverlauf.buendeln: the most recent ends today
         val start = heute - anzahl * 7L + 1
         var vorher = -1
         return List(anzahl) { j ->
-            val d = datum(start + j * 7L)
+            val d = dateOf(start + j * 7L)
             val m = d.monthValue
             val text = if (m != vorher && m in setOf(1, 4, 7, 10) && vorher != -1) {
                 d.month.getDisplayName(java.time.format.TextStyle.SHORT, sprache).removeSuffix(".")
@@ -483,7 +483,7 @@ internal fun balkenBeschriftung(anzahl: Int, heute: Long, wochen: Boolean = fals
     }
     if (anzahl <= 7) {
         return List(anzahl) { i ->
-            datum(heute - anzahl + 1 + i).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, sprache).removeSuffix(".")
+            dateOf(heute - anzahl + 1 + i).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, sprache).removeSuffix(".")
         }
     }
     val abstand = if (anzahl > 40) 14 else 7
@@ -493,31 +493,31 @@ internal fun balkenBeschriftung(anzahl: Int, heute: Long, wochen: Boolean = fals
     }
 }
 
-// Erwaehnungen als Balken, aeltester links, darunter beschriftung (Tage oder Monate, siehe balkenBeschriftung).
-// Der hoechste Balken ist hervorgehoben und traegt seine Zahl; Werte vor bekanntAb sind unbekannt (die App schrieb
-// noch nicht mit) und nur als feine Grundlinie gezeichnet.
+// Mentions as bars, oldest on the left, below them beschriftung (days or months, see barLabels).
+// The highest bar is highlighted and carries its number; values before bekanntAb are unknown (the app was not yet
+// recording) and are only drawn as a fine baseline.
 @Composable
-internal fun Erwaehnungsbalken(werte: List<Int>, beschriftung: List<String?>, modifier: Modifier = Modifier, bekanntAb: Int = 0) {
+internal fun MentionBars(werte: List<Int>, beschriftung: List<String?>, modifier: Modifier = Modifier, bekanntAb: Int = 0) {
     if (werte.isEmpty()) return
     val hoch = MaterialTheme.colorScheme.primary
     val normal = hoch.copy(alpha = 0.35f)
     val leer = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     val schrift = MaterialTheme.colorScheme.onSurfaceVariant
     val klein = MaterialTheme.typography.labelSmall
-    // Stile einmal bilden: im Zeichnen entsteht je Beschriftung ein neues TextStyle, das den Textzwischenspeicher verfehlt
+    // Form the styles once: in drawing, every label creates a new TextStyle that misses the text cache
     val stilHoch = remember(klein, hoch) { klein.copy(color = hoch) }
     val stilGrau = remember(klein, schrift) { klein.copy(color = schrift) }
     val messer = rememberTextMeasurer()
     val max = werte.max()
     val spitze = if (max > 0) werte.indexOf(max) else -1
-    // Eigene Ebene: beim Scrollen wird die fertige Grafik verschoben statt neu gezeichnet
+    // Own layer: when scrolling, the finished graphic is moved instead of redrawn
     Canvas(modifier.fillMaxWidth().height(66.dp).graphicsLayer()) {
         val n = werte.size
-        // Oben Platz fuer die Spitzenzahl, damit sie nicht in die Zeilen darueber ragt (5.94)
+        // Room at the top for the peak number so that it does not protrude into the rows above (5.94)
         val oben = 18.dp.toPx()
         val unten = 16.dp.toPx()
         val flaeche = size.height - oben - unten
-        // Wenige Werte (etwa sieben Tage) stehen in fester Breite links, statt ueber die ganze Zeile verteilt
+        // Few values (about seven days) stand on the left at a fixed width instead of being spread across the whole row
         val platz = minOf(size.width / n, 34.dp.toPx())
         val breite = (platz * 0.62f).coerceAtMost(12.dp.toPx()).coerceAtLeast(1f)
         val grund = 1.dp.toPx()
@@ -552,10 +552,10 @@ class TrendsLage {
     var versatz by mutableIntStateOf(0)
 }
 
-// Zeitraeume fuer Reddit: 24 Stunden (live), Woche, Monat, Jahr (52 Wochen).
+// Periods for Reddit: 24 hours (live), week, month, year (52 weeks).
 internal val REDDIT_ZEITEN = listOf(1, 7, 30, 364)
 
-// Filter fuer ApeWisdom: alle Aktien-Subreddits, nur r/wallstreetbets, Krypto, 4chan /biz/ (seit 5.92).
+// Filter for ApeWisdom: all stock subreddits, only r/wallstreetbets, crypto, 4chan /biz/ (since 5.92).
 internal val REDDIT_FILTER: List<Pair<String, () -> String>> = listOf(
     "all-stocks" to { S.stocks },
     "wallstreetbets" to { "r/wallstreetbets" },
@@ -563,24 +563,24 @@ internal val REDDIT_FILTER: List<Pair<String, () -> String>> = listOf(
     "4chan" to { "4chan /biz/" },
 )
 
-// Die Filter fuer die Trends; mit eigenem Reddit-Zugang dazu die deutschen Subreddits, gezaehlt von der App.
+// The filters for the trends; with your own Reddit access also the German subreddits, counted by the app.
 internal fun redditFilter(deutsch: Boolean): List<Pair<String, () -> String>> =
     if (deutsch) REDDIT_FILTER + (app.tryfolio.engine.RedditAuswertung.QUELLE to { S.trFilterDeutsch }) else REDDIT_FILTER
 
 @Composable
 private fun Hinweis(text: String) {
-    AufklappText(text, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp))
+    ExpandableText(text, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp))
 }
 
-// Verlauf einer Branche als Depot (seit 5.92): was aus 1.000 Euro im gewaehlten Zeitraum geworden waere, als Linie.
-// Die Aufloesung folgt dem Zeitraum (Tag 2 Minuten, Woche 15 Minuten, Monat 30 Minuten, laenger taeglich); beim Tag gilt der
-// Vortagesschluss als Bezug. Ein Tipp auf die Zeile darunter oeffnet den ETF.
+// History of an industry as a portfolio (since 5.92): what 1,000 euros would have become in the selected period, as a line.
+// The resolution follows the period (day 2 minutes, week 15 minutes, month 30 minutes, longer daily); for the day the
+// previous close is the reference. A tap on the row below opens the ETF.
 @Composable
-internal fun BranchenDepot(
+internal fun IndustryPortfolio(
     state: AppState, symbol: String, taeglich: List<Candle>, tage: Int, fondsgroesse: Double?,
     einzug: PaddingValues = PaddingValues(start = 70.dp, end = 20.dp), onEtf: () -> Unit,
 ) {
-    val range = remember(tage) { Verlaufsdarstellung.rangeFuer(tage) }
+    val range = remember(tage) { Verlaufsdarstellung.rangeForDays(tage) }
     var serie by remember(symbol, range) { mutableStateOf<List<Candle>?>(null) }
     LaunchedEffect(symbol, range) {
         val k = runCatching { state.candles(symbol, range) }.getOrDefault(emptyList())
@@ -590,47 +590,47 @@ internal fun BranchenDepot(
     val verlauf = remember(serie, taeglich, tage) {
         val k = serie
         if (k != null && k.size >= 2) {
-            // Derselbe Bezugskurs wie die Prozentzahl der Zeile, sonst widerspricht „Aus 1.000 € waeren …“ der Zeile
-            val bezug = Branchentrends.bezugsVerhaeltnis(taeglich, tage)?.let { k.maxBy { c -> c.t }.close * it }
-            Verlaufsdarstellung.verlauf(k, Verlaufsdarstellung.beginn(k, tage), bezug)
-        } else Branchentrends.depot(taeglich, tage)
+            // The same reference price as the row's percentage, otherwise „Aus 1.000 € waeren …“ contradicts the row
+            val bezug = Branchentrends.benchmarkRatio(taeglich, tage)?.let { k.maxBy { c -> c.t }.close * it }
+            Verlaufsdarstellung.historyOf(k, Verlaufsdarstellung.startOf(k, tage), bezug)
+        } else Branchentrends.portfolioOf(taeglich, tage)
     }
     Column(Modifier.fillMaxWidth().padding(einzug).padding(bottom = 8.dp)) {
         if (serie == null) {
             Text(S.trLaedt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (verlauf.size >= 2) {
-            // Der Startbetrag ist ein runder Betrag in der Anzeigewaehrung (nicht 1.000 Euro umgerechnet); die Reihe rechnet mit 1.000
-            val start = Verlaufsdarstellung.startBetrag(Fmt.anzeigeJeEuro)
+            // The start amount is a round amount in the display currency (not 1,000 euros converted); the series computes with 1,000
+            val start = Verlaufsdarstellung.startAmount(Fmt.anzeigeJeEuro)
             val faktor = start / 1000.0
             val zeit = { t: Long -> if (tage <= 1) Fmt.time(t) else if (tage <= 31) Fmt.dayMonth(t) + " " + Fmt.time(t) else Fmt.dayMonth(t) + " " + java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).year }
             Text(
-                DiagrammTexte.t("bd.titel", Fmt.rund(start, 0)) + " " + Fmt.rund(verlauf.last().second * faktor, 0), style = MaterialTheme.typography.bodySmall,
+                DiagrammTexte.t("bd.titel", Fmt.rounded(start, 0)) + " " + Fmt.rounded(verlauf.last().second * faktor, 0), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 2.dp),
             )
-            // Zeitrand, letzter Wert und die Linie bei 1.000 stehen im Verlauf selbst
-            VerlaufFrei(verlauf, 1000.0, wertText = { Fmt.rund(it * faktor, 0) }, zeitText = zeit, ohneLuecken = true, schwelleGrund = MaterialTheme.colorScheme.background)
+            // Time range, last value and the line at 1,000 are in the history itself
+            FreeHistoryChart(verlauf, 1000.0, wertText = { Fmt.rounded(it * faktor, 0) }, zeitText = zeit, ohneLuecken = true, schwelleGrund = MaterialTheme.colorScheme.background)
         }
-        // ETF hinter der Branche: Kuerzel und Fondsgroesse
+        // ETF behind the industry: ticker and fund size
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(symbol, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
             fondsgroesse?.let {
-                Text(S.stMarktwert + " " + Fmt.dollarKompakt(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(S.stMarktwert + " " + Fmt.compactDollar(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
         Text(S.trZumEtf, style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(0.dp, onClick = onEtf).padding(vertical = 8.dp))
+            modifier = Modifier.textClick(0.dp, onClick = onEtf).padding(vertical = 8.dp))
     }
 }
 
-// Sektorrotation (seit 5.92): aus welchen Branchen Geld abfliesst, in welche es fliesst, und der vermutete Grund.
+// Sector rotation (since 5.92): from which industries money flows out, into which it flows, and the presumed reason.
 @Composable
-private fun RotationKarte(r: Branchentrends.Rotation) {
+private fun RotationCard(r: Branchentrends.Rotation) {
     val deutsch = I18n.lang == Lang.DE
-    // Mit der Staerke im letzten Monat gegen den Schnitt aller Branchen, damit die Zeile nachprueft werden kann
-    fun namen(l: List<Branchentrends.Branche>) = l.joinToString(", ") { b ->
+    // With the strength over the last month against the average of all industries, so that the row can be verified
+    fun namesOf(l: List<Branchentrends.Branche>) = l.joinToString(", ") { b ->
         (if (deutsch) b.de else b.en) + (r.staerke[b.symbol]?.let { " " + app.tryfolio.i18n.Runde7dTexte.t("rot.pkt", (if (it >= 0) "+" else "−") + Fmt.num(kotlin.math.abs(it), 1)) } ?: "")
     }
-    var erklaerung by rememberBlattOffen("Trends:erklaerung#1")
+    var erklaerung by rememberSheetOpen("Trends:erklaerung#1")
     val schnittText = if (r.schnitt.isNaN()) "" else (if (r.schnitt >= 0) "+" else "\u2212") + Fmt.num(kotlin.math.abs(r.schnitt), 1) + " %"
     val infoText = S.rotInfo + "\n\n" + app.tryfolio.i18n.Runde7dTexte.t("rot.info") + "\n\n" + (if (deutsch)
         "Zwei verschiedene Zahlen:\n\u2022 Die Trendliste zeigt die Kursänderung der Branche im gewählten Zeitraum, etwa Halbleiter \u221212,7 % in 30 Tagen\n" +
@@ -640,25 +640,25 @@ private fun RotationKarte(r: Branchentrends.Rotation) {
         "Two different numbers:\n\u2022 The trends list shows the price change of the industry over the chosen period, for example semiconductors \u221212.7% in 30 days\n" +
             "\u2022 Here you see the gap to the average of all industries in percentage points (pts)\n\u2022 Example: if the average of all industries falls 3.5% and semiconductors fall 12.7%, semiconductors trail the average by 9.2 pts" +
             (if (schnittText.isEmpty()) "" else "\n\nThe average of all industries is currently $schnittText."))
-    if (erklaerung) MarktInfoBlatt(S.rotTitel, infoText) { erklaerung = false }
+    if (erklaerung) MarketInfoSheet(S.rotTitel, infoText) { erklaerung = false }
     Column(Modifier.fillMaxWidth()) {
-        MarktInfoKopf(S.rotTitel, infoText)
+        MarketInfoHeader(S.rotTitel, infoText)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(Radius.card))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { erklaerung = true }.padding(16.dp),
         ) {
-            if (r.staerke.size >= 6) RotationGrafik(r, deutsch)
+            if (r.staerke.size >= 6) RotationGraphic(r, deutsch)
             if (r.nach.isEmpty() && r.aus.isEmpty()) {
                 Text(S.rotKeine, style = MaterialTheme.typography.bodyMedium)
             } else {
-                // Kernaussage sind die zwei Zeilen; der vermutete Grund steht klein darunter
-                // Der Zeitraum steht in der Zeile: die Karte misst 30 Tage, die Liste darunter den gewaehlten Zeitraum
+                // The key statement is the two rows; the presumed reason is small below
+                // The period is in the row: the card measures 30 days, the list below it the selected period
                 Text(app.tryfolio.i18n.Runde10cTexte.t("rot.basis"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                if (r.aus.isNotEmpty()) RotationZeile(S.rotAus, namen(r.aus), LocalSignal.current.down, oben = false)
-                if (r.nach.isNotEmpty()) RotationZeile(S.rotNach, namen(r.nach), LocalSignal.current.up, oben = r.aus.isNotEmpty())
+                if (r.aus.isNotEmpty()) RotationRow(S.rotAus, namesOf(r.aus), LocalSignal.current.down, oben = false)
+                if (r.nach.isNotEmpty()) RotationRow(S.rotNach, namesOf(r.nach), LocalSignal.current.up, oben = r.aus.isNotEmpty())
                 if (r.grund != Branchentrends.Grund.UNKLAR) {
-                    Text(S.rotGrund(r.grund.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(S.redReason(r.grund.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp))
                 }
             }
@@ -667,9 +667,9 @@ private fun RotationKarte(r: Branchentrends.Rotation) {
     }
 }
 
-// Beschriftung mit festem Abstand zu den Branchen, die Branchen brechen in ihrer eigenen Spalte um.
+// Label with a fixed distance to the industries, the industries wrap in their own column.
 @Composable
-private fun RotationZeile(titel: String, namen: String, farbe: Color, oben: Boolean = true) {
+private fun RotationRow(titel: String, namen: String, farbe: Color, oben: Boolean = true) {
     Row(Modifier.padding(top = if (oben) 8.dp else 0.dp)) {
         Text(titel, style = MaterialTheme.typography.labelMedium, color = farbe, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline().widthIn(min = 56.dp))
         Spacer(Modifier.width(16.dp))
@@ -677,22 +677,22 @@ private fun RotationZeile(titel: String, namen: String, farbe: Color, oben: Bool
     }
 }
 
-// Alle Branchen auf einen Blick: Balken vom Schnitt aus nach rechts (gewachsen gegen den Schnitt, gruen) oder links
-// (geschrumpft, rot), kraeftiger je groesser der Abstand, davor ein Punkt in der Farbe der Branchenart.
+// All industries at a glance: bars from the average to the right (grown against the average, green) or left
+// (shrunk, red), stronger the larger the distance, in front a dot in the color of the industry kind.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun RotationGrafik(r: Branchentrends.Rotation, deutsch: Boolean) {
+private fun RotationGraphic(r: Branchentrends.Rotation, deutsch: Boolean) {
     val signal = LocalSignal.current
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val achse = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-    fun artFarbe(a: Branchentrends.Art) = when (a) {
+    fun rotationKindColor(a: Branchentrends.Art) = when (a) {
         Branchentrends.Art.DEFENSIV -> Color(0xFF4F9DDE)
         Branchentrends.Art.ZYKLISCH -> Color(0xFFF2A33A)
         Branchentrends.Art.WACHSTUM -> Color(0xFFB57BEE)
         Branchentrends.Art.ROHSTOFF -> Color(0xFFC9A227)
         Branchentrends.Art.ZINS -> Color(0xFF2EC4A6)
     }
-    fun artName(a: Branchentrends.Art) = when (a) {
+    fun relationKindName(a: Branchentrends.Art) = when (a) {
         Branchentrends.Art.DEFENSIV -> if (deutsch) "Defensiv" else "Defensive"
         Branchentrends.Art.ZYKLISCH -> if (deutsch) "Zyklisch" else "Cyclical"
         Branchentrends.Art.WACHSTUM -> if (deutsch) "Wachstum" else "Growth"
@@ -711,7 +711,7 @@ private fun RotationGrafik(r: Branchentrends.Rotation, deutsch: Boolean) {
             val farbe = (if (v >= 0) signal.up else signal.down).copy(alpha = (0.45 + 0.55 * kotlin.math.abs(v) / max).toFloat())
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(8.dp)) { drawCircle(artFarbe(b.art)) }
+                    Canvas(Modifier.size(8.dp)) { drawCircle(rotationKindColor(b.art)) }
                     Spacer(Modifier.width(8.dp))
                     Text(if (deutsch) b.de else b.en, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
@@ -738,9 +738,9 @@ private fun RotationGrafik(r: Branchentrends.Rotation, deutsch: Boolean) {
         }
         FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (a in Branchentrends.Art.values()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(7.dp)) { drawCircle(artFarbe(a)) }
+                Canvas(Modifier.size(7.dp)) { drawCircle(rotationKindColor(a)) }
                 Spacer(Modifier.width(4.dp))
-                Text(artName(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(relationKindName(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
     }

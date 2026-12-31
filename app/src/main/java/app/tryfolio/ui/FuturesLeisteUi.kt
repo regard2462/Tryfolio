@@ -31,31 +31,31 @@ import app.tryfolio.i18n.Funktionen0812Texte
 import app.tryfolio.ui.umbruch.Text
 import kotlinx.coroutines.delay
 
-// Futures-Leiste (0.88) oben im Reiter Bewegungen der Maerkte: S&P 500, Nasdaq 100, Russell 2000 und Dow als Terminkontrakte
-// (Yahoo ES=F, NQ=F, RTY=F, YM=F) mit der Aenderung gegen den Vortag. Vor der Eroeffnung der US-Boerse (Vorboerse) liegt ein
-// Rahmen hinter der Leiste und das Wort Vorboerse steht dabei, sonst steht sie schlicht da. Jeder Eintrag bricht als Ganzes um,
-// ein Tipp oeffnet den Wert. Ohne Kurse fehlt die Leiste.
+// Futures strip (0.88) at the top of the Movers tab of the markets: S&P 500, Nasdaq 100, Russell 2000 and Dow as futures contracts
+// (Yahoo ES=F, NQ=F, RTY=F, YM=F) with the change versus the previous day. Before the US exchange opens (pre-market) there is a
+// frame behind the strip and the word Vorboerse (pre-market) is shown with it, otherwise it is shown plainly. Each entry wraps as a whole,
+// a tap opens the security. Without prices the strip is missing.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
+internal fun FuturesBarBlock(state: AppState, onOpen: (String) -> Unit) {
     var kurse by remember { mutableStateOf(emptyMap<String, Quote>()) }
     var jetzt by remember { mutableStateOf(System.currentTimeMillis()) }
-    // [0812] Letzter Erfolg und verzoegerte Fehleranzeige: erst nach mehreren verpassten Abrufen steht der Hinweis da
+    // [0812] Last success and delayed error display: the note appears only after several missed fetches
     var stand by remember { mutableStateOf(0L) }
     val verzoegerung = remember { app.tryfolio.engine.AnzeigeZustand.Verzoegerung(start = System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             val neu = runCatching { state.market.snapshot(FuturesLeiste.SYMBOLE, 90_000L) }.getOrDefault(emptyMap())
             jetzt = System.currentTimeMillis()
-            if (neu.isNotEmpty()) { kurse = neu; stand = jetzt; verzoegerung.erfolg(jetzt) }
-            // Ohne Kurse (Sammelabfrage lieferte nichts, Einzelabrufe laufen im Hintergrund) bald noch einmal fragen
+            if (neu.isNotEmpty()) { kurse = neu; stand = jetzt; verzoegerung.markSuccess(jetzt) }
+            // Without prices (batch query delivered nothing, individual fetches run in the background) ask again soon
             delay(if (kurse.isEmpty()) 6_000L else 60_000L)
         }
     }
     val zeilen = FuturesLeiste.WERTE.mapNotNull { w -> kurse[w.symbol]?.takeIf { it.prevClose > 0 && it.price > 0 }?.let { w to it } }
-    // Mindesthoehe, damit die Liste den leeren Eintrag nicht aus dem Bild schiebt, bevor die Kurse da sind (sonst laedt er nie)
+    // Minimum height so that the list does not push the empty item out of view before the prices are there (otherwise it never loads)
     if (zeilen.isEmpty()) { Spacer(Modifier.height(1.dp)); return }
-    val vor = FuturesLeiste.vorboerse(jetzt)
+    val vor = FuturesLeiste.isPreMarket(jetzt)
     val akzent = MaterialTheme.colorScheme.primary
     val rahmen = if (vor) Modifier.clip(RoundedCornerShape(Radius.tile)).background(akzent.copy(alpha = 0.10f)) else Modifier
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -85,8 +85,8 @@ internal fun FuturesLeisteBlock(state: AppState, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            if (stand > 0L && verzoegerung.sichtbar(jetzt)) Text(
-                app.tryfolio.i18n.MarktDaten0812Texte.t("rel.zwischen", relativText(jetzt - stand)),
+            if (stand > 0L && verzoegerung.isShown(jetzt)) Text(
+                app.tryfolio.i18n.MarktDaten0812Texte.t("rel.zwischen", relativeAgeLabel(jetzt - stand)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
             )
         }

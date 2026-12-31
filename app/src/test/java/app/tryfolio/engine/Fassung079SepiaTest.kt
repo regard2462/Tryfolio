@@ -8,37 +8,37 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Sepia-Erscheinungsbild und heller Globus: Theme-Auswahl und Kontrastwerte der Farben, rein rechnerisch.
+// Sepia appearance and light globe: theme selection and contrast values of the colours, purely computational.
 class Fassung079SepiaTest {
 
     private fun mind(grenze: Double, a: Int, b: Int, name: String) {
-        val k = Erscheinung.kontrast(a, b)
+        val k = Erscheinung.contrastRatio(a, b)
         assertTrue("$name: Kontrast $k unter $grenze", k >= grenze)
     }
 
     @Test
-    fun themeAuswahl() {
+    fun themeSelection() {
         for (system in listOf(false, true)) {
-            assertTrue(Erscheinung.dunkel(Appearance.DARK, system))
-            assertFalse(Erscheinung.dunkel(Appearance.LIGHT, system))
-            assertFalse(Erscheinung.dunkel(Appearance.SEPIA, system))
+            assertTrue(Erscheinung.isDark(Appearance.DARK, system))
+            assertFalse(Erscheinung.isDark(Appearance.LIGHT, system))
+            assertFalse(Erscheinung.isDark(Appearance.SEPIA, system))
         }
-        assertTrue(Erscheinung.dunkel(Appearance.SYSTEM, true))
-        assertFalse(Erscheinung.dunkel(Appearance.SYSTEM, false))
-        assertTrue(Erscheinung.sepia(Appearance.SEPIA))
-        for (a in listOf(Appearance.SYSTEM, Appearance.LIGHT, Appearance.DARK)) assertFalse(Erscheinung.sepia(a))
+        assertTrue(Erscheinung.isDark(Appearance.SYSTEM, true))
+        assertFalse(Erscheinung.isDark(Appearance.SYSTEM, false))
+        assertTrue(Erscheinung.isSepia(Appearance.SEPIA))
+        for (a in listOf(Appearance.SYSTEM, Appearance.LIGHT, Appearance.DARK)) assertFalse(Erscheinung.isSepia(a))
         assertEquals(4, Appearance.entries.size)
         assertEquals(Appearance.SEPIA, Appearance.valueOf("SEPIA"))
     }
 
     @Test
-    fun kontrastRechnung() {
-        assertEquals(21.0, Erscheinung.kontrast(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), 1e-9)
-        assertEquals(1.0, Erscheinung.kontrast(0xFF336699.toInt(), 0xFF336699.toInt()), 1e-9)
+    fun contrastCalculation() {
+        assertEquals(21.0, Erscheinung.contrastRatio(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), 1e-9)
+        assertEquals(1.0, Erscheinung.contrastRatio(0xFF336699.toInt(), 0xFF336699.toInt()), 1e-9)
     }
 
     @Test
-    fun signalfarbenHellAufWeissUndFlaeche() {
+    fun signalColorsLightOnWhiteAndSurface() {
         for (grund in listOf(Erscheinung.HELL_GRUND, Erscheinung.HELL_FLAECHE)) {
             mind(4.5, Erscheinung.HELL_GRUEN, grund, "Gruen hell")
             mind(4.5, Erscheinung.HELL_ROT, grund, "Rot hell")
@@ -50,7 +50,7 @@ class Fassung079SepiaTest {
     }
 
     @Test
-    fun signalfarbenSepiaAufPapierUndFlaeche() {
+    fun signalColorsSepiaOnPaperAndSurface() {
         for (grund in listOf(Erscheinung.SEPIA_GRUND, Erscheinung.SEPIA_FLAECHE)) {
             mind(4.5, Erscheinung.SEPIA_GRUEN, grund, "Gruen Sepia")
             mind(4.5, Erscheinung.SEPIA_ROT, grund, "Rot Sepia")
@@ -61,69 +61,69 @@ class Fassung079SepiaTest {
             mind(7.0, Erscheinung.SEPIA_AKZENT, grund, "Akzent Sepia")
         }
         mind(3.0, Erscheinung.SEPIA_RAND, Erscheinung.SEPIA_GRUND, "Rand Sepia")
-        // Papierton und Flaechen bleiben unterscheidbar, aber ruhig
-        val papier = Erscheinung.kontrast(Erscheinung.SEPIA_GRUND, Erscheinung.SEPIA_FLAECHE)
+        // Paper tone and surfaces stay distinguishable but calm
+        val papier = Erscheinung.contrastRatio(Erscheinung.SEPIA_GRUND, Erscheinung.SEPIA_FLAECHE)
         assertTrue(papier > 1.05 && papier < 1.5)
-        // Gruen und Rot unterscheiden sich im Sepia-Design deutlich im Farbton, nicht nur in der Helligkeit
+        // Green and red differ clearly in hue in the sepia design, not only in brightness
         val g = Erscheinung.SEPIA_GRUEN; val r = Erscheinung.SEPIA_ROT
         assertTrue(((g shr 8) and 0xFF) > ((g shr 16) and 0xFF))
         assertTrue(((r shr 16) and 0xFF) > ((r shr 8) and 0xFF))
     }
 
     @Test
-    fun globusPaletteAuswahl() {
+    fun globePaletteSelection() {
         assertSame(GlobusPalette.DUNKEL, GlobusPalette.von(dunkel = true, sepia = false))
         assertSame(GlobusPalette.DUNKEL, GlobusPalette.von(dunkel = true, sepia = true))
         assertSame(GlobusPalette.HELL, GlobusPalette.von(dunkel = false, sepia = false))
         assertSame(GlobusPalette.SEPIA, GlobusPalette.von(dunkel = false, sepia = true))
-        // Dunkel bleibt, wie es war
+        // Dark stays as it was
         assertEquals(GlobusFarbe.HINTERGRUND, GlobusPalette.DUNKEL.hintergrund)
         assertEquals(GlobusFarbe.KUGEL, GlobusPalette.DUNKEL.kugel)
         assertEquals(GlobusFarbe.OHNE_DATEN, GlobusPalette.DUNKEL.ohneDaten)
     }
 
     @Test
-    fun heller_Globus_ist_hell_und_lesbar() {
+    fun lightGlobeIsBrightAndReadable() {
         for ((name, p) in listOf("hell" to GlobusPalette.HELL, "sepia" to GlobusPalette.SEPIA)) {
-            // Ozean und Grund hell
-            assertTrue("$name Ozean", Erscheinung.leuchtdichte(p.kugel) > 0.5)
-            assertTrue("$name Grund", Erscheinung.leuchtdichte(p.hintergrund) > 0.6)
-            // Beschriftung auf Ozean und Land, Punkte ohne Vergleich auf dem Ozean
+            // Ocean and ground light
+            assertTrue("$name Ozean", Erscheinung.relativeLuminance(p.kugel) > 0.5)
+            assertTrue("$name Grund", Erscheinung.relativeLuminance(p.hintergrund) > 0.6)
+            // Labelling on ocean and land, points without comparison on the ocean
             mind(4.5, p.schrift, p.kugel, "$name Schrift auf Ozean")
             mind(4.5, p.schrift, p.ohneDaten, "$name Schrift auf Land")
             mind(3.0, p.punktOhne, p.kugel, "$name Punkt auf Ozean")
             mind(4.5, p.ladeSchrift, p.hintergrund, "$name Ladeschrift")
-            // Grenzen heben sich vom Land ab, Land vom Ozean
+            // Borders stand out from the land, land from the ocean
             mind(2.0, p.grenze, p.ohneDaten, "$name Grenze")
             mind(1.1, p.ohneDaten, p.kugel, "$name Land gegen Ozean")
-            // Schrift und Umriss sind Gegenpole
-            assertTrue(Erscheinung.leuchtdichte(p.schriftRand) > Erscheinung.leuchtdichte(p.schrift))
+            // Text and outline are opposites
+            assertTrue(Erscheinung.relativeLuminance(p.schriftRand) > Erscheinung.relativeLuminance(p.schrift))
         }
-        // Dunkel: weisse Schrift mit dunklem Umriss
-        assertTrue(Erscheinung.leuchtdichte(GlobusPalette.DUNKEL.schrift) > Erscheinung.leuchtdichte(GlobusPalette.DUNKEL.schriftRand))
+        // Dark: white text with a dark outline
+        assertTrue(Erscheinung.relativeLuminance(GlobusPalette.DUNKEL.schrift) > Erscheinung.relativeLuminance(GlobusPalette.DUNKEL.schriftRand))
     }
 
     @Test
-    fun laenderfarbenFolgenDerPalette() {
+    fun countryColorsFollowThePalette() {
         val up = Erscheinung.HELL_GRUEN; val down = Erscheinung.HELL_ROT; val neutral = 0xFFB7791F.toInt()
-        // Ohne Wert: Farbe fuer Land ohne Daten der Palette; ohne Palette wie bisher
-        assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.farbe(GlobusModus.BOERSE, null, up, down, neutral))
-        assertEquals(GlobusPalette.HELL.ohneDaten, GlobusFarbe.farbe(GlobusModus.BOERSE, null, up, down, neutral, GlobusPalette.HELL))
-        assertEquals(GlobusPalette.SEPIA.ohneDaten, GlobusFarbe.farbe(GlobusModus.BOERSE, Double.NaN, up, down, neutral, GlobusPalette.SEPIA))
-        // Starker Anstieg: auf dem hellen Globus die Signalfarbe, klar vom Ozean und von Land ohne Daten verschieden
-        val stark = GlobusFarbe.farbe(GlobusModus.BOERSE, 10.0, up, down, neutral, GlobusPalette.HELL)
+        // Without a value: colour for land without data from the palette; without a palette as before
+        assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.colorFor(GlobusModus.BOERSE, null, up, down, neutral))
+        assertEquals(GlobusPalette.HELL.ohneDaten, GlobusFarbe.colorFor(GlobusModus.BOERSE, null, up, down, neutral, GlobusPalette.HELL))
+        assertEquals(GlobusPalette.SEPIA.ohneDaten, GlobusFarbe.colorFor(GlobusModus.BOERSE, Double.NaN, up, down, neutral, GlobusPalette.SEPIA))
+        // Strong rise: on the light globe the signal colour, clearly different from the ocean and from land without data
+        val stark = GlobusFarbe.colorFor(GlobusModus.BOERSE, 10.0, up, down, neutral, GlobusPalette.HELL)
         assertEquals(up, stark)
         mind(3.0, stark, GlobusPalette.HELL.kugel, "Gruen auf Ozean")
-        // Kleiner Wert hebt sich vom Land ohne Daten ab
-        val klein = GlobusFarbe.farbe(GlobusModus.BOERSE, 0.0, up, down, neutral, GlobusPalette.HELL)
+        // A small value stands out from land without data
+        val klein = GlobusFarbe.colorFor(GlobusModus.BOERSE, 0.0, up, down, neutral, GlobusPalette.HELL)
         assertNotEquals(GlobusPalette.HELL.ohneDaten, klein)
-        // Handel: geschlossene Boerse in der Nullfarbe der Palette
-        assertEquals(GlobusPalette.SEPIA.nullwert, GlobusFarbe.handel(false, up, GlobusPalette.SEPIA))
-        assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.handel(null, up))
-        // Engpassstelle ohne Vergleich in der Punktfarbe der Palette
-        assertEquals(GlobusPalette.HELL.punktOhne, GlobusFarbe.engpass(null, up, down, GlobusPalette.HELL))
-        assertEquals(GlobusFarbe.PUNKT_OHNE, GlobusFarbe.engpass(null, up, down))
-        // Depotanteil ohne Anteil: Land ohne Daten
-        assertEquals(GlobusPalette.SEPIA.ohneDaten, GlobusFarbe.anteil(null, neutral, GlobusPalette.SEPIA))
+        // Trading: closed exchange in the zero colour of the palette
+        assertEquals(GlobusPalette.SEPIA.nullwert, GlobusFarbe.tradeOf(false, up, GlobusPalette.SEPIA))
+        assertEquals(GlobusFarbe.OHNE_DATEN, GlobusFarbe.tradeOf(null, up))
+        // Chokepoint without comparison in the point colour of the palette
+        assertEquals(GlobusPalette.HELL.punktOhne, GlobusFarbe.bottleneckColor(null, up, down, GlobusPalette.HELL))
+        assertEquals(GlobusFarbe.PUNKT_OHNE, GlobusFarbe.bottleneckColor(null, up, down))
+        // Portfolio share without a share: land without data
+        assertEquals(GlobusPalette.SEPIA.ohneDaten, GlobusFarbe.shareOf(null, neutral, GlobusPalette.SEPIA))
     }
 }

@@ -3,46 +3,46 @@ package app.tryfolio.engine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Fassung 5.96: Anzeigeform der Derivate-Karte in allen acht Kombinationen aus geladen, mitDaten, erwartet.
+// Version 5.96: display form of the derivatives card in all eight combinations of geladen, mitDaten, erwartet.
 class Fassung596DerivateTest {
 
     @Test
-    fun laedtOhneErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.zeigen(false, false, false))
+    fun loadsWithoutExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.showIt(false, false, false))
     }
 
     @Test
-    fun laedtMitErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.PLATZHALTER, DerivateAnzeige.zeigen(false, false, true))
+    fun loadsWithExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.PLATZHALTER, DerivateAnzeige.showIt(false, false, true))
     }
 
     @Test
-    fun datenBeimLadenOhneErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.zeigen(false, true, false))
+    fun dataWhileLoadingWithoutExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.showIt(false, true, false))
     }
 
     @Test
-    fun datenBeimLadenMitErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.zeigen(false, true, true))
+    fun dataWhileLoadingWithExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.showIt(false, true, true))
     }
 
     @Test
-    fun geladenOhneDatenOhneErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.zeigen(true, false, false))
+    fun loadedNoDataWithoutExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.showIt(true, false, false))
     }
 
     @Test
-    fun geladenOhneDatenMitErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.zeigen(true, false, true))
+    fun loadedNoDataWithExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.NUR_ZEILE, DerivateAnzeige.showIt(true, false, true))
     }
 
     @Test
-    fun geladenMitDatenOhneErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.zeigen(true, true, false))
+    fun loadedWithDataWithoutExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.showIt(true, true, false))
     }
 
     @Test
-    fun geladenMitDatenMitErwartung() {
-        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.zeigen(true, true, true))
+    fun loadedWithDataWithExpectation() {
+        assertEquals(DerivateAnzeige.Zeigen.BALKEN, DerivateAnzeige.showIt(true, true, true))
     }
 }

@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Laenderblatts aus der Logikrunde 0.90 (Teil B). Keine Gedankenstriche, keine Semikolons, zweisprachig DE/EN.
+// Texts of the country sheet from the logic round 0.90 (part B). No dashes, no semicolons, bilingual DE/EN.
 internal object Laender090BTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,7 +13,7 @@ internal object Laender090BTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "feiertage.fest" to "Nur Feiertage mit festem Datum. Bewegliche Feiertage, die vom Mond- oder Landeskalender abhängen, fehlen.",

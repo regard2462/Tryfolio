@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Pruefbild: erkannte Zeilen (gruen, Balken rot) und gedeutete Spalten (blau, Beschriftung) ueber der Seite.
-Aufruf: python -I zeigen.py <cache-ordner> <id> <seite> <ziel.png> [y0 y1]"""
+"""Check image: detected rows (green, bars red) and interpreted columns (blue, label) over the page.
+Invocation: python -I zeigen.py <cache-ordner> <id> <seite> <ziel.png> [y0 y1]"""
 import json
 import os
 import sys

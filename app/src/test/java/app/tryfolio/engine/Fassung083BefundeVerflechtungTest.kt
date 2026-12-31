@@ -19,10 +19,10 @@ import java.time.ZonedDateTime
 
 class Fassung083BefundeVerflechtungTest {
 
-    // ------------------------------------------------------------ Befund 9: 13G-Richtung (issuerCik)
+    // ------------------------------------------------------------ finding 9: 13G direction (issuerCik)
 
     @Test
-    fun meldung13LiestIssuerCikUndPrueftZielEmittent() {
+    fun filing13ReadsIssuerCikAndChecksTarget() {
         val coreWeaveXml = """
             <edgarSubmission>
               <formData>
@@ -40,23 +40,23 @@ class Fassung083BefundeVerflechtungTest {
               </formData>
             </edgarSubmission>
         """.trimIndent()
-        val mel = StrukturRegeln.meldung13(coreWeaveXml)
+        val mel = StrukturRegeln.parseSchedule13(coreWeaveXml)
         assertNotNull(mel)
         assertEquals("0001769628", mel!!.issuerCik)
         assertEquals("CoreWeave, Inc.", mel.issuerName)
         assertEquals("NVIDIA CORP", mel.name)
         assertEquals(11.5, mel.prozent, 1e-9)
 
-        // Fremder Emittent (CoreWeave) darf bei Ziel Nvidia (1045810) nicht passen
-        assertFalse(StrukturRegeln.meldung13Passt(mel, "0001045810"))
-        assertFalse(StrukturRegeln.meldung13Passt(mel, "1045810"))
-        // Beim echten Emittenten CoreWeave passt es (mit oder ohne fuehrende Nullen)
-        assertTrue(StrukturRegeln.meldung13Passt(mel, "1769628"))
-        assertTrue(StrukturRegeln.meldung13Passt(mel, "0001769628"))
+        // a foreign issuer (CoreWeave) must not match for target Nvidia (1045810)
+        assertFalse(StrukturRegeln.isSchedule13Match(mel, "0001045810"))
+        assertFalse(StrukturRegeln.isSchedule13Match(mel, "1045810"))
+        // for the real issuer CoreWeave it matches (with or without leading zeros)
+        assertTrue(StrukturRegeln.isSchedule13Match(mel, "1769628"))
+        assertTrue(StrukturRegeln.isSchedule13Match(mel, "0001769628"))
     }
 
     @Test
-    fun strukturAbrufIgnoriertEigene13GMeldungUeberFremdenEmittenten() = runBlocking {
+    fun structureFetchIgnoresOwn13GAboutOtherIssuers() = runBlocking {
         val nvdaCik = "0001045810"
         val coreWeaveAdsh = "0001045810-26-000010"
         val vanguardAdsh = "0000102909-26-000020"
@@ -81,25 +81,25 @@ class Fassung083BefundeVerflechtungTest {
                 vanguardAdsh.replace("-", "") in url -> vanguardXml
                 else -> null
             }
-            override suspend fun secBis(url: String, max: Long, genug: (String) -> Boolean): String? = null
-            override suspend fun wiki(url: String): String? = null
+            override suspend fun fetchSecUntil(url: String, max: Long, genug: (String) -> Boolean): String? = null
+            override suspend fun fetchWikiPage(url: String): String? = null
         }
         val speicher = object : FirmenSpeicher {
-            override fun lesen(name: String): String? = null
-            override fun schreiben(name: String, text: String) {}
+            override fun readFrom(name: String): String? = null
+            override fun writeOut(name: String, text: String) {}
         }
         val abruf = StrukturAbruf(netz, speicher, { 1_795_000_000_000L }, { })
-        val erg = abruf.laden("NVDA", "Nvidia", "US67066G1040", mitSec = true, sprache = "de")
+        val erg = abruf.loadFrom("NVDA", "Nvidia", "US67066G1040", mitSec = true, sprache = "de")
         assertNotNull(erg)
         assertEquals(listOf("Vanguard Group Inc"), erg!!.halter.map { it.name })
         assertTrue(erg.halter.none { it.name.contains("CoreWeave", ignoreCase = true) })
         assertEquals(Struktur.Art.FONDS, erg.halter.first().art)
     }
 
-    // ------------------------------------------------------------ Befund 10: kanten.json Kundenname
+    // ------------------------------------------------------------ finding 10: kanten.json customer name
 
     @Test
-    fun nvidiaKundenKnotenInKantenJsonOhneKommaNachNvidia() {
+    fun nvidiaCustomerNodesInEdgesJsonWithoutCommaAfterNvidia() {
         val datei = listOf(
             File("src/main/assets/netz/kanten.json"),
             File("app/src/main/assets/netz/kanten.json"),
@@ -113,9 +113,9 @@ class Fassung083BefundeVerflechtungTest {
         assertTrue(inhalt.contains("\"Direct customer B (Nvidia)\""))
     }
 
-    // ------------------------------------------------------------ Befund 11: Apple EPS & Nvidia Quartalsmix
+    // ------------------------------------------------------------ finding 11: Apple EPS & Nvidia quarter mix
 
-    private fun yahooDaten(
+    private fun yahooDataStub(
         quartalsende: String,
         terminMs: Long? = null,
         gewinnMittel: Double = 2.88,
@@ -152,7 +152,7 @@ class Fassung083BefundeVerflechtungTest {
     )
 
     @Test
-    fun appleYahooVerlaufWirdNichtMitVeraltetemKalenderEpsUeberschrieben() {
+    fun appleYahooHistoryNotOverwrittenByStaleCalendarEps() {
         val termin = Quartalszahlen.Termin(
             symbol = "AAPL",
             name = "Apple",
@@ -163,8 +163,8 @@ class Fassung083BefundeVerflechtungTest {
             abweichung = 3.54,
             quartal = "Sep/2026",
         )
-        val ue = Quartalsueberblick.erstellen(termin, yahooDaten("2026-12-31"))
-        // Letzter Yahoo-Verlaufseintrag bleibt 2.10 (+5.79 %), nicht mit Kalender-EPS 2.05 ueberschrieben
+        val ue = Quartalsueberblick.buildOverview(termin, yahooDataStub("2026-12-31"))
+        // last Yahoo history entry stays 2.10 (+5.79 %), not overwritten with calendar EPS 2.05
         val letztes = ue.verlauf.last()
         assertEquals("2026-09-30", letztes.ende)
         assertEquals(2.10, letztes.ist!!, 1e-9)
@@ -172,7 +172,7 @@ class Fassung083BefundeVerflechtungTest {
     }
 
     @Test
-    fun nvidiaGemeldetesQuartalMischtKeineFolgequartalSchaetzungHinein() {
+    fun nvidiaReportedQuarterMixesNoNextQuarterEstimate() {
         val tag = LocalDate.of(2026, 11, 17).toEpochDay()
         val terminNahe = ZonedDateTime.of(2026, 11, 19, 21, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli()
         val gemeldetTermin = Quartalszahlen.Termin(
@@ -184,33 +184,33 @@ class Fassung083BefundeVerflechtungTest {
             eps = 2.68,
             quartal = "Oct/2026",
         )
-        val folgeYahoo = yahooDaten("2027-01-31", terminMs = terminNahe, gewinnMittel = 2.88, umsatzMittel = 130_810_000_000.0)
+        val folgeYahoo = yahooDataStub("2027-01-31", terminMs = terminNahe, gewinnMittel = 2.88, umsatzMittel = 130_810_000_000.0)
 
-        // Bereits gemeldet (t.eps != null): Yahoo-Folgequartal darf nicht passen
-        assertFalse(Quartalsueberblick.passt(gemeldetTermin, folgeYahoo))
-        val ue = Quartalsueberblick.erstellen(gemeldetTermin, folgeYahoo)
+        // already reported (t.eps != null): Yahoo following quarter must not match
+        assertFalse(Quartalsueberblick.fitsTo(gemeldetTermin, folgeYahoo))
+        val ue = Quartalsueberblick.buildOverview(gemeldetTermin, folgeYahoo)
         assertTrue(ue.gewinn.none { it.quelle == Quartalsueberblick.Quelle.YAHOO })
         assertTrue(ue.umsatz.isEmpty())
         assertNull(ue.revision)
 
-        // Auch ohne t.eps darf ein anderes Quartalsende (Jan/2027 statt Oct/2026) nicht passen
+        // even without t.eps a different quarter end (Jan/2027 instead of Oct/2026) must not match
         val ungemeldet = gemeldetTermin.copy(eps = null)
-        assertFalse(Quartalsueberblick.passt(ungemeldet, folgeYahoo))
-        // Passendes Quartalsende (Oct/2026) passt hingegen vor der Meldung
-        assertTrue(Quartalsueberblick.passt(ungemeldet, folgeYahoo.copy(quartalsende = "2026-10-31")))
+        assertFalse(Quartalsueberblick.fitsTo(ungemeldet, folgeYahoo))
+        // a fitting quarter end (Oct/2026), however, matches before the report
+        assertTrue(Quartalsueberblick.fitsTo(ungemeldet, folgeYahoo.copy(quartalsende = "2026-10-31")))
     }
 
-    // ------------------------------------------------------------ Befund 13: Halter-Einstufung
+    // ------------------------------------------------------------ finding 13: holder classification
 
     @Test
-    fun halterArtStuftPersonenUndPensionsfondsKorrektEin() {
-        assertEquals(Struktur.Art.PERSON, StrukturRegeln.halterArt("Dietmar Hopp", Runde9a.istGesellschaft("Dietmar Hopp")))
-        assertEquals(Struktur.Art.PERSON, StrukturRegeln.halterArt("Hasso Plattner", Runde9a.istGesellschaft("Hasso Plattner")))
-        assertEquals(Struktur.Art.STAAT, StrukturRegeln.halterArt("Staatlicher Pensionsfonds", Runde9a.istGesellschaft("Staatlicher Pensionsfonds")))
-        assertEquals(Struktur.Art.STAAT, StrukturRegeln.halterArt("Norwegischer Staatsfonds", true))
-        assertEquals(Struktur.Art.FONDS, StrukturRegeln.halterArt("Pensionsfonds Nord", true))
-        assertEquals(Struktur.Art.FONDS, StrukturRegeln.halterArt("Northern Trust", true))
-        assertEquals(Struktur.Art.STIFTUNG, StrukturRegeln.halterArt("Hasso Plattner Stiftung", true))
-        assertEquals(Struktur.Art.HOLDING, StrukturRegeln.halterArt("Porsche SE", Runde9a.istGesellschaft("Porsche SE")))
+    fun holderKindClassifiesPersonsAndPensionFundsCorrectly() {
+        assertEquals(Struktur.Art.PERSON, StrukturRegeln.holderType("Dietmar Hopp", Runde9a.isCorporateEntity("Dietmar Hopp")))
+        assertEquals(Struktur.Art.PERSON, StrukturRegeln.holderType("Hasso Plattner", Runde9a.isCorporateEntity("Hasso Plattner")))
+        assertEquals(Struktur.Art.STAAT, StrukturRegeln.holderType("Staatlicher Pensionsfonds", Runde9a.isCorporateEntity("Staatlicher Pensionsfonds")))
+        assertEquals(Struktur.Art.STAAT, StrukturRegeln.holderType("Norwegischer Staatsfonds", true))
+        assertEquals(Struktur.Art.FONDS, StrukturRegeln.holderType("Pensionsfonds Nord", true))
+        assertEquals(Struktur.Art.FONDS, StrukturRegeln.holderType("Northern Trust", true))
+        assertEquals(Struktur.Art.STIFTUNG, StrukturRegeln.holderType("Hasso Plattner Stiftung", true))
+        assertEquals(Struktur.Art.HOLDING, StrukturRegeln.holderType("Porsche SE", Runde9a.isCorporateEntity("Porsche SE")))
     }
 }

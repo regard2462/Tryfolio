@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Ergaenzt den Datenordner von tools/warnrueckblick/holen.py um die Reihen der Boersenweisheiten und Faustregeln.
-Aufruf: python weisheiten_holen.py <Datenordner> <lange_reihen.json>
-Schreibt als Zeilendateien "JJJJ-MM-01,Wert" (Prozent je Monat):
-  ff_mkt, ff_smb, ff_hml, ff_rf  aus F-F_Research_Data_Factors (Kenneth R. French Data Library)
-  ff_mom                         aus F-F_Momentum_Factor (dieselbe Bibliothek)
-  cpi                            Verbraucherpreise der USA (BLS) aus indikatoren/lange_reihen.json der App
-Quelle der Faktoren: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html, Dateien mit dem Vermerk
-"Copyright Eugene F. Fama and Kenneth R. French", ohne weitere Bedingungen auf der Seite. Ein Abruf je Datei, bei Fehlern
-(403, 429, Sperre) Abbruch ohne Wiederholung. Die zwoelf Reihen y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip
-liefert holen.py."""
+"""Adds the series of the stock market sayings and rules of thumb to the data folder of tools/warnrueckblick/holen.py.
+Invocation: python weisheiten_holen.py <Datenordner> <lange_reihen.json>
+Writes as line files "JJJJ-MM-01,Wert" (percent per month):
+  ff_mkt, ff_smb, ff_hml, ff_rf  from F-F_Research_Data_Factors (Kenneth R. French Data Library)
+  ff_mom                         from F-F_Momentum_Factor (same library)
+  cpi                            US consumer prices (BLS) from indikatoren/lange_reihen.json of the app
+Source of the factors: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html, files with the note
+"Copyright Eugene F. Fama and Kenneth R. French", without further conditions on the page. One fetch per file, on errors
+(403, 429, block) abort without retry. The twelve series y_gspc, y_vix, y_irx, y_tnx, y_w5000, shiller_*, bea_bip
+are supplied by holen.py."""
 import io
 import json
 import os
@@ -29,7 +29,7 @@ def holen(name):
 
 
 def monatszeilen(text):
-    """Zeilen mit sechsstelligem Monat (JJJJMM) bis zum ersten Abschnittswechsel."""
+    """Lines with a six-digit month (JJJJMM) up to the first section change."""
     aus = []
     for zeile in text.splitlines():
         t = [x.strip() for x in zeile.split(",")]

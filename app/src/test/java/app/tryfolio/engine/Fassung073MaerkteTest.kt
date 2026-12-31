@@ -24,14 +24,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Maerkte, Nachbesserung 0.73: Reddit-Zaehlung, Tendenz aus Schwellen, Gegenprobe Asien, Gattungen, Wettkauf,
-// Put/Call, Boersenfeiertage, Regionen.
+// Markets, rework 0.73: Reddit counting, tendency from thresholds, cross-check Asia, classes, bet purchase,
+// put/call, exchange holidays, regions.
 class Fassung073MaerkteTest {
 
     private val JETZT = 1_900_000_000_000L
     private val STUNDE = 3_600_000L
 
-    private fun katalog(): List<Kandidat> {
+    private fun searchCatalog(): List<Kandidat> {
         val d = Json { ignoreUnknownKeys = true }.decodeFromString<Catalog.Data>(File(listOf(File("src/main/assets"), File("../app/src/main/assets")).first { it.exists() }, "katalog.json").readText())
         return d.aktien.map { Kandidat(it.s, it.n) } + listOf(
             Kandidat("BTC-EUR", "Bitcoin"), Kandidat("ETH-EUR", "Ethereum"), Kandidat("SOL-EUR", "Solana"),
@@ -39,50 +39,50 @@ class Fassung073MaerkteTest {
         )
     }
 
-    private fun beitrag(id: String, titel: String, stunden: Double, sub: String = "wallstreetbetsGER") =
+    private fun contributionOf(id: String, titel: String, stunden: Double, sub: String = "wallstreetbetsGER") =
         Beitrag(id, titel, "", sub, 5, 1, JETZT - (stunden * STUNDE).toLong(), "https://www.reddit.com/r/x/$id")
 
-    // ---------------------------------------------------------------- Reddit: Namenssuche
+    // ---------------------------------------------------------------- Reddit: name search
 
     @Test
-    fun indexnamenUndAlltagswoerterZaehlenNurMitZeichen() {
-        val k = katalog()
+    fun indexNamesAndEverydayWordsCountOnlyWithSymbol() {
+        val k = searchCatalog()
         val sucher = k.map { RedditAuswertung.Sucher(it) }
-        fun treffer(t: String) = RedditAuswertung.werte(beitrag("x", t, 1.0), sucher).map { it.symbol }.toSet()
-        // Indexnamen, Plattform, Zahlwort, Farbe, Koerperteil ohne Zeichen: keine Treffer
-        assertEquals(emptySet<String>(), treffer("Dow fällt 400 Punkte"))
-        assertEquals(emptySet<String>(), treffer("Nasdaq im Plus, S&P / Dow Futures"))
-        assertEquals(emptySet<String>(), treffer("Die erste Quartalszahl ist da"))
-        assertEquals(emptySet<String>(), treffer("Alles Orange heute"))
-        assertEquals(emptySet<String>(), treffer("Mit einem Arm im Gips an die Börse"))
-        assertEquals(emptySet<String>(), treffer("Was hat Nvidia mit Reddit gemeinsam?").minus("NVDA"))
-        assertEquals(emptySet<String>(), treffer("Visa beantragen für die Reise"))
-        // mit eindeutigem Zeichen
-        assertTrue("DOW" in treffer("Dow Aktie nach Zahlen"))
-        assertTrue("DOW" in treffer("\$DOW zahlt Dividende"))
-        assertTrue("ORA.PA" in treffer("Orange Aktie kaufen?"))
-        assertTrue("LCID" in treffer("Was geht bei Lucid ab?"))
-        assertTrue("NDAQ" in treffer("Nasdaq Aktie halten?"))
-        // gewoehnliche Namen bleiben frei
-        assertTrue("RHM.DE" in treffer("Rheinmetall ist kein Maimai"))
-        assertTrue("NVDA" in treffer("nvidia, die einzelaktie"))
+        fun matchFor(t: String) = RedditAuswertung.valuesOf(contributionOf("x", t, 1.0), sucher).map { it.symbol }.toSet()
+        // Index names, platform, number word, color, body part without symbol: no hits
+        assertEquals(emptySet<String>(), matchFor("Dow fällt 400 Punkte"))
+        assertEquals(emptySet<String>(), matchFor("Nasdaq im Plus, S&P / Dow Futures"))
+        assertEquals(emptySet<String>(), matchFor("Die erste Quartalszahl ist da"))
+        assertEquals(emptySet<String>(), matchFor("Alles Orange heute"))
+        assertEquals(emptySet<String>(), matchFor("Mit einem Arm im Gips an die Börse"))
+        assertEquals(emptySet<String>(), matchFor("Was hat Nvidia mit Reddit gemeinsam?").minus("NVDA"))
+        assertEquals(emptySet<String>(), matchFor("Visa beantragen für die Reise"))
+        // with an unambiguous symbol
+        assertTrue("DOW" in matchFor("Dow Aktie nach Zahlen"))
+        assertTrue("DOW" in matchFor("\$DOW zahlt Dividende"))
+        assertTrue("ORA.PA" in matchFor("Orange Aktie kaufen?"))
+        assertTrue("LCID" in matchFor("Was geht bei Lucid ab?"))
+        assertTrue("NDAQ" in matchFor("Nasdaq Aktie halten?"))
+        // ordinary names stay free
+        assertTrue("RHM.DE" in matchFor("Rheinmetall ist kein Maimai"))
+        assertTrue("NVDA" in matchFor("nvidia, die einzelaktie"))
     }
 
     @Test
-    fun laengererNameSchluckt() {
-        val sucher = katalog().map { RedditAuswertung.Sucher(it) }
-        val w = RedditAuswertung.werte(beitrag("x", "Siemens Energy einsteigen?", 1.0), sucher).map { it.symbol }
+    fun longerNameSwallows() {
+        val sucher = searchCatalog().map { RedditAuswertung.Sucher(it) }
+        val w = RedditAuswertung.valuesOf(contributionOf("x", "Siemens Energy einsteigen?", 1.0), sucher).map { it.symbol }
         assertEquals(listOf("ENR.DE"), w)
-        // Wird Siemens zusaetzlich allein genannt, zaehlt es mit
-        val zwei = RedditAuswertung.werte(beitrag("y", "Siemens Energy oder Siemens?", 1.0), sucher).map { it.symbol }.toSet()
+        // If Siemens is additionally mentioned on its own, it counts too
+        val zwei = RedditAuswertung.valuesOf(contributionOf("y", "Siemens Energy oder Siemens?", 1.0), sucher).map { it.symbol }.toSet()
         assertEquals(setOf("ENR.DE", "SIE.DE"), zwei)
     }
 
     @Test
-    fun gattungenZaehlenZusammen() {
+    fun shareClassesCountTogether() {
         val k = listOf(Kandidat("GOOGL", "Alphabet (A)"), Kandidat("GOOG", "Alphabet (C)"), Kandidat("BRK-B", "Berkshire Hathaway (B)"))
-        val z = RedditAuswertung.zaehlen(
-            listOf(beitrag("1", "Alphabet im Plus", 1.0), beitrag("2", "GOOG und GOOGL", 2.0), beitrag("3", "Berkshire Hathaway Zahlen", 3.0)),
+        val z = RedditAuswertung.countThem(
+            listOf(contributionOf("1", "Alphabet im Plus", 1.0), contributionOf("2", "GOOG und GOOGL", 2.0), contributionOf("3", "Berkshire Hathaway Zahlen", 3.0)),
             k, JETZT,
         )
         assertEquals(listOf("GOOGL", "BRK-B"), z.map { it.symbol })
@@ -90,55 +90,55 @@ class Fassung073MaerkteTest {
         assertEquals(1, z[1].erwaehnungen)
     }
 
-    // Zufaellige Stichprobe echter Beitragstitel (Arctic Shift, 09.11.2026, je 60 zufaellig gezogene aus 1171 deutschen und
-    // 887 englischen Titeln der Subreddits Aktien, Finanzen, wallstreetbetsGER, mauerstrassenwetten und wallstreetbets,
-    // stocks, investing); erwartet sind die von Hand gepruefte Nennungen.
+    // Random sample of real post titles (Arctic Shift, 09.11.2026, 60 each drawn at random from 1171 German and
+    // 887 English titles of the subreddits Aktien, Finanzen, wallstreetbetsGER, mauerstrassenwetten and wallstreetbets,
+    // stocks, investing); expected are the hand-checked mentions.
     @Test
-    fun stichprobeEchterTitel() {
-        val sucher = katalog().map { RedditAuswertung.Sucher(it) }
+    fun sampleOfRealHeadlines() {
+        val sucher = searchCatalog().map { RedditAuswertung.Sucher(it) }
         var fehler = ""
         for ((titel, erwartet) in STICHPROBE_DE + STICHPROBE_EN) {
-            val ist = RedditAuswertung.werte(beitrag("s", titel, 1.0), sucher).map { it.symbol }.toSet()
+            val ist = RedditAuswertung.valuesOf(contributionOf("s", titel, 1.0), sucher).map { it.symbol }.toSet()
             if (ist != erwartet) fehler += "$titel -> $ist statt $erwartet\n"
         }
         assertEquals("", fehler)
         assertTrue(STICHPROBE_DE.size >= 50 && STICHPROBE_EN.size >= 50)
     }
 
-    // ---------------------------------------------------------------- Reddit: Zeitraum und Vorstand
+    // ---------------------------------------------------------------- Reddit: period and previous state
 
     @Test
-    fun vorwertAusGespeichertemStand() {
+    fun previousValueFromStoredState() {
         val k = listOf(Kandidat("RHM.DE", "Rheinmetall"), Kandidat("SAP.DE", "SAP"))
-        val beitraege = listOf(beitrag("1", "Rheinmetall Calls", 1.0), beitrag("2", "SAP heute", 2.0), beitrag("3", "Rheinmetall", 5.0))
-        // Beitraege reichen keinen Tag zurueck: ohne Stand kein Vorwert
-        assertNull(RedditAuswertung.zaehlen(beitraege, k, JETZT, null, false).first().vorher)
-        // Mit dem Stand von gestern: Rheinmetall 1, SAP fehlt dort also 0
-        val z = RedditAuswertung.zaehlen(beitraege, k, JETZT, mapOf("RHM.DE" to 1), false)
+        val beitraege = listOf(contributionOf("1", "Rheinmetall Calls", 1.0), contributionOf("2", "SAP heute", 2.0), contributionOf("3", "Rheinmetall", 5.0))
+        // Posts do not reach back one day: without a state no previous value
+        assertNull(RedditAuswertung.countThem(beitraege, k, JETZT, null, false).first().vorher)
+        // With yesterday's state: Rheinmetall 1, SAP is missing there so 0
+        val z = RedditAuswertung.countThem(beitraege, k, JETZT, mapOf("RHM.DE" to 1), false)
         assertEquals(2, z[0].erwaehnungen)
         assertEquals(1, z[0].vorher)
         assertEquals(0, z[1].vorher)
     }
 
     @Test
-    fun vorstandSpeichernUndLesen() {
+    fun saveAndReadExecutives() {
         var v = RedditVorstand.Vorstand()
-        v = RedditVorstand.merken(v, JETZT - 26 * STUNDE, mapOf("A" to 3))
-        v = RedditVorstand.merken(v, JETZT - 25 * STUNDE, mapOf("A" to 99))
+        v = RedditVorstand.rememberIt(v, JETZT - 26 * STUNDE, mapOf("A" to 3))
+        v = RedditVorstand.rememberIt(v, JETZT - 25 * STUNDE, mapOf("A" to 99))
         assertEquals(1, v.staende.size)
-        v = RedditVorstand.merken(v, JETZT - 23 * STUNDE, mapOf("A" to 4))
-        v = RedditVorstand.merken(v, JETZT, mapOf("A" to 7))
-        assertEquals(mapOf("A" to 4), RedditVorstand.vorher(v, JETZT))
-        assertNull(RedditVorstand.vorher(RedditVorstand.Vorstand(), JETZT))
-        // Alte Staende fallen nach drei Tagen weg
-        v = RedditVorstand.merken(v, JETZT + 80 * STUNDE, mapOf("A" to 1))
+        v = RedditVorstand.rememberIt(v, JETZT - 23 * STUNDE, mapOf("A" to 4))
+        v = RedditVorstand.rememberIt(v, JETZT, mapOf("A" to 7))
+        assertEquals(mapOf("A" to 4), RedditVorstand.beforeState(v, JETZT))
+        assertNull(RedditVorstand.beforeState(RedditVorstand.Vorstand(), JETZT))
+        // Old states are dropped after three days
+        v = RedditVorstand.rememberIt(v, JETZT + 80 * STUNDE, mapOf("A" to 1))
         assertEquals(1, v.staende.size)
-        // Der Stand ueberlebt die Datei
+        // The state survives the file
         val json = Json.encodeToString(RedditVorstand.Vorstand.serializer(), v)
         assertEquals(v, Json.decodeFromString(RedditVorstand.Vorstand.serializer(), json))
     }
 
-    private fun seite(ids: IntRange, ab: Long, nach: String?): String {
+    private fun pageFor(ids: IntRange, ab: Long, nach: String?): String {
         val kinder = ids.joinToString(",") { i ->
             """{"kind":"t3","data":{"id":"p$i","title":"Beitrag $i","subreddit":"wallstreetbetsGER","score":1,"num_comments":0,"created_utc":${(ab - (i - ids.first) * 600_000L) / 1000.0},"permalink":"/r/x/$i/","over_18":false,"stickied":false}}"""
         }
@@ -146,149 +146,149 @@ class Fassung073MaerkteTest {
     }
 
     @Test
-    fun blaettertSeitenweiseBisZumZiel() = runBlocking {
+    fun pagesUntilTarget() = runBlocking {
         val adressen = ArrayList<String>()
         var uhr = JETZT
-        // Seite 1: Beitraege von jetzt bis 100 mal 10 Minuten zurueck (16,6 Stunden), Seite 2 bis 33 Stunden
+        // Page 1: posts from now to 100 times 10 minutes back (16.6 hours), page 2 to 33 hours
         val api = RedditApi({ url, _, _ ->
             adressen += url
             when {
                 url == RedditApi.TOKEN -> MarketApi.Antwort(200, """{"access_token":"t","expires_in":3600}""")
-                "after=t3_s1" in url -> MarketApi.Antwort(200, seite(100..199, JETZT - 100 * 600_000L, "t3_s2"))
-                "after=t3_s2" in url -> MarketApi.Antwort(200, seite(200..299, JETZT - 200 * 600_000L, "t3_s3"))
-                else -> MarketApi.Antwort(200, seite(0..99, JETZT, "t3_s1"))
+                "after=t3_s1" in url -> MarketApi.Antwort(200, pageFor(100..199, JETZT - 100 * 600_000L, "t3_s2"))
+                "after=t3_s2" in url -> MarketApi.Antwort(200, pageFor(200..299, JETZT - 200 * 600_000L, "t3_s3"))
+                else -> MarketApi.Antwort(200, pageFor(0..99, JETZT, "t3_s1"))
             }
         }, Abrufkontingent(null) { uhr += 1_000L; uhr }, { JETZT })
-        // Ziel 24 Stunden zurueck: die erste Seite reicht 16,5 Stunden, erst die zweite (bis 33 Stunden) genuegt
-        val v = api.neueBis("wallstreetbetsGER", JETZT - 24 * STUNDE, "id", "", maxSeiten = 10)!!
+        // Target 24 hours back: the first page reaches 16.5 hours, only the second (to 33 hours) is enough
+        val v = api.fetchNewPostsUntil("wallstreetbetsGER", JETZT - 24 * STUNDE, "id", "", maxSeiten = 10)!!
         assertEquals(200, v.beitraege.size)
         assertTrue(v.vollstaendig)
         assertEquals(2, adressen.count { it.contains("/r/wallstreetbetsGER/new") })
-        // Mit Seitengrenze 1 fehlt der Rest: nicht vollstaendig
-        val begrenzt = api.neueBis("wallstreetbetsGER", JETZT - 24 * STUNDE, "id", "", maxSeiten = 1)!!
+        // With page limit 1 the rest is missing: not complete
+        val begrenzt = api.fetchNewPostsUntil("wallstreetbetsGER", JETZT - 24 * STUNDE, "id", "", maxSeiten = 1)!!
         assertFalse(begrenzt.vollstaendig)
         assertEquals(100, begrenzt.beitraege.size)
     }
 
-    // ---------------------------------------------------------------- Tendenz aus Schwellen
+    // ---------------------------------------------------------------- Tendency from thresholds
 
-    private fun markt(titel: String, preis: Double, offen: Boolean = true, gewonnen: Boolean = false) = Prognose.Markt(
+    private fun marketOf(titel: String, preis: Double, offen: Boolean = true, gewonnen: Boolean = false) = Prognose.Markt(
         Prognose.Quelle.POLYMARKET, titel, titel, titel,
         listOf(Prognose.Seite("Yes", preis, preis, preis), Prognose.Seite("No", 1 - preis, 1 - preis, 1 - preis)),
         null, 1000.0, 0L, offen, gewinner = if (!offen && gewonnen) 0 else null, auszahlung = if (!offen) (if (gewonnen) 1.0 else 0.0) else null,
     )
 
-    private fun ereignis(offen: List<Prognose.Markt>, erreicht: List<Prognose.Markt> = emptyList()) = Prognose.Ereignis(
+    private fun eventOf(offen: List<Prognose.Markt>, erreicht: List<Prognose.Markt> = emptyList()) = Prognose.Ereignis(
         Prognose.Quelle.POLYMARKET, "x", "How high will inflation get in 2026?", "", "", "", "", 1000.0, 0.0, 0L, offen, "", erreicht = erreicht,
     )
 
     @Test
-    fun inflationMitSchonErreichtenSchwellen() {
-        // Stand 09.11.2026 bei Polymarket: 3 %, 3,5 % und 4 % sind aufgeloest mit Ja, offen bleiben 4,5 % und mehr
+    fun inflationWithAlreadyReachedThresholds() {
+        // As of 09.11.2026 at Polymarket: 3 %, 3.5 % and 4 % are resolved with yes, 4.5 % and more remain open
         val offen = listOf(
-            markt("Above 4.5%", 0.105), markt("Above 5%", 0.045), markt("Above 6%", 0.025), markt("Above 8%", 0.022), markt("Above 10%", 0.016),
+            marketOf("Above 4.5%", 0.105), marketOf("Above 5%", 0.045), marketOf("Above 6%", 0.025), marketOf("Above 8%", 0.022), marketOf("Above 10%", 0.016),
         )
-        val erreicht = listOf("Above 3%", "Above 3.5%", "Above 4%").map { markt(it, 1.0, offen = false, gewonnen = true) }
-        // Ohne die erreichten Schwellen sagte die Rechnung faelschlich „gut fuer Anleihen“
-        val alt = Tendenz.erwartung("inflation", Markterwartung.ausgaenge(ereignis(offen), 50), null)
+        val erreicht = listOf("Above 3%", "Above 3.5%", "Above 4%").map { marketOf(it, 1.0, offen = false, gewonnen = true) }
+        // Without the reached thresholds the calculation wrongly said „gut fuer Anleihen“ (good for bonds)
+        val alt = Tendenz.expectationOf("inflation", Markterwartung.topOutcomes(eventOf(offen), 50), null)
         assertEquals(Richtung.NEUTRAL, alt.richtung)
-        val neu = Tendenz.erwartung("inflation", Markterwartung.ausgaenge(ereignis(offen, erreicht), 50), null)
+        val neu = Tendenz.expectationOf("inflation", Markterwartung.topOutcomes(eventOf(offen, erreicht), 50), null)
         assertEquals(Tendenz.Lage(Richtung.BEARISH, Tendenz.ANLEIHEN), neu)
-        // Die Anzeige mit drei Ausgaengen bleibt bei den offenen
-        assertTrue(Markterwartung.ausgaenge(ereignis(offen, erreicht)).none { it.second == 1.0 })
+        // The display with three outcomes stays with the open ones
+        assertTrue(Markterwartung.topOutcomes(eventOf(offen, erreicht)).none { it.second == 1.0 })
     }
 
     @Test
-    fun keineStufeIstNurBeiNiedrigerSchwelleBullish() {
-        // Niedrigste Schwelle 4,5 % bei 10 %: ueber das Niveau sagt das nichts
-        val hoch = Markterwartung.ausgaenge(ereignis(listOf(markt("Above 4.5%", 0.1), markt("Above 5%", 0.04), markt("Above 6%", 0.02))), 50)
-        assertEquals(Richtung.NEUTRAL, Tendenz.erwartung("inflation", hoch, null).richtung)
-        assertEquals(Richtung.BULLISH, Tendenz.erwartung("inflation", listOf("≥3%" to 0.3, "≥4%" to 0.1), null).richtung)
+    fun noLevelIsBullishOnlyAtLowThreshold() {
+        // Lowest threshold 4.5 % at 10 %: that says nothing about the level
+        val hoch = Markterwartung.topOutcomes(eventOf(listOf(marketOf("Above 4.5%", 0.1), marketOf("Above 5%", 0.04), marketOf("Above 6%", 0.02))), 50)
+        assertEquals(Richtung.NEUTRAL, Tendenz.expectationOf("inflation", hoch, null).richtung)
+        assertEquals(Richtung.BULLISH, Tendenz.expectationOf("inflation", listOf("≥3%" to 0.3, "≥4%" to 0.1), null).richtung)
     }
 
     @Test
-    fun aufgeloesteMaerkteBleibenImEreignis() {
+    fun resolvedMarketsStayInEvent() {
         val text = """{"slug":"inflation","title":"How high will inflation get in 2026?","endDate":"2027-02-01T04:59:00Z","markets":[
             {"id":"1","groupItemTitle":"Above 4.5%","question":"q","outcomes":"[\"Yes\",\"No\"]","outcomePrices":"[\"0.105\",\"0.895\"]","closed":false,"active":true,"endDate":"2027-02-01T04:59:00Z"},
             {"id":"2","groupItemTitle":"Above 4%","question":"q","outcomes":"[\"Yes\",\"No\"]","outcomePrices":"[\"1\",\"0\"]","closed":true,"active":true,"umaResolutionStatus":"resolved","endDate":"2027-02-01T04:59:00Z"}]}"""
-        val e = Prognose.polyEreignisLesen(Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)!!
+        val e = Prognose.parsePolyEventObject(Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)!!
         assertEquals(listOf("Above 4.5%"), e.maerkte.map { it.titel })
         assertEquals(listOf("Above 4%"), e.erreicht.map { it.titel })
     }
 
-    // ---------------------------------------------------------------- Gegenprobe Asien
+    // ---------------------------------------------------------------- Cross-check Asia
 
     @Test
-    fun handelstagVonJapanUndChina() {
+    fun tradingDayOfJapanAndChina() {
         val montag = LocalDate.of(2026, 11, 9).toEpochDay()
         val dienstag = montag + 1
-        // 18:30 New Yorker Zeit am Montag sind 8:30 Uhr am Dienstag in Tokio
+        // 18:30 New York time on Monday is 8:30 on Tuesday in Tokyo
         val jp = Wirtschaftstermin(montag, 18 * 60 + 30, "Japan", "Retail Sales", "1.8%", "1.0%", "0.5%")
-        assertEquals(dienstag, Wirkungskette.aussage(montag, Wirkungskette.Region.JP, listOf(jp))!!.handelstag)
-        // 22:00 in New York sind 11:00 Uhr am Dienstag in Shanghai
+        assertEquals(dienstag, Wirkungskette.statementOf(montag, Wirkungskette.Region.JP, listOf(jp))!!.handelstag)
+        // 22:00 in New York is 11:00 on Tuesday in Shanghai
         val cn = Wirtschaftstermin(montag, 22 * 60, "China", "Retail Sales", "5.0%", "3.0%", "3.0%")
-        assertEquals(dienstag, Wirkungskette.aussage(montag, Wirkungskette.Region.CN, listOf(cn))!!.handelstag)
-        // Vereinigte Staaten bleiben beim New Yorker Tag
+        assertEquals(dienstag, Wirkungskette.statementOf(montag, Wirkungskette.Region.CN, listOf(cn))!!.handelstag)
+        // United States stay with the New York day
         val us = Wirtschaftstermin(montag, 8 * 60 + 30, "United States", "Retail Sales", "1.8%", "1.0%", "0.5%")
-        assertEquals(montag, Wirkungskette.aussage(montag, Wirkungskette.Region.US, listOf(us))!!.handelstag)
-        // Sonntagabend in New York ist Montagmorgen in Tokio; nach Handelsschluss geht es auf den naechsten Tag
+        assertEquals(montag, Wirkungskette.statementOf(montag, Wirkungskette.Region.US, listOf(us))!!.handelstag)
+        // Sunday evening in New York is Monday morning in Tokyo; after the close it goes on to the next day
         val sonntag = montag - 1
         val frueh = Wirtschaftstermin(sonntag, 19 * 60, "Japan", "Retail Sales", "1.8%", "1.0%", "0.5%")
-        assertEquals(montag, Wirkungskette.aussage(sonntag, Wirkungskette.Region.JP, listOf(frueh))!!.handelstag)
+        assertEquals(montag, Wirkungskette.statementOf(sonntag, Wirkungskette.Region.JP, listOf(frueh))!!.handelstag)
         val spaet = Wirtschaftstermin(montag - 3, 3 * 60, "Japan", "Retail Sales", "1.8%", "1.0%", "0.5%")
-        // Freitag 3:00 in New York = 17:00 in Tokio, nach Schluss und dann Wochenende: Montag
-        assertEquals(montag, Wirkungskette.aussage(montag - 3, Wirkungskette.Region.JP, listOf(spaet))!!.handelstag)
+        // Friday 3:00 in New York = 17:00 in Tokyo, after the close and then weekend: Monday
+        assertEquals(montag, Wirkungskette.statementOf(montag - 3, Wirkungskette.Region.JP, listOf(spaet))!!.handelstag)
     }
 
     @Test
-    fun reaktionNimmtDenHandelstagDerRegion() {
+    fun reactionUsesRegionsTradingDay() {
         val montag = LocalDate.of(2026, 11, 9).toEpochDay()
-        fun kerze(tag: Long, c: Double) = Candle(tag * 86_400_000L, c, c, c, c)
-        // Nikkei: Schluss Freitag 100, Montag 101, Dienstag 103,02
-        val kurse = mapOf("^N225" to listOf(kerze(montag - 3, 100.0), kerze(montag, 101.0), kerze(montag + 1, 103.02)))
+        fun candleAt(tag: Long, c: Double) = Candle(tag * 86_400_000L, c, c, c, c)
+        // Nikkei: close Friday 100, Monday 101, Tuesday 103.02
+        val kurse = mapOf("^N225" to listOf(candleAt(montag - 3, 100.0), candleAt(montag, 101.0), candleAt(montag + 1, 103.02)))
         val jp = Wirtschaftstermin(montag, 18 * 60 + 30, "Japan", "Retail Sales", "1.8%", "1.0%", "0.5%")
-        val a = Wirkungskette.aussage(montag, Wirkungskette.Region.JP, listOf(jp))!!
-        val index = Wirkungskette.reaktion(a, kurse).zeilen.first { it.art == Wirkungskette.ZeilenArt.INDEX }
+        val a = Wirkungskette.statementOf(montag, Wirkungskette.Region.JP, listOf(jp))!!
+        val index = Wirkungskette.marketReaction(a, kurse).zeilen.first { it.art == Wirkungskette.ZeilenArt.INDEX }
         assertEquals(2.0, index.aenderung, 1e-6)
     }
 
-    // ---------------------------------------------------------------- Gattungen, Wette, Put/Call, Regionen
+    // ---------------------------------------------------------------- Classes, bet, put/call, regions
 
     @Test
-    fun einKuerzelJeFirma() {
+    fun oneTickerPerCompany() {
         val namen = mapOf("GOOGL" to "Alphabet (A)", "GOOG" to "Alphabet (C)", "FOXA" to "Fox (A)", "FOX" to "Fox (B)", "NWSA" to "News Corp (A)", "NWS" to "News Corp (B)", "AAPL" to "Apple", "BRK-B" to "Berkshire Hathaway (B)")
         val land = namen.keys.associateWith { "US" as String? }
-        val r = Blasen.jeFirma(namen.keys.toList(), namen, land)
+        val r = Blasen.onePerCompany(namen.keys.toList(), namen, land)
         assertEquals(5, r.size)
         assertTrue(!(("GOOG" in r) && ("GOOGL" in r)) && !(("FOX" in r) && ("FOXA" in r)) && !(("NWS" in r) && ("NWSA" in r)))
-        // Im ganzen Katalog zaehlen nur Zweitgattungen mit, sonst bleibt alles
+        // In the whole catalog only secondary classes count, otherwise everything stays
         val d = Json { ignoreUnknownKeys = true }.decodeFromString<Catalog.Data>(File(listOf(File("src/main/assets"), File("../app/src/main/assets")).first { it.exists() }, "katalog.json").readText())
         val sp = d.aktien.filter { "SP500" in it.x }
-        val je = Blasen.jeFirma(sp.map { it.s }, sp.associate { it.s to it.n }, sp.associate { it.s to it.c })
+        val je = Blasen.onePerCompany(sp.map { it.s }, sp.associate { it.s to it.n }, sp.associate { it.s to it.c })
         assertEquals(sp.size - 3, je.size)
     }
 
     @Test
-    fun kaufNurZuFrischemKursEinesOffenenMarkts() {
-        val offen = markt("m", 0.5)
-        assertEquals(0.5, Wetten.kaufKurs(offen, 0).first!!, 1e-9)
-        assertEquals(Wetten.Fehler.KAUF_NETZ, Wetten.kaufKurs(null, 0).second)
-        // Aufgeloest (Ja 0,92 in der Liste, frisch 1,00): kein Kauf
-        val zu = markt("m", 1.0, offen = false, gewonnen = true)
-        assertEquals(Wetten.Fehler.MARKT_ZU, Wetten.kaufKurs(zu, 0).second)
-        assertNull(Wetten.kaufKurs(zu, 0).first)
-        assertEquals(Wetten.Fehler.KURS, Wetten.kaufKurs(offen, 5).second)
+    fun buyOnlyAtFreshPriceOfOpenMarket() {
+        val offen = marketOf("m", 0.5)
+        assertEquals(0.5, Wetten.quoteForPurchase(offen, 0).first!!, 1e-9)
+        assertEquals(Wetten.Fehler.KAUF_NETZ, Wetten.quoteForPurchase(null, 0).second)
+        // Resolved (yes 0.92 in the list, fresh 1.00): no purchase
+        val zu = marketOf("m", 1.0, offen = false, gewonnen = true)
+        assertEquals(Wetten.Fehler.MARKT_ZU, Wetten.quoteForPurchase(zu, 0).second)
+        assertNull(Wetten.quoteForPurchase(zu, 0).first)
+        assertEquals(Wetten.Fehler.KURS, Wetten.quoteForPurchase(offen, 5).second)
     }
 
     @Test
-    fun putCallPasstZurEinordnung() {
+    fun putCallMatchesClassification() {
         fun b(r: Double) = Stimmungsbarometer.putCallBarometer(WeitereQuellen.PutCall(1, null, r, null))!!
         assertEquals(75.0, b(0.5).wert, 1e-9)
         assertEquals(50.0, b(0.65).wert, 1e-9)
         assertEquals(25.0, b(0.8).wert, 1e-9)
-        // Das uebliche Band 0,5 bis 0,8 gibt nie extreme Gier oder Angst; darunter und darueber schon
+        // The usual band 0.5 to 0.8 never gives extreme greed or fear; below and above it does
         for (r in listOf(0.5, 0.53, 0.6, 0.7, 0.79)) {
-            assertEquals(1, WeitereQuellen.putCallLage(r))
+            assertEquals(1, WeitereQuellen.putCallLevel(r))
             assertTrue(b(r).stufe != Stimmungsbarometer.Stufe.EXTREME_GIER && b(r).stufe != Stimmungsbarometer.Stufe.EXTREME_ANGST)
         }
         assertEquals(Stimmungsbarometer.Stufe.EXTREME_GIER, b(0.42).stufe)
@@ -297,109 +297,109 @@ class Fassung073MaerkteTest {
     }
 
     @Test
-    fun boersenfeiertage() {
+    fun exchangeHolidays() {
         val ny = ZoneId.of("America/New_York")
-        fun offen(land: String, datum: LocalDate, h: Int, zone: String) =
-            Boersenzeiten.offen(land, datum.atTime(h, 0).atZone(ZoneId.of(zone)).toInstant())!!
-        // USA: Thanksgiving 2026, Karfreitag, Ersatztag fuer den 4. Juli, Weihnachten; Columbus Day ist Boersentag
-        assertFalse(offen("US", LocalDate.of(2026, 11, 26), 11, "America/New_York"))
-        assertTrue(offen("US", LocalDate.of(2026, 11, 25), 11, "America/New_York"))
-        assertTrue(Boersenzeiten.feiertag("US", LocalDate.of(2026, 4, 3)))
-        assertTrue(Boersenzeiten.feiertag("US", LocalDate.of(2026, 7, 3)))
-        assertTrue(Boersenzeiten.feiertag("US", LocalDate.of(2026, 12, 25)))
-        assertTrue(Boersenzeiten.feiertag("US", LocalDate.of(2026, 1, 1)))
-        assertTrue(Boersenzeiten.feiertag("US", LocalDate.of(2026, 6, 19)))
-        assertFalse(Boersenzeiten.feiertag("US", LocalDate.of(2026, 10, 12)))
-        // Neujahr am Samstag: der Freitag davor bleibt offen
-        assertFalse(Boersenzeiten.feiertag("US", LocalDate.of(2021, 12, 31)))
-        // Offen heisst naechster Beginn: Thanksgiving mittags, naechster Beginn Freitag 9:30
+        fun openOnes(land: String, datum: LocalDate, h: Int, zone: String) =
+            Boersenzeiten.openOnes(land, datum.atTime(h, 0).atZone(ZoneId.of(zone)).toInstant())!!
+        // USA: Thanksgiving 2026, Good Friday, substitute day for 4 July, Christmas; Columbus Day is a trading day
+        assertFalse(openOnes("US", LocalDate.of(2026, 11, 26), 11, "America/New_York"))
+        assertTrue(openOnes("US", LocalDate.of(2026, 11, 25), 11, "America/New_York"))
+        assertTrue(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 4, 3)))
+        assertTrue(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 7, 3)))
+        assertTrue(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 12, 25)))
+        assertTrue(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 1, 1)))
+        assertTrue(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 6, 19)))
+        assertFalse(Boersenzeiten.isHoliday("US", LocalDate.of(2026, 10, 12)))
+        // New Year on Saturday: the Friday before stays open
+        assertFalse(Boersenzeiten.isHoliday("US", LocalDate.of(2021, 12, 31)))
+        // Open means next start: Thanksgiving at noon, next start Friday 9:30
         val s = Boersenzeiten.status("US", LocalDate.of(2026, 11, 26).atTime(12, 0).atZone(ny).toInstant())!!
         assertFalse(s.offen)
         assertEquals(LocalDate.of(2026, 11, 27), s.wechsel.toLocalDate())
-        // Deutschland
-        assertEquals(LocalDate.of(2026, 4, 5), Boersenzeiten.ostern(2026))
-        assertTrue(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 4, 3)))
-        assertTrue(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 4, 6)))
-        assertTrue(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 12, 24)))
-        assertTrue(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 12, 31)))
-        assertFalse(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 10, 3)))
-        assertFalse(Boersenzeiten.feiertag("DE", LocalDate.of(2026, 5, 14)))
-        // Grossbritannien: Boxing Day 2026 faellt auf Samstag, Ersatztag Montag 28.12.; Summer Bank Holiday 31.8.
-        assertTrue(Boersenzeiten.feiertag("GB", LocalDate.of(2026, 12, 28)))
-        assertFalse(Boersenzeiten.feiertag("GB", LocalDate.of(2026, 12, 29)))
-        assertTrue(Boersenzeiten.feiertag("GB", LocalDate.of(2026, 8, 31)))
-        assertTrue(Boersenzeiten.feiertag("GB", LocalDate.of(2026, 5, 25)))
-        // Japan: Fruehlingsanfang 2026 am 20.3., Ersatztag 6.5., Tag zwischen Feiertagen 22.9., Boersenschluss 31.12.
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 3, 20)))
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 5, 6)))
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 9, 22)))
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 12, 31)))
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 1, 2)))
-        assertFalse(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 5, 7)))
-        assertTrue(Boersenzeiten.feiertag("JP", LocalDate.of(2026, 11, 23)))
-        assertTrue(offen("JP", LocalDate.of(2026, 11, 24), 10, "Asia/Tokyo"))
-        assertFalse(offen("JP", LocalDate.of(2026, 11, 23), 10, "Asia/Tokyo"))
+        // Germany
+        assertEquals(LocalDate.of(2026, 4, 5), Boersenzeiten.easterSunday(2026))
+        assertTrue(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 4, 3)))
+        assertTrue(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 4, 6)))
+        assertTrue(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 12, 24)))
+        assertTrue(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 12, 31)))
+        assertFalse(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 10, 3)))
+        assertFalse(Boersenzeiten.isHoliday("DE", LocalDate.of(2026, 5, 14)))
+        // Great Britain: Boxing Day 2026 falls on Saturday, substitute day Monday 28.12.; Summer Bank Holiday 31.8.
+        assertTrue(Boersenzeiten.isHoliday("GB", LocalDate.of(2026, 12, 28)))
+        assertFalse(Boersenzeiten.isHoliday("GB", LocalDate.of(2026, 12, 29)))
+        assertTrue(Boersenzeiten.isHoliday("GB", LocalDate.of(2026, 8, 31)))
+        assertTrue(Boersenzeiten.isHoliday("GB", LocalDate.of(2026, 5, 25)))
+        // Japan: vernal equinox 2026 on 20.3., substitute day 6.5., day between holidays 22.9., exchange closing 31.12.
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 3, 20)))
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 5, 6)))
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 9, 22)))
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 12, 31)))
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 1, 2)))
+        assertFalse(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 5, 7)))
+        assertTrue(Boersenzeiten.isHoliday("JP", LocalDate.of(2026, 11, 23)))
+        assertTrue(openOnes("JP", LocalDate.of(2026, 11, 24), 10, "Asia/Tokyo"))
+        assertFalse(openOnes("JP", LocalDate.of(2026, 11, 23), 10, "Asia/Tokyo"))
         // Euronext
-        assertTrue(Boersenzeiten.feiertag("FR", LocalDate.of(2026, 5, 1)))
-        assertFalse(Boersenzeiten.feiertag("FR", LocalDate.of(2026, 12, 24)))
-        // Ohne Regeln (China): kein Feiertag
-        assertFalse(Boersenzeiten.feiertag("CN", LocalDate.of(2026, 2, 17)))
+        assertTrue(Boersenzeiten.isHoliday("FR", LocalDate.of(2026, 5, 1)))
+        assertFalse(Boersenzeiten.isHoliday("FR", LocalDate.of(2026, 12, 24)))
+        // Without rules (China): no holiday
+        assertFalse(Boersenzeiten.isHoliday("CN", LocalDate.of(2026, 2, 17)))
     }
 
     @Test
-    fun regionenOhneEuropaAlsAuffangbecken() {
+    fun regionsWithoutEuropeAsCatchAll() {
         assertEquals("SCHWELLENLAENDER", app.tryfolio.market.Region.ofCountry("UY"))
         assertEquals("SCHWELLENLAENDER", app.tryfolio.market.Region.ofCountry("IL"))
         assertEquals("EUROPA", app.tryfolio.market.Region.ofCountry("AT"))
         assertEquals("EUROPA", app.tryfolio.market.Region.ofCountry("GG"))
         assertEquals("GLOBAL", app.tryfolio.market.Region.ofCountry("ZZ"))
-        // Jedes Land des Katalogs landet in einer benannten Region ausser GLOBAL
+        // Every country of the catalog ends up in a named region except GLOBAL
         val d = Json { ignoreUnknownKeys = true }.decodeFromString<Catalog.Data>(File(listOf(File("src/main/assets"), File("../app/src/main/assets")).first { it.exists() }, "katalog.json").readText())
         assertTrue(d.aktien.filter { it.c.isNotBlank() }.none { app.tryfolio.market.Region.ofCountry(it.c) == "GLOBAL" })
     }
 
     @Test
-    fun marktphaseOhneBaerenmarktMisstVomTiefDerReihe() {
-        // Reihe steigt von 100 auf 200, ohne je 20 % unter ein Hoch zu fallen
+    fun marketPhaseWithoutBearMarketMeasuresFromSeriesLow() {
+        // Series rises from 100 to 200 without ever falling 20 % below a high
         val kurse = (0 until 100).map { it * 86_400_000L to 100.0 + it }
         val p = Marktphase.phase("x", kurse)!!
         assertEquals(Marktphase.Art.BULLE, p.art)
         assertEquals((199.0 / 100.0 - 1) * 100, p.vomTief, 1e-9)
-        // Reihe beginnt hoch, faellt auf 90 (kein Baer) und steigt auf 120: vom Tief 90, nicht vom Anfang 100
+        // Series starts high, falls to 90 (no bear) and rises to 120: from the low 90, not from the start 100
         val w = (0 until 30).map { it * 86_400_000L to 100.0 - it / 3.0 } + (30 until 100).map { it * 86_400_000L to 90.0 + (it - 30) * 30.0 / 70 }
         val q = Marktphase.phase("x", w)!!
         assertEquals(((90.0 + 69 * 30.0 / 70) / 90.0 - 1) * 100, q.vomTief, 1e-6)
     }
 
-    // ---------------------------------------------------------------- Verlaufsdiagramme
+    // ---------------------------------------------------------------- Trend charts
 
     @Test
-    fun linieErstAbZehnPunkten() {
-        assertEquals(Verlaufsdarstellung.Art.KEINE, Verlaufsdarstellung.art(0))
-        assertEquals(Verlaufsdarstellung.Art.BALKEN, Verlaufsdarstellung.art(2))
-        assertEquals(Verlaufsdarstellung.Art.BALKEN, Verlaufsdarstellung.art(9))
-        assertEquals(Verlaufsdarstellung.Art.LINIE, Verlaufsdarstellung.art(10))
+    fun lineOnlyFromTenPoints() {
+        assertEquals(Verlaufsdarstellung.Art.KEINE, Verlaufsdarstellung.kindFor(0))
+        assertEquals(Verlaufsdarstellung.Art.BALKEN, Verlaufsdarstellung.kindFor(2))
+        assertEquals(Verlaufsdarstellung.Art.BALKEN, Verlaufsdarstellung.kindFor(9))
+        assertEquals(Verlaufsdarstellung.Art.LINIE, Verlaufsdarstellung.kindFor(10))
     }
 
     @Test
-    fun aufloesungJeZeitraum() {
-        assertEquals(app.tryfolio.data.Range.D1, Verlaufsdarstellung.rangeFuer(1))
-        assertEquals(app.tryfolio.data.Range.W1, Verlaufsdarstellung.rangeFuer(7))
-        assertEquals(app.tryfolio.data.Range.M1, Verlaufsdarstellung.rangeFuer(30))
-        assertEquals(app.tryfolio.data.Range.M3, Verlaufsdarstellung.rangeFuer(91))
-        assertEquals(app.tryfolio.data.Range.M6, Verlaufsdarstellung.rangeFuer(182))
-        assertEquals(app.tryfolio.data.Range.Y1, Verlaufsdarstellung.rangeFuer(365))
-        assertEquals(24, Verlaufsdarstellung.korbAnzahl(1))
-        assertEquals(28, Verlaufsdarstellung.korbAnzahl(7))
-        assertEquals(30, Verlaufsdarstellung.korbAnzahl(30))
-        // Jeder gewaehlte Zeitraum der Trends hat mindestens zehn Punkte oder Koerbe
-        for (tage in listOf(1, 7, 30, 91, 182, 365)) assertTrue(tage.toString(), Verlaufsdarstellung.korbAnzahl(tage) >= 24 || tage > 30)
+    fun resolutionPerPeriod() {
+        assertEquals(app.tryfolio.data.Range.D1, Verlaufsdarstellung.rangeForDays(1))
+        assertEquals(app.tryfolio.data.Range.W1, Verlaufsdarstellung.rangeForDays(7))
+        assertEquals(app.tryfolio.data.Range.M1, Verlaufsdarstellung.rangeForDays(30))
+        assertEquals(app.tryfolio.data.Range.M3, Verlaufsdarstellung.rangeForDays(91))
+        assertEquals(app.tryfolio.data.Range.M6, Verlaufsdarstellung.rangeForDays(182))
+        assertEquals(app.tryfolio.data.Range.Y1, Verlaufsdarstellung.rangeForDays(365))
+        assertEquals(24, Verlaufsdarstellung.bucketCount(1))
+        assertEquals(28, Verlaufsdarstellung.bucketCount(7))
+        assertEquals(30, Verlaufsdarstellung.bucketCount(30))
+        // Every selected period of the trends has at least ten points or buckets
+        for (tage in listOf(1, 7, 30, 91, 182, 365)) assertTrue(tage.toString(), Verlaufsdarstellung.bucketCount(tage) >= 24 || tage > 30)
     }
 
     @Test
-    fun beitraegeInKoerben() {
+    fun postsInBuckets() {
         val zeiten = listOf(JETZT - 30 * 60_000L, JETZT - 90 * 60_000L, JETZT - 100 * 60_000L, JETZT - 25 * STUNDE, JETZT + 1)
-        val k = Verlaufsdarstellung.koerbe(zeiten, JETZT, 24, STUNDE)
+        val k = Verlaufsdarstellung.bucketIndices(zeiten, JETZT, 24, STUNDE)
         assertEquals(24, k.size)
         assertEquals(1, k[23])
         assertEquals(2, k[22])
@@ -407,45 +407,45 @@ class Fassung073MaerkteTest {
     }
 
     @Test
-    fun kursAufVortagesschlussBezogen() {
-        // Tagesschluesse 100 und 110, aktueller Kurs 220 in anderer Waehrung: Vortagesschluss entsprechend 200
+    fun priceRelativeToPreviousClose() {
+        // Daily closes 100 and 110, current price 220 in another currency: previous day's close correspondingly 200
         val taeglich = listOf(Candle(0, 100.0, 100.0, 100.0, 100.0), Candle(1, 110.0, 110.0, 110.0, 110.0))
-        assertEquals(200.0, Verlaufsdarstellung.vortagesschluss(taeglich, 220.0)!!, 1e-9)
-        assertNull(Verlaufsdarstellung.vortagesschluss(taeglich.take(1), 220.0))
+        assertEquals(200.0, Verlaufsdarstellung.previousDayClose(taeglich, 220.0)!!, 1e-9)
+        assertNull(Verlaufsdarstellung.previousDayClose(taeglich.take(1), 220.0))
         val k = listOf(1000L to 200.0, 2000L to 210.0, 3000L to 220.0).map { Candle(it.first, it.second, it.second, it.second, it.second) }
-        val v = Verlaufsdarstellung.verlauf(k, 0L, 200.0)
+        val v = Verlaufsdarstellung.historyOf(k, 0L, 200.0)
         assertEquals(listOf(1000.0, 1050.0, 1100.0), v.map { it.second })
-        // Ohne Bezug gilt der erste Kurs des Zeitraums, Kerzen davor zaehlen nicht
-        assertEquals(1000.0, Verlaufsdarstellung.verlauf(k, 1500L, null).first().second, 1e-9)
+        // Without a reference the first price of the period applies, candles before it do not count
+        assertEquals(1000.0, Verlaufsdarstellung.historyOf(k, 1500L, null).first().second, 1e-9)
     }
 
     @Test
-    fun beginnDerSitzung() {
+    fun sessionStart() {
         fun c(t: Long) = Candle(t, 1.0, 1.0, 1.0, 1.0)
-        // Gestern 14 bis 21 Uhr, heute ab 14 Uhr (Luecke ueber sechs Stunden): beim Tag zaehlt nur heute
+        // Yesterday 14 to 21 o'clock, today from 14 o'clock (gap of over six hours): for the day only today counts
         val gestern = (14..21).map { c(it * STUNDE) }
         val heute = (38..41).map { c(it * STUNDE) }
-        assertEquals(38 * STUNDE, Verlaufsdarstellung.beginn(gestern + heute, 1))
-        assertEquals(41 * STUNDE - 7 * 24 * STUNDE, Verlaufsdarstellung.beginn(gestern + heute, 7))
+        assertEquals(38 * STUNDE, Verlaufsdarstellung.startOf(gestern + heute, 1))
+        assertEquals(41 * STUNDE - 7 * 24 * STUNDE, Verlaufsdarstellung.startOf(gestern + heute, 7))
     }
 
     @Test
-    fun gemeinsameZeitachseKursUndErwaehnungen() {
+    fun sharedTimeAxisForPriceAndMentions() {
         val start = 1_000_000L
-        // Sieben Tagesbalken ab start: Zeitpunkt in den Korb, ausserhalb null
+        // Seven daily bars from start: point in time into the bucket, outside null
         val tag = 86_400_000L
-        assertEquals(0, Verlaufsdarstellung.korbVon(start, start, tag, 7))
-        assertEquals(3, Verlaufsdarstellung.korbVon(start + 3 * tag + 5, start, tag, 7))
-        assertEquals(6, Verlaufsdarstellung.korbVon(start + 7 * tag - 1, start, tag, 7))
-        assertNull(Verlaufsdarstellung.korbVon(start + 7 * tag, start, tag, 7))
-        assertNull(Verlaufsdarstellung.korbVon(start - 1, start, tag, 7))
-        // Naechster Kurspunkt zu einer Stelle der Achse
-        assertEquals(1, Verlaufsdarstellung.naechster(listOf(0L, 100L, 300L), 160L))
-        assertEquals(2, Verlaufsdarstellung.naechster(listOf(0L, 100L, 300L), 250L))
-        assertNull(Verlaufsdarstellung.naechster(emptyList(), 5L))
+        assertEquals(0, Verlaufsdarstellung.bucketOf(start, start, tag, 7))
+        assertEquals(3, Verlaufsdarstellung.bucketOf(start + 3 * tag + 5, start, tag, 7))
+        assertEquals(6, Verlaufsdarstellung.bucketOf(start + 7 * tag - 1, start, tag, 7))
+        assertNull(Verlaufsdarstellung.bucketOf(start + 7 * tag, start, tag, 7))
+        assertNull(Verlaufsdarstellung.bucketOf(start - 1, start, tag, 7))
+        // Nearest price point to a position of the axis
+        assertEquals(1, Verlaufsdarstellung.nextOne(listOf(0L, 100L, 300L), 160L))
+        assertEquals(2, Verlaufsdarstellung.nextOne(listOf(0L, 100L, 300L), 250L))
+        assertNull(Verlaufsdarstellung.nextOne(emptyList(), 5L))
     }
 
-    // ---------------------------------------------------------------- Stichprobe
+    // ---------------------------------------------------------------- Sample
 
     private val STICHPROBE_DE: List<Pair<String, Set<String>>> = listOf(
         "LYFT INC. AKTIE" to setOf(),

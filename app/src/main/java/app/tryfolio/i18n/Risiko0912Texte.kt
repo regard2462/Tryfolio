@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026 (0.88): Risikofaktoren im Vergleich zum Vorjahr (Blatt mit den SEC-Meldungen). Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht die Schluessel beider Sprachen.
+// Texts of 09.12.2026 (0.88): risk factors compared with the previous year (sheet with the SEC filings). One key per text,
+// placeholders {0}, {1}; the test compares the keys of both languages.
 internal object Risiko0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object Risiko0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "rv.zeile" to "Risikofaktoren im Vergleich zum Vorjahr",

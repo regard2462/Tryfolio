@@ -2,20 +2,20 @@ package app.tryfolio.i18n
 
 import app.tryfolio.engine.NewsThemen.Thema
 
-// Texte der Themen-Marken in den Nachrichten (0.81), Deutsch und Englisch. Ein Name je Thema: Marke an der Meldung,
-// Filterblatt und Pille tragen denselben Namen (name ist nur ein anderer Zugang zu marke).
+// Texts of the topic tags in the news (0.81), German and English. One name per topic: tag on the item,
+// filter sheet and pill carry the same name (name is just another access to marke).
 internal object NewsThemenTexte {
 
-    fun marke(deutsch: Boolean, t: Thema): String = (if (deutsch) MARKE_DE else MARKE_EN).getValue(t)
+    fun markOf(deutsch: Boolean, t: Thema): String = (if (deutsch) MARKE_DE else MARKE_EN).getValue(t)
 
-    fun name(deutsch: Boolean, t: Thema): String = marke(deutsch, t)
+    fun name(deutsch: Boolean, t: Thema): String = markOf(deutsch, t)
 
     fun filter(deutsch: Boolean): String = if (deutsch) "Themen" else "Topics"
 
-    fun alle(deutsch: Boolean): String = if (deutsch) "Alle Themen" else "All topics"
+    fun allOf(deutsch: Boolean): String = if (deutsch) "Alle Themen" else "All topics"
 
-    // Themenbündel der Quellen: Name und die Quellen darin (Eigennamen, in beiden Sprachen gleich)
-    fun buendel(deutsch: Boolean): String = if (deutsch) "Chips und KI" else "Chips and AI"
+    // Topic bundles of the sources: name and the sources in it (proper names, identical in both languages)
+    fun companyBundle(deutsch: Boolean): String = if (deutsch) "Chips und KI" else "Chips and AI"
 
     const val buendelQuellen = "IEEE Spectrum, BBC, CNBC, The Guardian"
 

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Steckbriefe von Analysesystemen (0.83): Entwickler, Zweck, Aussagekraft, Grenzen und Beschriftung der Grafiken.
-// Zahlen und Aussagen nach der Recherche vom 23.11.2026, eigene Worte. Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of the fact sheets on analysis systems (0.83): developer, purpose, informative value, limits and labeling of the charts.
+// Figures and statements according to the research of 23.11.2026, own words. One key per text, placeholders {0}, {1}.
 internal object Steckbrief083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,9 +14,9 @@ internal object Steckbrief083Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun hat(key: String): Boolean = (if (I18n.lang == Lang.DE) DE else EN).containsKey(key)
+    fun hasEntry(key: String): Boolean = (if (I18n.lang == Lang.DE) DE else EN).containsKey(key)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "levermann.name" to "Levermann-Punkte",

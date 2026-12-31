@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Tests fuer tools/daten/alles_aktualisieren.py (python -I tools/daten/test_alles_aktualisieren.py).
+"""Tests for tools/daten/alles_aktualisieren.py (python -I tools/daten/test_alles_aktualisieren.py).
 
-Alles laeuft in einem Wegwerf-Ordner mit nachgebildeten Erzeugern; es gibt keinen Netzabruf, und das echte manifest.py
-wird nicht angefasst (der Nachlauf zeigt auf ein Skript, das nur seine Aufrufe notiert).
+Everything runs in a throwaway folder with mock generators; there is no network fetch, and the real manifest.py
+is not touched (the follow-up points to a script that only records its calls).
 """
 import contextlib
 import io
@@ -120,9 +120,9 @@ class Basis(unittest.TestCase):
 
 class Trocken(Basis):
     def test_zeigt_faelliges_und_schreibt_nichts(self):
-        self.datei("a.json", "2026-10-01", 10)  # 48 Tage alt, Turnus 7: faellig
-        self.datei("b.json", "2026-11-17", 10)  # 1 Tag alt, Turnus 7: nicht faellig
-        self.datei("c.json", "2026-01-01", 10)  # Handpflege
+        self.datei("a.json", "2026-10-01", 10)  # 48 days old, cycle 7: due
+        self.datei("b.json", "2026-11-17", 10)  # 1 day old, cycle 7: not due
+        self.datei("c.json", "2026-01-01", 10)  # Manual maintenance
         self.manifest({"a.json": "2026-10-01", "b.json": "2026-11-17", "c.json": "2026-01-01"})
         vorher = self.baum()
         code, text = self.starte(
@@ -132,7 +132,7 @@ class Trocken(Basis):
         self.assertRegex(text, r"a\s+Stand 2026-10-01, 48 Tage alt")
         self.assertRegex(text, r"b\s+Stand 2026-11-17")
         self.assertRegex(text, r"c\s+Handpflege")
-        # nichts geschrieben: weder Dateien noch Zwischenspeicher noch Aufrufe der Erzeuger
+        # nothing written: neither files nor cache nor generator calls
         self.assertEqual(vorher, self.baum())
         self.assertFalse(os.path.exists(self.zw))
         self.assertEqual(self.aufrufe("erzeuger_aufrufe.txt"), [])
@@ -159,7 +159,7 @@ class Lauf(Basis):
         self.assertEqual(neu["stand"], "2026-11-18")
         self.assertEqual(len(neu["liste"]), 12)
         self.assertEqual(self.aufrufe("manifest_aufrufe.txt"), ["bauen"])
-        # Abrufzaehler der Stufe
+        # Fetch counter of the stage
         self.assertIn("beispiel.test: 7", text)
 
     def test_signieren_ist_ein_eigener_schalter(self):
@@ -215,7 +215,7 @@ class Lauf(Basis):
         finally:
             os.environ.pop("SEC_KENNUNG", None)
         self.assertEqual(self.aufrufe("erzeuger_aufrufe.txt"), ["app/src/main/assets/s.json ok kennung=ja"])
-        # Die Kennung steht nie im Bericht
+        # The identifier is never in the report
         self.assertNotIn("Beispiel-Kennung", text)
 
 
@@ -227,7 +227,7 @@ class Pruefung(Basis):
         self.assertEqual(code, 1)
         self.assertIn("gefallen (mehr als 30 Prozent)", text)
         self.assertEqual(les(p), alt)
-        # Manifest sieht davon nichts
+        # The manifest sees nothing of it
         self.assertEqual(self.aufrufe("manifest_aufrufe.txt"), [])
 
     def test_knapp_unter_der_grenze_ist_erlaubt(self):
@@ -283,7 +283,7 @@ class Sperre(Basis):
         self.assertEqual(code, 3)
         self.assertIn("Gesperrt (1):", text)
         self.assertIn("Quelle in diesem Lauf gesperrt: x.test", text)
-        # a wurde nicht wiederholt, b nicht gestartet, c an anderem Host laeuft
+        # a was not repeated, b not started, c running on a different host
         aufr = self.aufrufe("erzeuger_aufrufe.txt")
         self.assertEqual(len([a for a in aufr if "a.json" in a]), 1)
         self.assertEqual(len([a for a in aufr if "b.json" in a]), 0)
@@ -306,7 +306,7 @@ class Einchecken(Basis):
         self.assertEqual(self.git("init", "-q").returncode, 0)
         self.git("add", "-A")
         self.assertEqual(self.git("commit", "-q", "-m", "start").returncode, 0)
-        # fremde, schon vorgemerkte Aenderung darf nicht mit hinein
+        # a foreign, already staged change must not get in with it
         with open(os.path.join(self.w, "fremd.txt"), "w") as f:
             f.write("x")
         self.git("add", "fremd.txt")
@@ -327,14 +327,14 @@ class Einchecken(Basis):
 
 
 class Erzeugerliste(unittest.TestCase):
-    """Die echte erzeuger.json deckt jede Datei aus dateien.json genau einmal ab und benutzt nur bekannte Platzhalter."""
+    """The real erzeuger.json covers every file from dateien.json exactly once and uses only known placeholders."""
 
     def test_echte_liste(self):
         wurzel = aa.WURZEL_STANDARD
         erz = aa.json_laden(os.path.join(wurzel, "tools", "daten", "erzeuger.json"))
         dateien = aa.json_laden(os.path.join(wurzel, "tools", "daten", "dateien.json"))
         self.assertEqual(aa.validiere(erz, dateien), [])
-        # kein Befehl enthaelt eine feste Kennung oder Adresse
+        # no command contains a fixed identifier or address
         text = json.dumps(erz)
         self.assertNotIn("@", text.replace("contact@example.org", ""))
 

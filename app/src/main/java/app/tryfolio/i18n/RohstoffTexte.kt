@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Erklaerungen zu Rohstoffen fuer die Wertpapierseite: je Rohstoff vier Abschnitte (was es ist, was den Preis
-// bewegt, wie man anlegt, ausserdem). Schluessel aus engine/Rohstoffe.kt. Die App erklaert, sie beraet nicht.
+// Explanations of commodities for the security page: per commodity four sections (what it is, what moves the
+// price, how to invest, in addition). Keys from engine/Rohstoffe.kt. The app explains, it does not advise.
 internal object RohstoffTexteDe {
     val TITEL = listOf("Was es ist", "Was den Preis bewegt", "So legt man an", "Außerdem")
 

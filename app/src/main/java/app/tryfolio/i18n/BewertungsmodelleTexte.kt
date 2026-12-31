@@ -1,8 +1,8 @@
 package app.tryfolio.i18n
 
-// Texte zur Bewertung nach Modellen (engine/Bewertungsmodelle.kt), 0.81. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
-// Schluessel: m.<MODELL> Name, e.<MODELL> ein Satz, r.<MODELL> Rechnung, q.<MODELL> Quelle, a.<ART> Name einer Annahme,
-// g.<GRUND> was fehlt.
+// Texts on valuation by models (engine/Bewertungsmodelle.kt), 0.81. One key per text, placeholders {0}, {1} for values.
+// Keys: m.<MODELL> name, e.<MODELL> one sentence, r.<MODELL> calculation, q.<MODELL> source, a.<ART> name of an assumption,
+// g.<GRUND> what is missing.
 internal object BewertungsmodelleTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,20 +11,20 @@ internal object BewertungsmodelleTexte {
         return t
     }
 
-    // Waage als Zahl mit Vorzeichen (echtes Minuszeichen)
-    fun waageZahl(w: Int): String = when {
+    // Scale as a number with sign (true minus sign)
+    fun balanceNumber(w: Int): String = when {
         w > 0 -> "+$w"
         w < 0 -> "−${-w}"
         else -> "0"
     }
 
-    // Rechenweg der Einstufung als Zeilen fuer Blatt und Bericht. median und kurs: fertige Geldtexte; waageStufe: Wort der
-    // Waage; pct: Prozent ohne, vz: mit Vorzeichen; num: Zahl mit einer Nachkommastelle.
-    fun herleitung(
+    // Calculation steps of the classification as lines for sheet and report. median and kurs: finished money texts; waageStufe: word of the
+    // scale; pct: percent without, vz: with sign; num: number with one decimal place.
+    fun ratingDerivation(
         deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, median: String, kurs: String, waageStufe: String?,
         pct: (Double) -> String, vz: (Double) -> String, num: (Double) -> String,
-        // Streuung der Modellwerte (Faktor) und was der Median allein ergaebe, wenn der Bericht "Uneinheitlich" zeigt: dann endet die
-        // Herleitung darauf und nennt keine Einstufung (Unterbewertet, Fair bewertet, Überbewertet) als Ergebnis
+        // Spread of the model values (factor) and what the median alone would give if the report shows "Uneinheitlich": then the
+        // derivation ends there and names no classification (Unterbewertet, Fair bewertet, Überbewertet) as the result
         uneinheitlich: Pair<Double, String>? = null,
     ): List<String> {
         val h = g.herleitung ?: return emptyList()
@@ -39,9 +39,9 @@ internal object BewertungsmodelleTexte {
         val w = h.waage
         aus += when {
             w == null -> t("herl.ohneWaage")
-            kotlin.math.abs(h.schub) < 0.05 -> t("herl.waageNull", waageZahl(w), waageStufe.orEmpty())
+            kotlin.math.abs(h.schub) < 0.05 -> t("herl.waageNull", balanceNumber(w), waageStufe.orEmpty())
             else -> t(
-                if (h.schub > 0) "herl.waageSenkt" else "herl.waageHebt", waageZahl(w), waageStufe.orEmpty(), num(kotlin.math.abs(h.schub)),
+                if (h.schub > 0) "herl.waageSenkt" else "herl.waageHebt", balanceNumber(w), waageStufe.orEmpty(), num(kotlin.math.abs(h.schub)),
                 vz(h.kaufenAb), vz(h.verkaufenUnter),
             )
         }
@@ -52,20 +52,20 @@ internal object BewertungsmodelleTexte {
         if (h.spanne != 0) aus += app.tryfolio.i18n.Bewertung086Texte.text(
             deutsch, if (h.spanne > 0) "herl.spanne.ueber" else "herl.spanne.unter", g.anzahl.toString(), pct(app.tryfolio.engine.Bewertungsmodelle.SPANNE_MARGE_MIN),
         )
-        if (h.falle) aus += t("herl.falle", waageZahl(app.tryfolio.engine.Bewertungsmodelle.WAAGE_FALLE))
+        if (h.falle) aus += t("herl.falle", balanceNumber(app.tryfolio.engine.Bewertungsmodelle.WAAGE_FALLE))
         if (h.bankFalle) aus += t("herl.bank")
         aus += t("herl.ergebnis", t("stufe." + h.ergebnis.name))
         return aus
     }
 
-    // Kurze Zeile unter dem Titel der Herleitung
-    fun herleitungKurz(deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, vz: (Double) -> String): String? {
+    // Short line below the title of the derivation
+    fun shortDerivation(deutsch: Boolean, g: app.tryfolio.engine.Bewertungsmodelle.Gesamt, vz: (Double) -> String): String? {
         val h = g.herleitung ?: return null
-        return h.waage?.let { text(deutsch, "herl.kurz", listOf(vz(h.marge), waageZahl(it))) } ?: text(deutsch, "herl.kurzOhne", listOf(vz(h.marge)))
+        return h.waage?.let { text(deutsch, "herl.kurz", listOf(vz(h.marge), balanceNumber(it))) } ?: text(deutsch, "herl.kurzOhne", listOf(vz(h.marge)))
     }
 
-    // Grenzen der Methode als Zeilen; pct formatiert die Obergrenze des Wachstums
-    fun grenzen(deutsch: Boolean, pct: (Double) -> String): List<String> =
+    // Limits of the method as lines; pct formats the upper limit of growth
+    fun boundsOf(deutsch: Boolean, pct: (Double) -> String): List<String> =
         (1..10).map {
             text(
                 deutsch, "grenzen.$it",
@@ -73,8 +73,8 @@ internal object BewertungsmodelleTexte {
             )
         }
 
-    // Satz zur Einordnung: was sie nicht bedeutet
-    fun grenzeKurz(deutsch: Boolean, e: app.tryfolio.engine.Bewertungsmodelle.Einordnung?): String = text(
+    // Sentence for context: what it does not mean
+    fun shortLimitText(deutsch: Boolean, e: app.tryfolio.engine.Bewertungsmodelle.Einordnung?): String = text(
         deutsch,
         when (e) {
             app.tryfolio.engine.Bewertungsmodelle.Einordnung.UEBERBEWERTET -> "grenzen.ueber"
@@ -83,8 +83,8 @@ internal object BewertungsmodelleTexte {
         },
     )
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Bewertung nach Modellen",
@@ -97,7 +97,7 @@ internal object BewertungsmodelleTexte {
         "kursziel" to "Modellwert (Median) {0}",
         "stufeZeile" to "Einstufung",
         "keineBeratung" to "Keine Anlageberatung",
-        "regel" to "Die Einstufung nutzt feste Regeln auf Basis der Sicherheitsmarge. Sie zeigt, wie viel Prozent der Kurs unter dem mittleren Modellwert (Median) liegt:\n• Ab {0}: Unterbewertet\n• {1} bis unter {0}: Fair bewertet\n• Unter {1}: Überbewertet\n\nDie Pro-und-Kontra-Waage verschiebt diese Grenzen um bis zu {2} Prozentpunkte. +100 senkt die Hürde für Unterbewertet, −100 hebt beide an. Die Grenze für Überbewertet sinkt nie unter den Grundwert. Bei {3} oder weniger gibt es höchstens Fair bewertet.\n\nEinzelmodelle nutzen nur die Grundgrenzen. Das Kursziel ist der Median ohne Net-Net.",
+        "regel" to "Die Einstufung nutzt feste Regeln auf Basis der Sicherheitsmarge. Sie zeigt, wie viel Prozent der Kurs unter dem mittleren Modellwert (Median) liegt:\n• Ab {0}: Unterbewertet\n• {1} bis unter {0}: Fair bewertet\n• Unter {1}: Überbewertet\n\nDie Pro-und-Kontra-Waage verschiebt diese Grenzen um bis zu {2} Prozentpunkte. +100 senkt die Hürde für Unterbewertet, −100 hebt beide an. Die Grenze für Überbewertet sinkt nie unter den Grundwert. Bei {3} oder weniger gibt es höchstens Fair bewertet.\n\nEinzelmodelle nutzen nur die Grundgrenzen. Das Kursziel ist der Median ohne Net-Net.\n\nDie Modelle rechnen vorsichtig: Bei großen US-Aktien lag der Kurs von 2012 bis 2025 im Mittel {4} über dem Modellwert. Daran sind die Grenzen angepasst.",
         "herl.titel" to "So entsteht die Einstufung",
         "herl.modelle" to "{0} Modelle mit Wert. Der mittlere (Median) ist {1}.",
         "herl.marge" to "Sicherheitsmarge {0}: Kurs {1} gegen Median {2}",
@@ -154,7 +154,7 @@ internal object BewertungsmodelleTexte {
         "quelle" to "Quelle: {0}",
         "annahmen" to "Annahmen, Faustwerte der App",
         "jahre" to "{0} Jahre",
-        "info" to "Jedes Modell schätzt einen fairen Preis je Aktie aus Bilanzen, Zinsen und Kurshistorie.\n• Spanne: mittlere Hälfte der Modellwerte (bei unter vier Modellen alle)\n• Median: mittlerer Wert als Orientierung\n• Sicherheitsmarge: Abstand des Kurses unter dem Median (Graham)\n• Net-Net: reine Untergrenze, zählt nicht zur Spanne\n\nModellrechnungen auf Annahmen, keine Prognose und keine Anlageberatung. Bei Banken und Versicherern zählen nur Gewinn-, Buchwert- und Dividendenmodelle, bei REITs nur DCF, Dividende und Residualeinkommen.",
+        "info" to "Jedes Modell schätzt einen fairen Preis je Aktie aus Bilanzen, Zinsen und Kurshistorie.\n• Spanne: mittlere Hälfte der Modellwerte (bei unter vier Modellen alle)\n• Median: mittlerer Wert als Orientierung. Ähnliche Modelle bilden Gruppen (Gewinn, Firmenwert, Cashflow, Rendite, Umsatz, Dividende). In einer großen Gruppe zählt jedes Modell weniger\n• Ausreißer: Ein Modellwert zählt höchstens mit dem Fünffachen und mindestens mit einem Fünftel des Kurses\n• Sicherheitsmarge: Abstand des Kurses unter dem Median (Graham)\n• Net-Net: reine Untergrenze, zählt nicht zur Spanne\n\nModellrechnungen auf Annahmen, keine Prognose und keine Anlageberatung. Bei Banken und Versicherern zählen nur Gewinn-, Buchwert- und Dividendenmodelle, bei REITs nur DCF, Dividende und Residualeinkommen.",
         "q.titel" to "Qualitätsprüfung",
         "q.f" to "Piotroski {0} von 9",
         "q.z.SICHER" to "Altman sicher",
@@ -186,7 +186,7 @@ internal object BewertungsmodelleTexte {
         "e.KUV_HISTORIE" to "Umsatz je Aktie mal dem KUV, das die Firma früher im Schnitt hatte.",
         "e.KGV_BRANCHE" to "Gewinn je Aktie mal das KGV der Branche.",
         "e.NETNET" to "Was nach Abzug aller Schulden vom Umlaufvermögen bleibt. Eine Untergrenze.",
-        "r.DCF" to "Start ist der mittlere freie Cashflow der letzten drei Jahre. Er wächst fünf Jahre wie bisher, flacht fünf Jahre auf das Dauerwachstum ab und läuft dann ewig weiter. Abgezinst wird mit den Eigenkapitalkosten, 7 bis 15 %: sicherer Zins der Handelswährung plus Aktienrisikoprämie (fest 5 %) mal Beta plus Länderprämie. Der Cashflow ist schon nach Zinsen. Deshalb zählen die Schulden nicht noch einmal. Dazu kommt die Kasse je Aktie.",
+        "r.DCF" to "Start ist der mittlere freie Cashflow der letzten drei Jahre. Er wächst fünf Jahre wie bisher (sinken Gewinn und Umsatz, schrumpft er um bis zu 5 % im Jahr und wächst danach nicht mehr), flacht fünf Jahre auf das Dauerwachstum ab und läuft dann ewig weiter. Abgezinst wird mit den Eigenkapitalkosten, 7 bis 15 %: sicherer Zins der Handelswährung plus Aktienrisikoprämie (fest 5 %) mal Beta plus Länderprämie. Der Cashflow ist schon nach Zinsen. Deshalb zählen die Schulden nicht noch einmal. Dazu kommt die Kasse je Aktie.",
         "r.GRAHAM_ZAHL" to "Wurzel aus 22,5 mal Gewinn je Aktie mal Buchwert je Aktie. 22,5 ist KGV 15 mal KBV 1,5.",
         "r.GRAHAM_FORMEL" to "Gewinn je Aktie mal (8,5 plus 2 mal Wachstum) mal 4,4, geteilt durch den aktuellen Zins. 4,4 war 1962 der Zins von AAA-Anleihen. Aktuell heißt: zehnjährige Staatsanleihe der Handelswährung (USD, EUR und einige weitere) plus 1 Punkt. Ohne solchen Zins entfällt die Zeile. Wachstum aus den letzten Jahren, höchstens 15 %. Zählt nicht in die Spanne.",
         "r.EPV" to "Dauerhafter Gewinn nach Steuern, geteilt durch die Kapitalkosten (WACC aus Zins, Beta, Länderrisiko, Schulden), plus Kasse, minus Schulden, je Aktie. Gewinn ist die mittlere EBIT-Marge (Betriebsgewinn je Umsatz) der letzten bis zu fünf Jahre mal Umsatz des letzten Jahres.",
@@ -283,7 +283,7 @@ internal object BewertungsmodelleTexte {
         "kursziel" to "Model value (median) {0}",
         "stufeZeile" to "Rating",
         "keineBeratung" to "Not investment advice",
-        "regel" to "The rating uses fixed rules based on the margin of safety. It shows by how many percent the price lies below the middle model value (median):\n• From {0}: Undervalued\n• {1} to below {0}: Fairly valued\n• Below {1}: Overvalued\n\nThe pros-and-cons balance shifts these limits by up to {2} percentage points. +100 lowers the bar for Undervalued, −100 raises both. The limit for Overvalued never falls below the base value. At {3} or lower the rating is at most Fairly valued.\n\nSingle models use only the base limits. The price target is the median without net-net.",
+        "regel" to "The rating uses fixed rules based on the margin of safety. It shows by how many percent the price lies below the middle model value (median):\n• From {0}: Undervalued\n• {1} to below {0}: Fairly valued\n• Below {1}: Overvalued\n\nThe pros-and-cons balance shifts these limits by up to {2} percentage points. +100 lowers the bar for Undervalued, −100 raises both. The limit for Overvalued never falls below the base value. At {3} or lower the rating is at most Fairly valued.\n\nSingle models use only the base limits. The price target is the median without net-net.\n\nThe models are cautious: for large US stocks from 2012 to 2025 the price was {4} above the model value on average. The limits are adjusted to that.",
         "herl.titel" to "How the rating comes about",
         "herl.modelle" to "{0} models have a value. The middle one (median) is {1}.",
         "herl.marge" to "Margin of safety {0}: price {1} against median {2}",
@@ -340,7 +340,7 @@ internal object BewertungsmodelleTexte {
         "quelle" to "Source: {0}",
         "annahmen" to "Assumptions, rules of thumb of the app",
         "jahre" to "{0} years",
-        "info" to "Each model estimates a fair price per share from financial statements, interest rates and price history.\n• Range: middle half of the model values (all of them with fewer than four models)\n• Median: middle value as a guide\n• Margin of safety: how far the price lies below the median (Graham)\n• Net-net: a pure floor, not part of the range\n\nModel calculations rest on assumptions and are no forecast or investment advice. For banks and insurers only earnings, book value and dividend models count, for REITs only DCF, dividend and residual income.",
+        "info" to "Each model estimates a fair price per share from financial statements, interest rates and price history.\n• Range: middle half of the model values (all of them with fewer than four models)\n• Median: middle value as a guide. Similar models form groups (earnings, company value, cash flow, return, revenue, dividend). In a large group each model counts less\n• Outliers: a model value counts with at most five times and at least one fifth of the price\n• Margin of safety: how far the price lies below the median (Graham)\n• Net-net: a pure floor, not part of the range\n\nModel calculations rest on assumptions and are no forecast or investment advice. For banks and insurers only earnings, book value and dividend models count, for REITs only DCF, dividend and residual income.",
         "q.titel" to "Quality check",
         "q.f" to "Piotroski {0} of 9",
         "q.z.SICHER" to "Altman safe",
@@ -372,7 +372,7 @@ internal object BewertungsmodelleTexte {
         "e.KUV_HISTORIE" to "Sales per share times the P/S it had on average in past years.",
         "e.KGV_BRANCHE" to "Earnings per share times the industry P/E.",
         "e.NETNET" to "What remains of current assets after all liabilities. A floor.",
-        "r.DCF" to "Start is the average free cash flow of the last three years. It grows at the past rate for five years, fades to the long-term growth over five more and then runs forever. Discounted at the cost of equity, 7 to 15%: risk-free rate of the trading currency plus equity risk premium (5% fixed) times beta plus country premium. The cash flow is after interest, so debt is not deducted again. Cash per share is added.",
+        "r.DCF" to "Start is the average free cash flow of the last three years. It grows at the past rate for five years (if earnings and revenue fall, it shrinks by up to 5% a year and does not grow afterwards), fades to the long-term growth over five more and then runs forever. Discounted at the cost of equity, 7 to 15%: risk-free rate of the trading currency plus equity risk premium (5% fixed) times beta plus country premium. The cash flow is after interest, so debt is not deducted again. Cash per share is added.",
         "r.GRAHAM_ZAHL" to "Square root of 22.5 times earnings per share times book value per share. 22.5 is a P/E of 15 times a P/B of 1.5.",
         "r.GRAHAM_FORMEL" to "Earnings per share times (8.5 plus 2 times growth) times 4.4, divided by the current yield. 4.4 was the AAA bond yield in 1962. Current means the 10-year government bond yield of the trading currency (USD, EUR and a few others) plus 1 point. Without such a yield the row is left out. Growth from past years, at most 15%. Not part of the range.",
         "r.EPV" to "Lasting after-tax earnings divided by the cost of capital (WACC from interest rates, beta, country risk and debt), plus cash, minus debt, all per share. The earnings are the average EBIT margin of up to five years times last year's revenue.",

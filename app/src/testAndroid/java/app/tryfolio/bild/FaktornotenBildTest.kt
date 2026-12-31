@@ -9,19 +9,19 @@ import app.tryfolio.engine.Faktornoten.Grund
 import app.tryfolio.engine.Faktornoten.Hinweis
 import app.tryfolio.engine.Faktornoten.Kz
 import app.tryfolio.engine.Faktornoten.Note
-import app.tryfolio.ui.FaktornotenInhalt
+import app.tryfolio.ui.FactorGradesContent
 import org.junit.Test
 
 /*
- * Blatt der Faktornoten (FaktornotenBlatt.kt) mit festen, erfundenen Ergebnissen: fuenf Faktornoten, davon eine ohne Note,
- * und vier Dividendennoten mit Hinweis auf eine moegliche Dividendenfalle. Zwei Noten sind aufgeklappt.
- * Referenzbild fuer Deutsch hell und dunkel bei Schrift 1,0 und fuer Deutsch hell bei Schrift 2,0, die uebrigen Varianten werden geprueft.
+ * Sheet of the factor grades (FaktornotenBlatt.kt) with fixed, made-up results: five factor grades, one of them without a grade,
+ * and four dividend grades with a warning of a possible dividend trap. Two grades are expanded.
+ * Reference image for German light and dark at font scale 1.0 and for German light at font scale 2.0, the other variants are checked.
  */
 class FaktornotenBildTest : BildTestBasis() {
 
     private fun kz(k: Kz, wert: Double, p: Double, n: Int) = Faktornoten.KzWert(k, wert, p, n)
 
-    private fun gesamt(): Faktornoten.Gesamt {
+    private fun overallOf(): Faktornoten.Gesamt {
         val software = Faktornoten.Gruppe(Ebene.BRANCHE, "SOFTWARE", 31)
         val tech = Faktornoten.Gruppe(Ebene.SEKTOR, "TECHNOLOGIE", 42)
         val markt = Faktornoten.Gruppe(Ebene.MARKT, "", 1204)
@@ -66,12 +66,12 @@ class FaktornotenBildTest : BildTestBasis() {
     private val mitBild = setOf(varianten[0], varianten[1], varianten[3])
 
     @Test
-    fun faktornoten() {
-        val g = gesamt()
+    fun factorGradesScene() {
+        val g = overallOf()
         val befunde = ArrayList<String>()
-        aufnehmen(
+        capture(
             "faktornoten", varianten, befunde = befunde, bildFuer = { it in mitBild }, mitUrteilen = true,
-        ) { Column { FaktornotenInhalt(g, laedt = false, startOffen = setOf(Baustein.BEWERTUNG, Baustein.DIV_RENDITE), jetzt = 1_764_590_400_000L) } }
-        barrierefreiAbschliessen("BildFaktornoten", listOf("faktornoten"), befunde)
+        ) { Column { FactorGradesContent(g, laedt = false, startOffen = setOf(Baustein.BEWERTUNG, Baustein.DIV_RENDITE), jetzt = 1_764_590_400_000L) } }
+        finishAccessibilityRun("BildFaktornoten", listOf("faktornoten"), befunde)
     }
 }

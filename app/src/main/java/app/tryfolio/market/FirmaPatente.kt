@@ -7,11 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
-// Erteilte US-Patente einer Firma aus dem Open Data Portal des USPTO (mit eigenem Schluessel, siehe Zugaenge): Zahl je Jahr,
-// Technikfelder aus den CPC-Klassen der letzten Patente, Patente je Milliarde Dollar Forschungsausgaben.
-// Ablauf: 1. Anmeldernamen der Firma ueber die Facette firstApplicantName finden und mit dem Namensvergleich nur eindeutige
-// behalten, 2. je Jahr die erteilten Patente dieser Namen zaehlen, 3. die CPC-Klassen der letzten 100 Patente auszaehlen.
-// Gezaehlt wird, wer als erster Anmelder genannt ist; Patente unter fruheren Firmennamen fehlen.
+// Granted US patents of a company from the USPTO's Open Data Portal (with one's own key, see Zugaenge): number per year,
+// technology fields from the CPC classes of the latest patents, patents per billion dollars of research spending.
+// Sequence: 1. find the company's applicant names via the facet firstApplicantName and keep only unambiguous ones with the
+// name comparison, 2. count the granted patents of these names per year, 3. tally the CPC classes of the last 100 patents.
+// What counts is who is named as first applicant; patents under former company names are missing.
 object FirmaPatente {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -20,31 +20,31 @@ object FirmaPatente {
     private const val DATUM = "applicationMetaData.grantDate"
     private const val CPC = "applicationMetaData.cpcClassificationBag"
 
-    // Zehn Kalenderjahre fuer den Verlauf, das laufende ist unvollstaendig und zaehlt nicht
+    // Ten calendar years for the history, the current one is incomplete and does not count
     const val JAHRE = 10
 
-    // Stichprobe fuer die Technikfelder
+    // Sample for the technology fields
     const val STICHPROBE = 100
 
-    // Hoechstens so viele Anmeldernamen je Firma
+    // At most this many applicant names per company
     private const val MAX_NAMEN = 6
 
     private fun u(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     private fun phrase(s: String) = "\"" + s.replace("\\", "").replace("\"", "") + "\""
 
-    // Suchwoerter fuer die Facette: die ersten beiden Woerter des Firmennamens ohne Rechtsform
-    fun suchwoerter(name: String): List<String> =
-        Firmenname.bereinigt(name).split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }.take(2)
+    // Search words for the facet: the first two words of the company name without legal form
+    fun searchWords(name: String): List<String> =
+        Firmenname.cleaned(name).split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }.take(2)
 
-    fun namenAdresse(suchwoerter: List<String>, vonJahr: Int, bisJahr: Int): String? {
+    fun assigneeNamesUrl(suchwoerter: List<String>, vonJahr: Int, bisJahr: Int): String? {
         if (suchwoerter.isEmpty()) return null
         val q = "$FELD:(" + suchwoerter.joinToString(" AND ") + ")"
         return Behoerden.USPTO + "?q=" + u(q) + "&rangeFilters=" + u("$DATUM $vonJahr-01-01:$bisJahr-12-31") + "&facets=" + u(FELD) + "&limit=1"
     }
 
-    // Namen aus der Facette (Wert und Zahl), groesste zuerst; die Antwort fuehrt die Facetten als Liste von Objekten je Feld
-    fun facettenLesen(text: String): List<Pair<String, Int>> = runCatching {
+    // Names from the facet (value and count), largest first; the answer carries the facets as a list of objects per field
+    fun parseFacets(text: String): List<Pair<String, Int>> = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
         val f = wurzel["facets"]
         val objekte: List<JsonObject> = when (f) {
@@ -61,29 +61,29 @@ object FirmaPatente {
         }.sortedByDescending { it.second }
     }.getOrDefault(emptyList())
 
-    // Namen, die eindeutig zur Firma gehoeren
-    fun eigeneNamen(facette: List<Pair<String, Int>>, firma: List<String>): List<String> =
-        facette.filter { FirmaName.passt(it.first, firma) }.map { it.first }.take(MAX_NAMEN)
+    // Names that belong unambiguously to the company
+    fun ownNames(facette: List<Pair<String, Int>>, firma: List<String>): List<String> =
+        facette.filter { FirmaName.fitsTo(it.first, firma) }.map { it.first }.take(MAX_NAMEN)
 
     private fun namenQuery(namen: List<String>) = "$FELD:(" + namen.joinToString(" OR ") { phrase(it) } + ")"
 
-    fun jahrAdresse(namen: List<String>, jahr: Int): String =
+    fun patentYearUrl(namen: List<String>, jahr: Int): String =
         Behoerden.USPTO + "?q=" + u(namenQuery(namen)) + "&rangeFilters=" + u("$DATUM $jahr-01-01:$jahr-12-31") + "&limit=1"
 
-    fun zahlLesen(text: String): Int? = runCatching {
+    fun parseNumberInput(text: String): Int? = runCatching {
         ((json.parseToJsonElement(text) as? JsonObject)?.get("count") as? JsonPrimitive)?.doubleOrNull?.toInt()
     }.getOrNull()
 
-    fun felderAdresse(namen: List<String>, vonJahr: Int, bisJahr: Int): String =
+    fun patentFieldsUrl(namen: List<String>, vonJahr: Int, bisJahr: Int): String =
         Behoerden.USPTO + "?q=" + u(namenQuery(namen)) + "&rangeFilters=" + u("$DATUM $vonJahr-01-01:$bisJahr-12-31") +
             "&sort=" + u("$DATUM desc") + "&fields=" + u(CPC) + "&limit=$STICHPROBE"
 
-    // Klassen der Stichprobe: Zahl der Patente und je CPC-Unterklasse (vier Zeichen, etwa H01L) die Zahl der Patente, die sie tragen
+    // Classes of the sample: number of patents and per CPC subclass (four characters, such as H01L) the number of patents that carry it
     class Felder(val patente: Int, val klassen: List<Pair<String, Int>>)
 
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
 
-    fun felderLesen(text: String): Felder? = runCatching {
+    fun parsePatentFields(text: String): Felder? = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonObject ?: return null
         val liste = wurzel["patentFileWrapperDataBag"].arr().orEmpty()
         if (liste.isEmpty()) return null
@@ -100,15 +100,15 @@ object FirmaPatente {
         if (mit == 0) null else Felder(mit, zaehler.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key to it.value })
     }.getOrNull()
 
-    // Kernzahlen: das letzte volle Jahr und das davor
+    // Core figures: the last full year and the one before
     class Kern(val jahr: Int, val anzahl: Int, val vorjahr: Int?, val aenderung: Double?)
 
-    fun kern(jahre: List<Pair<Int, Int>>, letztesJahr: Int): Kern? {
+    fun coreOf(jahre: List<Pair<Int, Int>>, letztesJahr: Int): Kern? {
         val a = jahre.firstOrNull { it.first == letztesJahr }?.second?.takeIf { it > 0 } ?: return null
         val v = jahre.firstOrNull { it.first == letztesJahr - 1 }?.second?.takeIf { it > 0 }
         return Kern(letztesJahr, a, v, v?.let { (a.toDouble() / it - 1) * 100 })
     }
 
-    // Patente je Milliarde Dollar Forschungsausgaben; null ohne Ausgaben
-    fun jeMilliarde(patente: Int, forschung: Double?): Double? = forschung?.takeIf { it > 0 }?.let { patente / (it / 1e9) }
+    // Patents per billion dollars of research spending; null without spending
+    fun patentsPerBillion(patente: Int, forschung: Double?): Double? = forschung?.takeIf { it > 0 }?.let { patente / (it / 1e9) }
 }

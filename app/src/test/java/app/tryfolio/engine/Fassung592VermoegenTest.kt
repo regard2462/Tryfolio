@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
 import app.tryfolio.market.RegierungOge
-import app.tryfolio.ui.punkteZeile
+import app.tryfolio.ui.joinBulletPoints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,12 +9,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Vermoegen der weiteren Regierungsmitglieder aus ihren Vermoegensmeldungen (OGE 278e). Kurze
-// Textausschnitte im Aufbau der PDFs aus Integrity.gov (so, wie PdfText sie liefert), Namen erfunden, ohne Netz.
+// Version 5.92: wealth of the other government members from their financial disclosure reports (OGE 278e). Short
+// text excerpts in the structure of the PDFs from Integrity.gov (as PdfText delivers them), names made up, without network.
 class Fassung592VermoegenTest {
 
-    // Jahresmeldung im Aufbau des Weissen Hauses: Kopf in einer Zeile, Ueberschriften vor den Tabellen,
-    // Wert und Einkuenfte jeweils als Spanne, Verbindlichkeiten mit vermieteter Wohnung und Kreditkarte.
+    // Annual report in the structure of the White House: header in one line, headings before the tables,
+    // value and income each as a range, liabilities with a rented apartment and credit card.
     private val jahresmeldung = """
         Muster, Max - Page 1
         OGE Form 278e (Updated 08/2024) (Expires 08/31/2027)
@@ -92,8 +92,8 @@ class Fassung592VermoegenTest {
         1 Beispiel N/A ${'$'}1,000,001 - ${'$'}5,000,000 None
     """.trimIndent().lines()
 
-    // Antrittsmeldung im Aufbau der OGE: jede Zelle eine Zeile, Konten mit Unterposten (1, 1.1, 1.2), Gehalt ohne
-    // Wert, Wert nicht bestimmbar, offene Spanne, „See Endnote“ vor EIF und eine Tabelle ueber zwei Seiten.
+    // Entry report in the structure of the OGE: each cell one line, accounts with sub-items (1, 1.1, 1.2), salary without
+    // value, value not ascertainable, open range, „See Endnote“ before EIF and a table across two pages.
     private val antritt = """
         Beispiel, Berta Anna - Page 1
         OGE Form 278e (Updated 08/2024) (Expires 08/31/2027)
@@ -214,50 +214,50 @@ class Fassung592VermoegenTest {
         Privacy Act Statement
     """.trimIndent().lines()
 
-    @Test fun jahresmeldungWeissesHaus() {
-        val b = RegierungOge.vermoegenLesen(jahresmeldung)!!
+    @Test fun whiteHouseAnnualReport() {
+        val b = RegierungOge.parseAssetReport(jahresmeldung)!!
         assertEquals("J", b.art)
         assertEquals(2026, b.jahr)
         assertEquals("2026-06-26", b.unterschrieben)
-        // Wohnung und Konto; die Einkuenfte der Wohnung zaehlen nicht, die Endnote und die Erklaerungen auch nicht
+        // Apartment and account; the income of the apartment does not count, neither do the endnote and the explanations
         assertEquals(2, b.z)
         assertEquals(250_001L + 1_001L, b.av)
         assertEquals(500_000L + 15_000L, b.ab)
         assertFalse(b.ao)
-        // Kredit auf die vermietete Wohnung und die Kreditkarte
+        // Loan on the rented apartment and the credit card
         assertEquals(2, b.n)
         assertEquals(250_001L + 10_001L, b.sv)
         assertEquals(500_000L + 15_000L, b.sb)
     }
 
-    @Test fun antrittsmeldungOge() {
-        val b = RegierungOge.vermoegenLesen(antritt)!!
+    @Test fun ogeNewEntrantReport() {
+        val b = RegierungOge.parseAssetReport(antritt)!!
         assertEquals("A", b.art)
-        // Ohne Berichtsjahr: Jahr der Unterschrift
+        // Without report year: year of the signature
         assertEquals(2025, b.jahr)
         assertEquals("2025-01-16", b.unterschrieben)
-        // Abfindung, Fonds hinter „See Endnote“, zwei Unterposten (ueber die Seite hinweg) und die offene Spanne;
-        // Gehalt, nicht bestimmbarer Wert und Rente ohne Spanne fehlen
+        // Severance, funds behind „See Endnote“, two sub-items (across the page break) and the open range;
+        // salary, unascertainable value and pension without range are missing
         assertEquals(5, b.z)
         assertEquals(250_001L + 250_001L + 500_001L + 100_001L + 50_000_001L, b.av)
         assertEquals(500_000L + 500_000L + 1_000_000L + 250_000L + 50_000_001L, b.ab)
         assertTrue(b.ao)
-        // Nur das Darlehen: Hypothek auf das eigene Haus und abbezahlter Kredit zaehlen nicht, Geschenke sind keine Schulden
+        // Only the loan: mortgage on the own house and paid-off loan do not count, gifts are not debts
         assertEquals(1, b.n)
         assertEquals(250_001L, b.sv)
         assertEquals(500_000L, b.sb)
     }
 
-    @Test fun keineVermoegensmeldung() {
-        assertNull(RegierungOge.vermoegenLesen(listOf("Periodic Transaction Report", "OGE Form 278-T")))
-        assertNull(RegierungOge.vermoegenLesen(emptyList()))
-        // 278e ohne Tabellen (etwa nur „None“): gelesen, aber ohne Werte
-        val leer = RegierungOge.vermoegenLesen(listOf("OGE Form 278e", "Report Type: Termination Report", "6. Other Assets and Income", "None"))!!
+    @Test fun notAFinancialDisclosure() {
+        assertNull(RegierungOge.parseAssetReport(listOf("Periodic Transaction Report", "OGE Form 278-T")))
+        assertNull(RegierungOge.parseAssetReport(emptyList()))
+        // 278e without tables (e.g. only „None“): read, but without values
+        val leer = RegierungOge.parseAssetReport(listOf("OGE Form 278e", "Report Type: Termination Report", "6. Other Assets and Income", "None"))!!
         assertEquals("E", leer.art)
         assertEquals(0, leer.z)
     }
 
-    @Test fun listeDerOge() {
+    @Test fun ogeList() {
         val text = """{"recordsFiltered":4,"data":[
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/AA\/${'$'}FILE\/Max-Muster-2026-278ANNU.pdf'>Annual (2026)<\/a> (Amended 07\/20\/2026)","name":"Muster, Max A","agency":"Department of Examples","title":"Secretary","docDate":"2026-06-18T04:00:00"},
             {"type":"<a href='https:\/\/extapps2.oge.gov\/201\/Presiden.nsf\/PAS+Index\/BB\/${'$'}FILE\/Muster%2C%20Max%20%20final278.pdf'>Nominee 278<\/a>","name":"Muster, Max A","agency":"Department of Examples","title":"Secretary","docDate":"2025-02-07T04:00:00"},
@@ -265,18 +265,18 @@ class Fassung592VermoegenTest {
             {"type":"<a href='https:\/\/extapps2.oge.gov\/x\/Alt-2024-278TERM.pdf'>Termination<\/a>","name":"Alt, Anna","agency":"X","title":"Y","docDate":"2025-01-02T04:00:00"},
             {"type":"<a href='https:\/\/extapps2.oge.gov\/x\/Trump-2026.pdf'>Annual (2026)<\/a>","name":"Trump, Donald J","agency":"White House Office","title":"President","docDate":"2026-07-01T04:00:00"}
         ]}"""
-        val (gesamt, liste) = RegierungOge.ogeVermoegenLesen(text)
+        val (gesamt, liste) = RegierungOge.parseOgeAssetList(text)
         assertEquals(4, gesamt)
-        // Nur verlinkte Meldungen seit Amtsbeginn, ohne den Praesidenten
+        // Only linked reports since taking office, without the president
         assertEquals(listOf("J", "A"), liste.map { it.art })
-        assertTrue(liste.all { RegierungOge.kennung(it.name) == "muster-max" })
+        assertTrue(liste.all { RegierungOge.identifierOf(it.name) == "muster-max" })
         assertTrue(liste[0].pdf.endsWith("Max-Muster-2026-278ANNU.pdf"))
         assertEquals("2026-06-18", liste[0].tag)
-        assertTrue(RegierungOge.ogeSuche("Annual (2026)</a>", 100).endsWith("start=100&length=100&search%5Bvalue%5D=Annual%20%282026%29%3C%2Fa%3E"))
-        assertEquals(listOf("Annual (2025)</a>", "Annual (2026)</a>", "Annual (2027)</a>", "Nominee 278</a>", "Termination</a>"), RegierungOge.ogeVermoegenSuchen(2026))
+        assertTrue(RegierungOge.ogeSearchUrl("Annual (2026)</a>", 100).endsWith("start=100&length=100&search%5Bvalue%5D=Annual%20%282026%29%3C%2Fa%3E"))
+        assertEquals(listOf("Annual (2025)</a>", "Annual (2026)</a>", "Annual (2027)</a>", "Nominee 278</a>", "Termination</a>"), RegierungOge.findOgeAssetReports(2026))
     }
 
-    @Test fun listeDesWeissenHauses() {
+    @Test fun whiteHouseList() {
         val u = "https://www.whitehouse.gov/wp-content/uploads"
         val html = listOf(
             "$u/2026/09/Muster-Max-2026-Annual.pdf", "$u/2026/09/Beispiel-Berta-2026-Annual-1.pdf", "$u/2026/09/Probe-Paul-Termination.pdf",
@@ -284,25 +284,25 @@ class Fassung592VermoegenTest {
             "$u/2025/03/Memo-Max-Muster-3.5.2025-1.pdf", "$u/2026/06/Vice-President-JD-Vance-2025-Annual-Report.pdf", "$u/2025/03/20250218102929192.pdf",
             "$u/2026/04/Probe-Paul-Limited-Waiver-Pursuant-to-18-U.S.C.-208b1.pdf",
         ).joinToString("\n") { "<a href=\"$it\">x</a>" }
-        val l = RegierungOge.weissesHausVermoegen(html)
+        val l = RegierungOge.parseWhiteHouseAssets(html)
         assertEquals(
             listOf("Muster, Max" to "J", "Beispiel, Berta" to "J", "Probe, Paul" to "E", "Probe, Paul" to "E", "Blair, Michael James" to "A"),
             l.map { it.name to it.art },
         )
         assertEquals("2026-09-01", l[0].tag)
         assertTrue(l.all { it.quelle == "WH" })
-        assertEquals("blair-michael", RegierungOge.kennung(l.last().name))
+        assertEquals("blair-michael", RegierungOge.identifierOf(l.last().name))
     }
 
-    @Test fun neuesteMeldungJePerson() {
+    @Test fun latestFilingPerPerson() {
         val p = RegierungOge.Person("muster-max", "Max Muster", meldungen = listOf(RegierungOge.Meldung("t.pdf", "2026-01-01")))
         var d = RegierungOge.Datei(1L, listOf(p, RegierungOge.Person("fremd-fritz", "Fritz Fremd")))
-        d = RegierungOge.vermoegenEinarbeiten(
+        d = RegierungOge.mergeAssetEntries(
             d,
             listOf(
                 RegierungOge.VEintrag("Muster, Max A", "2025-02-07", "n.pdf", "A", "OGE"),
                 RegierungOge.VEintrag("Muster, Max A", "2026-06-18", "j.pdf", "J", "OGE"),
-                // Ohne 278-T keine eigene Person
+                // Without 278-T no own person
                 RegierungOge.VEintrag("Neu, Nora", "2026-06-18", "x.pdf", "J", "OGE"),
             ),
         )
@@ -310,37 +310,37 @@ class Fassung592VermoegenTest {
         val max = d.personen[0]
         assertEquals(listOf("j.pdf", "n.pdf"), max.vermoegen.map { it.pdf })
         assertTrue(d.personen[1].vermoegen.isEmpty())
-        // Erst die neueste; ist sie leer (gescannt), die naechstaeltere
-        assertEquals("j.pdf", RegierungOge.vermoegenOffen(max)!!.pdf)
-        assertNull(RegierungOge.vermoegenAktuell(max))
-        d = RegierungOge.vermoegenEintragen(d, "muster-max", "j.pdf", null)
-        assertEquals("n.pdf", RegierungOge.vermoegenOffen(d.personen[0])!!.pdf)
-        val b = RegierungOge.vermoegenLesen(antritt)!!
-        d = RegierungOge.vermoegenEintragen(d, "muster-max", "n.pdf", b)
-        val aktuell = RegierungOge.vermoegenAktuell(d.personen[0])
+        // First the newest; if it is empty (scanned), the next older one
+        assertEquals("j.pdf", RegierungOge.pendingAssetFiling(max)!!.pdf)
+        assertNull(RegierungOge.currentAssetFiling(max))
+        d = RegierungOge.recordAssetReport(d, "muster-max", "j.pdf", null)
+        assertEquals("n.pdf", RegierungOge.pendingAssetFiling(d.personen[0])!!.pdf)
+        val b = RegierungOge.parseAssetReport(antritt)!!
+        d = RegierungOge.recordAssetReport(d, "muster-max", "n.pdf", b)
+        val aktuell = RegierungOge.currentAssetFiling(d.personen[0])
         assertNotNull(aktuell)
         assertEquals("A", aktuell!!.art)
         assertEquals("2025-01-16", aktuell.stand)
-        assertNull(RegierungOge.vermoegenOffen(d.personen[0]))
-        // Eine neue Jahresmeldung wird wieder zuerst gelesen, die alten Werte bleiben bis dahin sichtbar
-        d = RegierungOge.vermoegenEinarbeiten(d, listOf(RegierungOge.VEintrag("Muster, Max", "2027-06-01", "j2.pdf", "J", "OGE")))
-        assertEquals("j2.pdf", RegierungOge.vermoegenOffen(d.personen[0])!!.pdf)
-        assertEquals("n.pdf", RegierungOge.vermoegenAktuell(d.personen[0])!!.pdf)
-        // Netto-Spanne fuer die Anzeige: Vermoegen minus Verbindlichkeiten
-        val e = RegierungOge.alsSpanne(d.personen[0], aktuell)
+        assertNull(RegierungOge.pendingAssetFiling(d.personen[0]))
+        // A new annual report is read first again, the old values stay visible until then
+        d = RegierungOge.mergeAssetEntries(d, listOf(RegierungOge.VEintrag("Muster, Max", "2027-06-01", "j2.pdf", "J", "OGE")))
+        assertEquals("j2.pdf", RegierungOge.pendingAssetFiling(d.personen[0])!!.pdf)
+        assertEquals("n.pdf", RegierungOge.currentAssetFiling(d.personen[0])!!.pdf)
+        // Net range for display: assets minus liabilities
+        val e = RegierungOge.toAssetRange(d.personen[0], aktuell)
         assertEquals(b.av - b.sb, e.nettoVon)
-        // Gespeichert und wieder gelesen
-        val zurueck = RegierungOge.lesen(RegierungOge.schreiben(d.copy(vAbgerufen = 5L)))!!
+        // Saved and read again
+        val zurueck = RegierungOge.readFrom(RegierungOge.writeOut(d.copy(vAbgerufen = 5L)))!!
         assertEquals(5L, zurueck.vAbgerufen)
         assertEquals(d.personen, zurueck.personen)
-        // Neue 278-T behalten die Vermoegensmeldungen
-        val neu = RegierungOge.einarbeiten(zurueck, listOf(RegierungOge.Eintrag("Muster, Max", "X", "Secretary", "2026-09-01", "t2.pdf", "OGE")), 9L)
+        // New 278-T keep the financial disclosure reports
+        val neu = RegierungOge.mergeForeignPayload(zurueck, listOf(RegierungOge.Eintrag("Muster, Max", "X", "Secretary", "2026-09-01", "t2.pdf", "OGE")), 9L)
         assertEquals(3, neu.personen.first { it.id == "muster-max" }.vermoegen.size)
         assertEquals(5L, neu.vAbgerufen)
     }
 
-    @Test fun punkteBrechenNurDazwischen() {
-        val z = punkteZeile(listOf("Vermögen über 1,9 Mio. €", "12 Geschäfte", " ", "zuletzt 26.06.2026"))
+    @Test fun dotsBreakOnlyInBetween() {
+        val z = joinBulletPoints(listOf("Vermögen über 1,9 Mio. €", "12 Geschäfte", " ", "zuletzt 26.06.2026"))
         assertEquals(2, z.count { it == ' ' })
         assertEquals(listOf("Vermögen über 1,9 Mio. € ", "12 Geschäfte ", "zuletzt 26.06.2026"), z.split(' '))
     }

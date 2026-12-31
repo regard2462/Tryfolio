@@ -31,13 +31,13 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Kursmuster
 import app.tryfolio.i18n.S
 
-// Muster der Vergangenheit im Ausblick, unter den Fruehsignalen: je Muster eine Zeile mit Kernaussage (Name, Mittelwert,
-// wie oft im Plus, ueber wie viele Jahre), ein Tipp zeigt die Grafik. Die Zahlen stammen aus engine/Kursmuster.kt
-// (mitgelieferte Auswertung langer Tagesreihen) und aus dem Warnzeichen-Rueckblick.
-// saisonSprung: zaehlt die Tipps auf die Saisonzeile des Phasenzaehlers; jeder neue klappt die Saison des S&P 500 auf.
-// Am Ende der Weg zu "Wirkt das?" (Rhythmus, Boersengaenge und weitere Muster mit gemessener Wirkung).
+// Patterns of the past in the outlook, below the early signals: per pattern one row with core statement (name, mean,
+// how often positive, over how many years), a tap shows the graphic. The figures come from engine/Kursmuster.kt
+// (bundled evaluation of long daily series) and from the warning signs review.
+// saisonSprung: counts the taps on the season row of the phase counter; each new one expands the season of the S&P 500.
+// At the end the way to "Wirkt das?" (does it work?) (rhythm, IPOs and further patterns with measured effect).
 @Composable
-internal fun MusterAbschnitt(state: AppState, oeffnen: (String) -> Unit = {}, saisonSprung: Int = 0) {
+internal fun PatternSection(state: AppState, oeffnen: (String) -> Unit = {}, saisonSprung: Int = 0) {
     val datei = remember { Kursmuster.datei }
     val sp = remember(datei) { Kursmuster.index(datei, "sp500") } ?: return
     val dax = remember(datei) { Kursmuster.index(datei, "dax") }
@@ -49,41 +49,41 @@ internal fun MusterAbschnitt(state: AppState, oeffnen: (String) -> Unit = {}, sa
     androidx.compose.runtime.LaunchedEffect(saisonSprung) {
         if (saisonSprung != sprungErledigt) { sprungErledigt = saisonSprung; offen = "saison-sp500" }
     }
-    fun tipp(k: String): () -> Unit = { offen = if (offen == k) null else k }
+    fun onMetricTap(k: String): () -> Unit = { offen = if (offen == k) null else k }
     Column(Modifier.fillMaxWidth()) {
-        MarktInfoKopf(S.vmTitel, null)
-        if (sp.zyklus.size == 4) ZyklusLink(sp, heute.year, oeffnen)
-        SaisonZeile(sp, heute.monthValue, offen == "saison-sp500", tipp("saison-sp500"))
-        dax?.let { SaisonZeile(it, heute.monthValue, offen == "saison-dax", tipp("saison-dax")) }
-        // Halbjahresregel: Winter gegen Sommer, mit dem Vergleich gegen durchgehend investiert
+        MarketInfoHeader(S.vmTitel, null)
+        if (sp.zyklus.size == 4) CycleLink(sp, heute.year, oeffnen)
+        SeasonRow(sp, heute.monthValue, offen == "saison-sp500", onMetricTap("saison-sp500"))
+        dax?.let { SeasonRow(it, heute.monthValue, offen == "saison-dax", onMetricTap("saison-dax")) }
+        // Halloween indicator: winter versus summer, with the comparison versus invested throughout
         halb?.indizes?.forEach { h ->
             if (h.id == "sp500") {
-                // Der S&P 500 steht mit Prüfung in den Börsenweisheiten (nichts doppelt): Zeile als Link auf die Karte
-                MusterLink(
-                    halbjahrText("name", S.vmIndex(h.id)), Fmt.signedPct(h.winter.mittel, 1),
-                    halbjahrText("satz", Fmt.signedPct(h.sommer.mittel, 1), h.winterVorn.toString(), h.jahre.toString(), h.vonJahr.toString()),
+                // The S&P 500 is in the stock market sayings with a test (nothing twice): row as a link to the card
+                PatternLink(
+                    halfYearText("name", S.vmIndex(h.id)), Fmt.signedPct(h.winter.mittel, 1),
+                    halfYearText("satz", Fmt.signedPct(h.sommer.mittel, 1), h.winterVorn.toString(), h.jahre.toString(), h.vonJahr.toString()),
                     quote = h.winterVorn.toFloat() / h.jahre.coerceAtLeast(1),
                 ) { oeffnen(WEISHEIT_ROUTE + "SELLMAY") }
-            } else HalbjahrZeile(h, heute.monthValue, offen == "halbjahr-" + h.id, tipp("halbjahr-" + h.id))
+            } else HalfYearRow(h, heute.monthValue, offen == "halbjahr-" + h.id, onMetricTap("halbjahr-" + h.id))
         }
-        baer?.let { BaerZeile(state, it, offen == "baer", tipp("baer")) }
+        baer?.let { BearRow(state, it, offen == "baer", onMetricTap("baer")) }
         NavRow(S.wdTitel, "") { oeffnen(CopyRouten.WIRKT_DAS) }
         Spacer(Modifier.height(10.dp))
     }
 }
 
-// Eine Zeile: Name und Wert, darunter der Satz zur Einordnung; aufgeklappt der Inhalt
+// One row: name and value, below it the sentence of assessment; expanded, the content
 @Composable
-internal fun MusterZeile(name: String, wert: String, satz: String, auf: Boolean, onClick: () -> Unit, quote: Float? = null, inhalt: @Composable () -> Unit) {
+internal fun PatternRow(name: String, wert: String, satz: String, auf: Boolean, onClick: () -> Unit, quote: Float? = null, inhalt: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).animateContentSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                NameUndWert(name, wert, wertFarbe = vorzeichenFarbe(wert))
+                NameAndValue(name, wert, wertFarbe = colorBySign(wert))
                 Text(satz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                quote?.let { MusterQuote(it) }
+                quote?.let { PatternHitRate(it) }
             }
             Spacer(Modifier.width(8.dp))
-            AufklappPfeil(auf)
+            ExpandArrow(auf)
         }
         if (auf) {
             Spacer(Modifier.height(6.dp))
@@ -92,35 +92,35 @@ internal fun MusterZeile(name: String, wert: String, satz: String, auf: Boolean,
     }
 }
 
-// Praesidentschaftszyklus: Zeile mit dem Wert des laufenden Zyklusjahres, ein Tipp oeffnet die Karte in den Boersenweisheiten
+// Presidential cycle: row with the value of the current cycle year, a tap opens the card in the stock market sayings
 @Composable
-private fun ZyklusLink(x: Kursmuster.Index, jahr: Int, oeffnen: (String) -> Unit) {
-    val z = Kursmuster.zyklusJahr(jahr)
+private fun CycleLink(x: Kursmuster.Index, jahr: Int, oeffnen: (String) -> Unit) {
+    val z = Kursmuster.cycleYear(jahr)
     val w = x.zyklus[z - 1]
-    MusterLink(S.vmZyklusName(z), Fmt.signedPct(w.mittel, 1), S.vmZyklusSatz(w.positiv, w.anzahl, x.bisJahr - x.vonJahr + 1, x.vonJahr), quote = w.positiv.toFloat() / w.anzahl.coerceAtLeast(1)) {
+    PatternLink(S.vmCycleName(z), Fmt.signedPct(w.mittel, 1), S.vmCycleSentence(w.positiv, w.anzahl, x.bisJahr - x.vonJahr + 1, x.vonJahr), quote = w.positiv.toFloat() / w.anzahl.coerceAtLeast(1)) {
         oeffnen(WEISHEIT_ROUTE + "PRAESI")
     }
 }
 
-// Zeile wie MusterZeile, ein Tipp oeffnet aber die Karte in den Boersenweisheiten statt eines eigenen Inhalts
+// Row like PatternRow, but a tap opens the card in the stock market sayings instead of own content
 @Composable
-internal fun MusterLink(name: String, wert: String, satz: String, quote: Float? = null, onClick: () -> Unit) {
+internal fun PatternLink(name: String, wert: String, satz: String, quote: Float? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            NameUndWert(name, wert, wertFarbe = vorzeichenFarbe(wert))
+            NameAndValue(name, wert, wertFarbe = colorBySign(wert))
             Text(satz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            quote?.let { MusterQuote(it) }
+            quote?.let { PatternHitRate(it) }
         }
         Spacer(Modifier.width(8.dp))
         ChevronRight()
     }
 }
 
-// Balken je Eintrag um die Nulllinie, Name unter dem Balken, der laufende Eintrag kraeftig. Oben steht der laufende
-// Eintrag ausgeschrieben; Tippen oder Ziehen zeigt dort einen anderen. Mit wert steht stattdessen ueber jedem Balken sein
-// Wert, alle Balken kraeftig (fuer wenige Balken, die man vergleichen soll).
+// One bar per entry around the zero line, name below the bar, the current entry bold. At the top the current
+// entry is written out; tapping or dragging shows another there. With wert, each bar instead has its
+// value above it, all bars bold (for few bars that are to be compared).
 @Composable
-internal fun MusterBalken(werte: List<Kursmuster.Wert>, aktuell: Int, name: (Int) -> String, wert: ((Int) -> String)? = null, kopf: (Int) -> String) {
+internal fun PatternBars(werte: List<Kursmuster.Wert>, aktuell: Int, name: (Int) -> String, wert: ((Int) -> String)? = null, kopf: (Int) -> String) {
     if (werte.isEmpty()) return
     val signal = LocalSignal.current
     val linie = MaterialTheme.colorScheme.outlineVariant
@@ -132,7 +132,7 @@ internal fun MusterBalken(werte: List<Kursmuster.Wert>, aktuell: Int, name: (Int
     val lo = minOf(0.0, werte.minOf { it.mittel })
     val hi = maxOf(0.0, werte.maxOf { it.mittel }).let { if (it - lo < 1e-9) lo + 1 else it }
     Canvas(
-        Modifier.fillMaxWidth().height(112.dp).padding(vertical = 4.dp).fingerLesen(werte) { p, groesse ->
+        Modifier.fillMaxWidth().height(112.dp).padding(vertical = 4.dp).fingerScrub(werte) { p, groesse ->
             gewaehlt = p?.let { (it.x / (groesse.width.toFloat() / werte.size)).toInt().coerceIn(0, werte.size - 1) }
         },
     ) {
@@ -163,9 +163,9 @@ internal fun MusterBalken(werte: List<Kursmuster.Wert>, aktuell: Int, name: (Int
     }
 }
 
-// Wert in Gewinn- oder Verlustfarbe nach seinem Vorzeichen, ohne Vorzeichen in Textfarbe
+// Value in gain or loss colour by its sign, without a sign in text colour
 @Composable
-internal fun vorzeichenFarbe(wert: String): androidx.compose.ui.graphics.Color {
+internal fun colorBySign(wert: String): androidx.compose.ui.graphics.Color {
     val signal = LocalSignal.current
     return when {
         wert.startsWith("+") -> signal.up
@@ -174,9 +174,9 @@ internal fun vorzeichenFarbe(wert: String): androidx.compose.ui.graphics.Color {
     }
 }
 
-// Schmaler Balken: Anteil der Jahre im Plus gruen, der Rest rot (Trefferquote des Musters auf einen Blick)
+// Narrow bar: share of positive years green, the rest red (hit rate of the pattern at a glance)
 @Composable
-internal fun MusterQuote(anteil: Float) {
+internal fun PatternHitRate(anteil: Float) {
     val signal = LocalSignal.current
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(5.dp)) {
         val r = CornerRadius(size.height / 2)

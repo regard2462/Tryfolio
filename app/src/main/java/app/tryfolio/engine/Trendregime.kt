@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// [0812, Punkt 14] Trendregime in sieben Stufen aus dem Kurs, den Durchschnitten der letzten 20, 50 und 200 Tage und der
-// Lage von 50 zu 200 Tagen (steigend, wenn der 50er ueber dem 200er liegt). Es beschreibt die Lage, es sagt nichts voraus.
-// Eigene Verzweigung: Zuerst entscheidet die Lage von 50 zu 200 Tagen, dann der Kurs gegen den 50er, 200er und 20er.
+// [0812, item 14] Trend regime in seven levels from the price, the averages of the last 20, 50 and 200 days and the
+// position of 50 to 200 days (rising if the 50 is above the 200). It describes the situation, it predicts nothing.
+// Own branching: first the position of 50 to 200 days decides, then the price against the 50, 200 and 20.
 object Trendregime {
 
     enum class Regime { STARK_AUF, AUF, RUECKSETZER, SEITWAERTS, GEGENBEWEGUNG, AB, STARK_AB }
 
     const val MIN_TAGE = 200
 
-    fun regime(kurs: Double, s20: Double, s50: Double, s200: Double): Regime {
+    fun regimeOf(kurs: Double, s20: Double, s50: Double, s200: Double): Regime {
         val steigend = s50 > s200
         val ueber200 = kurs > s200
         val ueber50 = kurs > s50
@@ -27,17 +27,17 @@ object Trendregime {
         }
     }
 
-    // Aus Schlusskursen (aelteste zuerst); null unter 200 Werten.
+    // From closing prices (oldest first); null below 200 values.
     fun aus(schluesse: List<Double>): Regime? {
         if (schluesse.size < MIN_TAGE) return null
         fun sma(n: Int) = schluesse.takeLast(n).average()
         val kurs = schluesse.last()
         if (!kurs.isFinite()) return null
-        return regime(kurs, sma(20), sma(50), sma(200))
+        return regimeOf(kurs, sma(20), sma(50), sma(200))
     }
 
-    // Vorzeichen fuer die Farbe: 1 steigend, -1 fallend, 0 gemischt
-    fun richtung(r: Regime): Int = when (r) {
+    // Sign for the colour: 1 rising, -1 falling, 0 mixed
+    fun directionOf(r: Regime): Int = when (r) {
         Regime.STARK_AUF, Regime.AUF -> 1
         Regime.STARK_AB, Regime.AB -> -1
         else -> 0

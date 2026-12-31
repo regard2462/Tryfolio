@@ -3,8 +3,8 @@ package app.tryfolio.engine
 import app.tryfolio.engine.Optionsanalyse.Kontrakt
 import kotlin.math.abs
 
-// Stillhalter je Wert (0.76): der Call und der Put, die zu gewaehltem Abstand vom Kurs und gewaehlter Laufzeit am
-// besten passen. Gerechnet mit dem Geldkurs, wie in der Stillhalter-Tabelle der Optionenkarte.
+// Option writing per security (0.76): the call and the put that best fit the chosen distance from the price and the chosen
+// term. Calculated with the bid price, as in the writer table of the options card.
 object StillhalterListe {
 
     val ABSTAENDE = listOf(3, 5, 10, 15)
@@ -19,7 +19,7 @@ object StillhalterListe {
         val renditeJahr: Double,
         val ausserhalb: Double?,
         val spread: Double?,
-        // null: Zahlentermin unbekannt
+        // null: earnings date unknown
         val zahlenVorVerfall: Boolean?,
     )
 
@@ -27,41 +27,41 @@ object StillhalterListe {
 
     private const val TAG_S = 86_400L
 
-    // Hoechste Abweichung des Verfalls von der gewuenschten Laufzeit in Tagen
+    // Maximum deviation of the expiry from the desired term in days
     const val TOLERANZ = 15
 
-    // Der Verfallstermin, der zur Laufzeit am besten passt, wenn er in der geladenen Kette fehlt; null, wenn er schon da
-    // ist oder keiner passt. Die Kette traegt bei Werten mit Wochen- und Tagesoptionen nur die naechsten Termine.
-    fun fehlenderTermin(termine: List<Long>, vorhanden: Set<Long>, laufzeit: Int, jetztS: Long): Long? {
-        fun tage(v: Long) = ((v - jetztS) / TAG_S).toInt()
-        val bester = termine.filter { tage(it) >= 5 }.minByOrNull { abs(tage(it) - laufzeit) }?.takeIf { abs(tage(it) - laufzeit) <= TOLERANZ } ?: return null
+    // The expiry date that best fits the term if it is missing from the loaded chain; null if it is already there
+    // or none fits. For securities with weekly and daily options the chain carries only the nearest dates.
+    fun missingExpiry(termine: List<Long>, vorhanden: Set<Long>, laufzeit: Int, jetztS: Long): Long? {
+        fun daysOf(v: Long) = ((v - jetztS) / TAG_S).toInt()
+        val bester = termine.filter { daysOf(it) >= 5 }.minByOrNull { abs(daysOf(it) - laufzeit) }?.takeIf { abs(daysOf(it) - laufzeit) <= TOLERANZ } ?: return null
         return bester.takeIf { it !in vorhanden }
     }
 
-    // abstandPct: gewuenschter Abstand des Basispreises vom Kurs in Prozent, laufzeit: gewuenschte Restlaufzeit in
-    // Tagen. zahlenS: naechster Zahlentermin in Sekunden. Der Verfall darf hoechstens 15 Tage von der Laufzeit
-    // abweichen, der Abstand muss zwischen der Haelfte und dem Eineinhalbfachen des gewuenschten liegen.
-    fun waehlen(kurs: Double, kontrakte: List<Kontrakt>, abstandPct: Int, laufzeit: Int, jetztS: Long, zahlenS: Long?, zins: Double = Pricing.RATE): Ergebnis {
+    // abstandPct: desired distance of the strike from the price in percent, laufzeit: desired remaining term in
+    // days. zahlenS: next earnings date in seconds. The expiry may deviate from the term by at most 15
+    // days, the distance must lie between half and one and a half times the desired one.
+    fun pickFrom(kurs: Double, kontrakte: List<Kontrakt>, abstandPct: Int, laufzeit: Int, jetztS: Long, zahlenS: Long?, zins: Double = Pricing.RATE): Ergebnis {
         if (kurs <= 0) return Ergebnis(null, null)
-        fun tage(v: Long) = ((v - jetztS) / TAG_S).toInt()
-        val verfall = kontrakte.map { it.verfall }.distinct().filter { tage(it) >= 5 }
-            .minByOrNull { abs(tage(it) - laufzeit) }?.takeIf { abs(tage(it) - laufzeit) <= TOLERANZ } ?: return Ergebnis(null, null)
-        val t = tage(verfall)
+        fun daysOf(v: Long) = ((v - jetztS) / TAG_S).toInt()
+        val verfall = kontrakte.map { it.verfall }.distinct().filter { daysOf(it) >= 5 }
+            .minByOrNull { abs(daysOf(it) - laufzeit) }?.takeIf { abs(daysOf(it) - laufzeit) <= TOLERANZ } ?: return Ergebnis(null, null)
+        val t = daysOf(verfall)
         val a = abstandPct / 100.0
-        // Ohne Geldkurs (Boerse zu) zaehlt der letzte Handelspreis, sonst fehlten ganze Werte und Laufzeiten
-        fun preis(k: Kontrakt) = if (k.geld > 0) k.geld else k.letzter
-        val am = kontrakte.filter { it.verfall == verfall && preis(it) > 0 }
-        fun vorschlag(call: Boolean): Vorschlag? {
+        // Without a bid price (market closed) the last trade price counts, otherwise whole securities and terms would be missing
+        fun priceFor(k: Kontrakt) = if (k.geld > 0) k.geld else k.letzter
+        val am = kontrakte.filter { it.verfall == verfall && priceFor(it) > 0 }
+        fun suggestionFor(call: Boolean): Vorschlag? {
             val ziel = if (call) kurs * (1 + a) else kurs * (1 - a)
             val k = am.filter { it.call == call && (if (call) it.strike > kurs else it.strike < kurs) }
                 .filter { abs(it.strike / kurs - 1) in a * 0.5..a * 1.5 }
                 .minByOrNull { abs(it.strike - ziel) } ?: return null
-            val r = preis(k) / (if (call) kurs else k.strike)
-            val chance = Optionsanalyse.ausuebung(kurs, k.strike, k.iv, call, t / 365.0, zins)?.let { 1 - it }
+            val r = priceFor(k) / (if (call) kurs else k.strike)
+            val chance = Optionsanalyse.exerciseProbability(kurs, k.strike, k.iv, call, t / 365.0, zins)?.let { 1 - it }
             val spread = if (k.brief >= k.geld && k.brief > 0) (k.brief - k.geld) / ((k.brief + k.geld) / 2) else null
             val zahlen = zahlenS?.let { it > jetztS && it <= verfall + TAG_S }
-            return Vorschlag(call, k.strike, verfall, t, preis(k), r * 365 / t, chance, spread, zahlen)
+            return Vorschlag(call, k.strike, verfall, t, priceFor(k), r * 365 / t, chance, spread, zahlen)
         }
-        return Ergebnis(vorschlag(true), vorschlag(false))
+        return Ergebnis(suggestionFor(true), suggestionFor(false))
     }
 }

@@ -24,33 +24,33 @@ import app.tryfolio.i18n.Runde15Texte
 import app.tryfolio.i18n.S
 import kotlinx.coroutines.delay
 
-// Bausteine fuer Anzeigen ohne Kurse: Uhr fuer die Handelsregel, Grund einer Sperre, Hinweis mit Sprung zu den Datenquellen,
-// Ladefrist statt endloser Ladeanzeige.
+// Components for displays without prices: clock for the trading rule, reason for a block, hint with a jump to the data sources,
+// loading deadline instead of an endless loading indicator.
 
-// Die Uhr der Seite fuer die Handelsregel: ein Kurs dieser Sitzung altert, auch wenn nichts neu zeichnet.
+// The page's clock for the trading rule: a price of this session ages, even if nothing redraws.
 @Composable
-fun rememberHandelJetzt(): State<Long> = produceState(System.currentTimeMillis()) {
+fun rememberTradingNow(): State<Long> = produceState(System.currentTimeMillis()) {
     while (true) { delay(5_000L); value = System.currentTimeMillis() }
 }
 
-// Grund, warum nicht gehandelt werden kann: kein Netz, Yahoo abgeschaltet oder einfach kein aktueller Kurs.
-// stand: der Stand eines gemerkten Kurses; er steht schon unter dem Kurs und kommt hier nicht noch einmal vor.
+// Reason why trading is not possible: no network, Yahoo turned off or simply no current price.
+// stand: the date of a cached price; it is already below the price and does not appear here again.
 @Composable
 @Suppress("UNUSED_PARAMETER")
-fun handelSperreText(stand: String?, ohneVerbindung: Boolean): String {
+fun tradingBlockedText(stand: String?, ohneVerbindung: Boolean): String {
     val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
-    val grund = Runde12.grund(ohneVerbindung, Quellenwahl.hauptquelleAus())
+    val grund = Runde12.groundFor(ohneVerbindung, Quellenwahl.isMainSourceOff())
     val basis = Runde12Texte.t(
         when (grund) { Runde12.Grund.NETZ -> "han.netz"; Runde12.Grund.QUELLE_AUS -> "han.aus"; Runde12.Grund.UNBEKANNT -> "han.ohne" },
-        Runde12Texte.quelleName(Quellenrang.Q.YAHOO),
+        Runde12Texte.sourceNameOf(Quellenrang.Q.YAHOO),
     )
     return basis
 }
 
-// Ladeanzeige mit Frist: wahr, wenn laedt schon laenger als die Frist anhaelt. Danach steht der Grund da.
+// Loading indicator with a deadline: true if laedt has lasted longer than the deadline. Then the reason is shown.
 @Composable
-fun rememberLadeFrist(laedt: Boolean, schluessel: Any? = null): Boolean {
+fun rememberLoadDeadline(laedt: Boolean, schluessel: Any? = null): Boolean {
     var abgelaufen by remember(schluessel) { mutableStateOf(false) }
     LaunchedEffect(laedt, schluessel) {
         if (laedt) { delay(Runde12.LADEFRIST_MS); abgelaufen = true } else abgelaufen = false
@@ -58,42 +58,42 @@ fun rememberLadeFrist(laedt: Boolean, schluessel: Any? = null): Boolean {
     return abgelaufen && laedt
 }
 
-// Leere Liste von Kursen: nennt den Grund (Netz, abgeschaltete Hauptquelle oder Pause der Quelle), mit Sprung zu den Datenquellen
-// bei abgeschaltetem Yahoo und mit "Erneut versuchen", wenn die Stelle es kann.
+// Empty list of prices: states the reason (network, disabled main source or pause of the source), with a jump to the data sources
+// if Yahoo is disabled and with "Erneut versuchen" (try again) if the place can do that.
 @Composable
-fun KeineKurseHinweis(state: AppState, oeffnen: (String) -> Unit, standardText: String, modifier: Modifier = Modifier, erneut: (() -> Unit)? = null) {
+fun NoPricesNote(state: AppState, oeffnen: (String) -> Unit, standardText: String, modifier: Modifier = Modifier, erneut: (() -> Unit)? = null) {
     val ausWahl by Quellenwahl.ausFlow.collectAsStateWithLifecycle()
     ausWahl.size
-    val grund = Runde12.grund(state.market.ohneVerbindung(), Quellenwahl.hauptquelleAus())
+    val grund = Runde12.groundFor(state.market.isOffline(), Quellenwahl.isMainSourceOff())
     Column(modifier) {
         when (grund) {
             Runde12.Grund.NETZ -> Text(Runde12Texte.t("leer.netz"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Runde12.Grund.QUELLE_AUS -> QuellenAusHinweis(listOf(Quellenrang.Q.YAHOO), oeffnen)
-            Runde12.Grund.UNBEKANNT -> Text(if (quelleKurzPausiert()) app.tryfolio.i18n.MarktDaten0812Texte.t("fe.pausiert") else standardText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Runde12.Grund.QUELLE_AUS -> DisabledSourcesNote(listOf(Quellenrang.Q.YAHOO), oeffnen)
+            Runde12.Grund.UNBEKANNT -> Text(if (isSourceBrieflyPaused()) app.tryfolio.i18n.MarktDaten0812Texte.t("fe.pausiert") else standardText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (erneut != null) Text(
             S.erneutVersuchen, style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(0.dp) { erneut() }.padding(vertical = 6.dp),
+            modifier = Modifier.textClick(0.dp) { erneut() }.padding(vertical = 6.dp),
         )
     }
 }
 
-// Kennzahlen eines Werts fehlen (kein Profil geladen): nach der Ladefrist steht da, warum, statt Strichen ohne Wort.
+// Metrics of a security are missing (no profile loaded): after the loading deadline it says why, instead of dashes without a word.
 @Composable
-fun KennzahlenFehlenHinweis(state: AppState, geladen: Boolean, schluessel: Any?, oeffnen: (String) -> Unit) {
-    val frist = rememberLadeFrist(!geladen, schluessel)
+fun MissingMetricsNote(state: AppState, geladen: Boolean, schluessel: Any?, oeffnen: (String) -> Unit) {
+    val frist = rememberLoadDeadline(!geladen, schluessel)
     if (!frist) return
-    KeineKurseHinweis(state, oeffnen, Runde12Texte.t("kz.fehlen"), Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+    NoPricesNote(state, oeffnen, Runde12Texte.t("kz.fehlen"), Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
 }
 
-// Kennzahlen aus Ersatzquellen, weil die Hauptquelle abgeschaltet ist: ein Satz und der Weg zu den Datenquellen.
+// Metrics from fallback sources because the main source is disabled: one sentence and the way to the data sources.
 @Composable
-fun KennzahlenLueckeHinweis(oeffnen: (String) -> Unit) {
+fun MetricGapNote(oeffnen: (String) -> Unit) {
     Column(Modifier.padding(horizontal = 0.dp)) {
         Text(
             Runde15Texte.t("kz.luecke"), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.warn,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
-        QuellenAusHinweis(listOf(Quellenrang.Q.YAHOO), oeffnen)
+        DisabledSourcesNote(listOf(Quellenrang.Q.YAHOO), oeffnen)
     }
 }

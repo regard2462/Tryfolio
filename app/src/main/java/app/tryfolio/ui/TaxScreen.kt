@@ -46,38 +46,38 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-// Steuerübersicht: Steuer-ID, Freistellungsauftrag (Aktivieren und Verwalten), Verlustverrechnungstoepfe,
-// einbehaltene Steuern, Jahressteuerbescheinigung.
+// Tax overview: tax ID, tax allowance (Freistellungsauftrag) (activate and manage), loss offset pots,
+// withheld taxes, annual tax certificate.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaxScreen(state: AppState, onBack: () -> Unit) {
     val account by state.account.collectAsStateWithLifecycle()
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var editAllowance by rememberBlattOffen("TaxScreen:editAllowance#1")
+    var editAllowance by rememberSheetOpen("TaxScreen:editAllowance#1")
     var editTaxId by remember { mutableStateOf(false) }
     var doc by remember { mutableStateOf<Documents.Document?>(null) }
-    // Steuer des Wohnsitzlandes; Deutschland behaelt die Seite mit Freistellungsauftrag und Toepfen
-    val regel = remember(settings.land, settings.steuerSatz) { steuerRegel(settings.land, settings.steuerSatz) }
+    // Tax of the country of residence; Germany keeps the page with tax allowance (Freistellungsauftrag) and pots
+    val regel = remember(settings.land, settings.steuerSatz) { countryTaxRule(settings.land, settings.steuerSatz) }
     val valuation by state.valuation.collectAsStateWithLifecycle()
-    var eigenerSatz by rememberBlattOffen("TaxScreen:eigenerSatz#1")
-    var steuerHinweise by rememberBlattOffen("TaxScreen:steuerHinweise#1")
-    val year = Steuerland.jahrVon(app.tryfolio.engine.Uhr.jetzt(), regel)
+    var eigenerSatz by rememberSheetOpen("TaxScreen:eigenerSatz#1")
+    var steuerHinweise by rememberSheetOpen("TaxScreen:steuerHinweise#1")
+    val year = Steuerland.yearOfMonthIndex(app.tryfolio.engine.Uhr.nowValue(), regel)
     val tax = Tax.forYear(account.tax, System.currentTimeMillis(), regel)
-    // [0.90] In einer Fremdwaehrung jede Steuer mit dem Kurs ihres Tages und die Gewinne des Jahres als Gewinn in dieser Waehrung
-    // (VerkaufTagKurs); Euro-Anzeige und Berechnung der Steuer bleiben in Euro. Kurs-Stand liest mit, damit ein spaet geladener
-    // Verlauf die Zeilen neu rechnet.
+    // [0.90] In a foreign currency every tax at the rate of its day and the year's gains as gains in this currency
+    // (VerkaufTagKurs); euro display and calculation of the tax stay in euros. The rate state is read too, so that a history
+    // loaded late recomputes the rows.
     Fmt.kaufkursStand
-    val imJahr: (Long) -> Boolean = { Steuerland.jahrVon(it, regel) == year }
-    val taxInYear = app.tryfolio.engine.VerkaufTagKurs.steuernAnzeige(account.transactions, imJahr)
-    val kursGewinne = app.tryfolio.engine.VerkaufTagKurs.gewinneAnzeige(tax.gainsStocks, account.transactions) { imJahr(it.ts) }
-    val ertraegeJahr = app.tryfolio.engine.VerkaufTagKurs.ertraegeAnzeige(tax.gainsGeneral, account.transactions, imJahr)
-    val topfAktien = app.tryfolio.engine.VerkaufTagKurs.aktientopfAnzeige(tax.lossPotStocks, account.transactions, imJahr)
-    val topfSonstige = app.tryfolio.engine.VerkaufTagKurs.sonstigertopfAnzeige(tax.lossPotGeneral, account.transactions, imJahr)
-    val topfLand = app.tryfolio.engine.VerkaufTagKurs.topfAnzeige(tax.lossPotStocks + tax.lossPotGeneral, account.transactions) { imJahr(it.ts) }
-    // Kontostand ausblenden gilt auch für die Beträge dieser Seite (898)
+    val imJahr: (Long) -> Boolean = { Steuerland.yearOfMonthIndex(it, regel) == year }
+    val taxInYear = app.tryfolio.engine.VerkaufTagKurs.displayTaxes(account.transactions, imJahr)
+    val kursGewinne = app.tryfolio.engine.VerkaufTagKurs.displayGains(tax.gainsStocks, account.transactions) { imJahr(it.ts) }
+    val ertraegeJahr = app.tryfolio.engine.VerkaufTagKurs.displayIncome(tax.gainsGeneral, account.transactions, imJahr)
+    val topfAktien = app.tryfolio.engine.VerkaufTagKurs.displayStockPot(tax.lossPotStocks, account.transactions, imJahr)
+    val topfSonstige = app.tryfolio.engine.VerkaufTagKurs.displayOtherPot(tax.lossPotGeneral, account.transactions, imJahr)
+    val topfLand = app.tryfolio.engine.VerkaufTagKurs.displayLossPot(tax.lossPotStocks + tax.lossPotGeneral, account.transactions) { imJahr(it.ts) }
+    // Hiding the account balance also applies to the amounts of this page (898)
     val verdeckt = settings.hideBalances
-    val eu: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.euro(it) }
+    val eu: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.parseEuroAmount(it) }
 
     val liste = rememberLazyListState()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -86,7 +86,7 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
             ScreenHeader(S.taxes, null, onBack)
             Spacer(Modifier.height(18.dp))
 
-            // Freistellungsauftrag als Karte
+            // Tax allowance (Freistellungsauftrag) as a card
             if (regel.istDe) Column(
                 Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
                     .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
@@ -96,11 +96,11 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
                 if (settings.allowance <= 0) {
                     Text(S.allowanceNotSetTitle, style = MaterialTheme.typography.headlineSmall)
                 } else {
-                    Text(Fmt.euroFest(settings.allowance), style = MaterialTheme.typography.headlineSmall)
-                    // Verbrauchter Anteil des Freibetrags als Balken
+                    Text(Fmt.fixedEuro(settings.allowance), style = MaterialTheme.typography.headlineSmall)
+                    // Used portion of the allowance as a bar
                     val verbraucht = (tax.allowanceUsed / settings.allowance).coerceIn(0.0, 1.0)
                     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
-                    val balken = AnteilsFarben.folge(0)
+                    val balken = AnteilsFarben.sequenceOf(0)
                     Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(6.dp)) {
                         val r = CornerRadius(size.height / 2, size.height / 2)
                         drawRoundRect(spur, cornerRadius = r)
@@ -108,7 +108,7 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
                         if (w > 0f) drawRoundRect(balken, size = Size(w.coerceAtLeast(size.height), size.height), cornerRadius = r)
                     }
                     Text(
-                        S.allowanceUsed(Fmt.euroFest(tax.allowanceUsed), year, Fmt.euroFest((settings.allowance - tax.allowanceUsed).coerceAtLeast(0.0))),
+                        S.allowanceUsed(Fmt.fixedEuro(tax.allowanceUsed), year, Fmt.fixedEuro((settings.allowance - tax.allowanceUsed).coerceAtLeast(0.0))),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                     )
                 }
@@ -119,19 +119,19 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
 
         if (!regel.istDe) {
             item(key = "land", contentType = "land") {
-                LandSteuerAbschnitt(regel, valuation.securities) { eigenerSatz = true }
+                CountryTaxSection(regel, valuation.securities) { eigenerSatz = true }
             }
             item(key = "stand", contentType = "stand") {
                 SectionHeader(S.taxOverviewYear(year))
                 val heute = app.tryfolio.engine.Uhr.heute().year
-                // Fuer ein Jahr ohne eigenen Eintrag rechnet die App mit dem juengsten bekannten Jahr
-                if (!regel.generisch && Steuerland.geschaetzt(regel.code, heute)) {
-                    val mit = Steuerland.eintrag(regel.code, heute)?.first ?: heute
-                    Text(S.taxWerteGeschaetzt(heute, mit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                // For a year without its own entry the app computes with the most recent known year
+                if (!regel.generisch && Steuerland.isEstimated(regel.code, heute)) {
+                    val mit = Steuerland.entryFor(regel.code, heute)?.first ?: heute
+                    Text(S.taxValuesEstimated(heute, mit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 }
-                LandSteuerStand(regel, tax, taxInYear, verdeckt, kursGewinne, ertraegeJahr, topfLand)
+                CountryTaxStatus(regel, tax, taxInYear, verdeckt, kursGewinne, ertraegeJahr, topfLand)
                 Spacer(Modifier.height(8.dp))
-                QuellenAnhang(steuerQuellen(regel))
+                SourcesAppendix(taxSources(regel))
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -139,26 +139,26 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
         if (regel.istDe) item {
             SectionHeader(S.taxOverviewYear(year))
             KeyValueRow(S.taxRate, S.taxRateValue(Fmt.pct(Tax.RATE * 100, 3)))
-            // Fuer ein Jahr ohne eigene Steuerwerte rechnet die App mit dem juengsten bekannten Jahr
-            if (app.tryfolio.engine.Steuerwerte.geschaetzt(year)) {
-                val mit = app.tryfolio.engine.Steuerwerte.let { s -> s.aktiv.jahre.keys.mapNotNull { it.toIntOrNull() }.filter { it < year }.maxOrNull() ?: s.letztesJahr() }
-                Text(S.taxWerteGeschaetzt(year, mit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            // For a year without its own tax values the app computes with the most recent known year
+            if (app.tryfolio.engine.Steuerwerte.isEstimated(year)) {
+                val mit = app.tryfolio.engine.Steuerwerte.let { s -> s.aktiv.jahre.keys.mapNotNull { it.toIntOrNull() }.filter { it < year }.maxOrNull() ?: s.latestCommonYear() }
+                Text(S.taxValuesEstimated(year, mit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
             KeyValueRow(S.taxWithheld, eu(taxInYear))
-            // Uebernommene Verkaeufe, deren Datei keine Steuern nennt: ehrlich sagen, was nicht eingerechnet ist
+            // Imported sales whose file states no taxes: say honestly what is not included
             val uebernommen = account.transactions.filter { it.via.startsWith("IMPORT") }
             if (uebernommen.any { it.type == app.tryfolio.data.TxType.SELL && it.tag == "SELL" } &&
                 uebernommen.none { it.tax != 0.0 || it.type == app.tryfolio.data.TxType.TAX }) {
                 Text(S.taxImportOhneSteuer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
-            KeyValueRow(S.realizedStockGains, eu(app.tryfolio.engine.VerkaufTagKurs.aktiengewinneAnzeige(tax.gainsStocks, account.transactions) { Steuerland.jahrVon(it, regel) == year }), hint = app.tryfolio.i18n.Runde6Texte.t("steuer.topf"))
+            KeyValueRow(S.realizedStockGains, eu(app.tryfolio.engine.VerkaufTagKurs.displayStockGains(tax.gainsStocks, account.transactions) { Steuerland.yearOfMonthIndex(it, regel) == year }), hint = app.tryfolio.i18n.Runde6Texte.t("steuer.topf"))
             KeyValueRow(S.otherIncome, eu(tax.gainsGeneral))
             KeyValueRow(S.lossPotStocks, eu(topfAktien))
             KeyValueRow(S.lossPotGeneral, eu(topfSonstige))
             if (tax.privateGains != 0.0) KeyValueRow(S.privateGains, eu(tax.privateGains))
-            // Devisen (0.80): privates Veraeusserungsgeschaeft wie Krypto, mit Freigrenze. Die Zeile steht immer da, auch mit 0,00 EUR.
+            // Foreign currencies (0.80): private sale transaction like crypto, with an exemption limit. The row is always there, even with 0,00 EUR.
             KeyValueRow(app.tryfolio.i18n.DevisenTexte.t("dev.steuer"), eu(tax.devisenGains), hint = app.tryfolio.i18n.DevisenTexte.t("dev.freigrenze"))
-            // Erklaerungen zur Rechnung (Verlustverrechnung, Teilfreistellung, Krypto, Devisen) hinter einer antippbaren Zeile mit Pfeil
+            // Explanations of the calculation (loss offsetting, partial exemption, crypto, foreign currencies) behind a tappable row with an arrow
             ActionLineWide(app.tryfolio.i18n.Runde6Texte.t("steuer.hinweise")) { steuerHinweise = true }
         }
 
@@ -166,7 +166,7 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
             val deutsch = I18n.lang == Lang.DE
             val aktiv = settings.kostenbasisMethode
             SectionHeader(if (deutsch) "Kostenbasis bei Verkäufen" else "Cost basis method")
-            ChipFluss(vertical = 6.dp) {
+            ChipFlow(vertical = 6.dp) {
                 KostenbasisMethode.entries.forEach { methode ->
                     val label = when (methode) {
                         KostenbasisMethode.FIFO -> "FIFO"
@@ -199,7 +199,7 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
         }
 
         if (regel.istDe) item(key = "steuer-optimierer", contentType = "optimierer") {
-            SteuerOptimiererKarte(
+            TaxOptimizerCard(
                 account = account,
                 positionen = valuation.positions,
                 freibetragGesamt = settings.allowance,
@@ -209,11 +209,11 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
         }
 
         if (regel.istDe) item(key = "vorabpauschale", contentType = "vorabpauschale") {
-            VorabpauschaleKarte(state, account, valuation.positions, settings.allowance, eu)
+            VorabpauschaleCard(state, account, valuation.positions, settings.allowance, eu)
         }
 
         if (regel.istDe) item(key = "quellensteuer", contentType = "quellensteuer") {
-            QuellensteuerKarte(state, valuation.positions, eu)
+            WithholdingTaxCard(state, valuation.positions, eu)
         }
 
         if (regel.istDe) item {
@@ -255,9 +255,9 @@ fun TaxScreen(state: AppState, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { editTaxId = false }) { Text(S.cancel) } },
         )
     }
-    if (steuerHinweise) MarktInfoBlatt(S.taxes, S.taxNote + "\n• " + app.tryfolio.i18n.DevisenTexte.t("dev.de")) { steuerHinweise = false }
-    if (eigenerSatz) SatzBlatt(regel, onDismiss = { eigenerSatz = false }) { v -> state.steuerSatzSetzen(v); eigenerSatz = false }
-    doc?.let { DocumentSheet(if (settings.hideBalances) Documents.verdeckt(it, Fmt.symbol) else it, onDismiss = { doc = null }) }
+    if (steuerHinweise) MarketInfoSheet(S.taxes, S.taxNote + "\n• " + app.tryfolio.i18n.DevisenTexte.t("dev.de")) { steuerHinweise = false }
+    if (eigenerSatz) TaxRateSheet(regel, onDismiss = { eigenerSatz = false }) { v -> state.setTaxRate(v); eigenerSatz = false }
+    doc?.let { DocumentSheet(if (settings.hideBalances) Documents.maskedDocument(it, Fmt.symbol) else it, onDismiss = { doc = null }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -274,10 +274,10 @@ private fun AllowanceSheet(current: Double, onDismiss: () -> Unit, onSave: (Doub
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(S.allowanceTitle, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(20.dp))
-            BetragText("${displayAmount(input)}\u00A0€", style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
+            AmountText("${displayAmount(input)}\u00A0€", style = MaterialTheme.typography.displayLarge, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Gesetzliche Werte aus den gepflegten Steuerwerten: Einzelperson und Paar
+                // Statutory values from the maintained tax values: single person and couple
                 listOf(0.0 to S.none, Tax.MAX_ALLOWANCE to S.allowanceSingle, Tax.MAX_ALLOWANCE_JOINT to S.allowanceJoint).forEach { (p, name) ->
                     Box(
                         Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -286,7 +286,7 @@ private fun AllowanceSheet(current: Double, onDismiss: () -> Unit, onSave: (Doub
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                            if (p != 0.0) Text(Fmt.euroFest(p, 0), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                            if (p != 0.0) Text(Fmt.fixedEuro(p, 0), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                         }
                     }
                 }

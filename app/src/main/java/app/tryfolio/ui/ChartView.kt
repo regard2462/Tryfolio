@@ -58,51 +58,51 @@ import app.tryfolio.engine.Ticks
 import app.tryfolio.i18n.S
 import kotlin.math.abs
 
-// Position eines Punkts auf der Zeitachse. Mit domain (Handelsfenster des Tages) steht der Punkt nach seiner Uhrzeit,
-// ohne domain gleichmaessig verteilt. startFraction laesst die Linie spaeter beginnen (Depotkurve ab dem ersten Kauf).
+// Position of a point on the time axis. With domain (the day's trading window) the point is placed by its time of day,
+// without domain evenly spread. startFraction lets the line begin later (portfolio curve from the first purchase).
 private fun xAt(candles: List<Candle>, i: Int, width: Float, startFraction: Float, domain: TagesAchse?): Float {
     val n = candles.size
     if (domain != null && domain.second > domain.first) {
-        return domain.anteil(candles[i].t) * width * (1f - RAND_RECHTS)
+        return domain.shareOf(candles[i].t) * width * (1f - RAND_RECHTS)
     }
-    // Die Linie endet mit etwas Abstand vor dem rechten Rand, auch beim Tag (Handelsschluss)
+    // The line ends with some distance before the right edge, also on the day view (market close)
     val ende = width * (1f - RAND_RECHTS)
     val x0 = width * startFraction.coerceIn(0f, 0.9f)
     return if (n == 1) ende else x0 + (ende - x0) * i / (n - 1).toFloat()
 }
 
-// Anteil der Breite, den die Linie rechts frei laesst.
+// Share of the width the line leaves free on the right.
 private const val RAND_RECHTS = 0.07f
 
 internal fun xPositions(candles: List<Candle>, width: Float, startFraction: Float, domain: TagesAchse?): FloatArray =
     FloatArray(candles.size) { xAt(candles, it, width, startFraction, domain) }
 
-// Zeitachse des Tagescharts vom ersten Kurs des Tages bis zum Ende des Handelsfensters. Die Achse haengt nicht an der
-// Uhrzeit des Aufbaus, sonst verschoebe sich bei jedem Bild jeder Punkt unter dem Finger und das Ziehen braeche ab.
-// Liegen die Kurse ganz ausserhalb des Fensters (Yahoo meldet schon den naechsten Handelstag), stehen die Punkte
-// gleichmaessig verteilt.
-// [29.11.] Mit jetzt (Uhrzeit des Aufbaus) endet die Achse eines abgeschlossenen Handelstags (Fenster vorbei, Boerse zu, Wochenende) beim letzten Kurs
-// statt am Fensterende (bei US-Werten 1 Uhr nachts): die Linie fuellt dann die Breite. Solange das Fenster laeuft, bleibt es beim Fensterende;
-// die Achse aendert sich nur einmal, beim Ablauf des Fensters. Ohne jetzt (0) gilt immer das Fensterende.
+// Time axis of the day chart from the first price of the day to the end of the trading window. The axis does not depend on the
+// time of composition, otherwise every point under the finger would shift with every frame and dragging would break off.
+// If the prices lie entirely outside the window (Yahoo already reports the next trading day), the points are
+// spread evenly.
+// [29.11.] With jetzt (time of composition) the axis of a finished trading day (window over, market closed, weekend) ends at the last price
+// instead of the window end (1 a.m. for US stocks): the line then fills the width. While the window is running it stays at the window end;
+// the axis changes only once, when the window expires. Without jetzt (0) the window end always applies.
 fun dayAxis(range: Range, dayStart: Long, dayEnd: Long, candles: List<Candle>, jetzt: Long = 0L, symbol: String? = null): TagesAchse? {
     if (range != Range.D1 || dayStart <= 0L || dayEnd <= dayStart || candles.size < 2) return null
     if (candles.last().t < dayStart || candles.first().t > dayEnd) return null
     val start = maxOf(dayStart, candles.first().t)
-    // [0.86] Mittagspausen der Boerse (Tokio, Hongkong, Shanghai, Singapur ...) nehmen keine Breite ein
-    val boerse = Handelspausen.pausen(symbol, start, dayEnd, candles)
-    // [0.88] dazu die Luecken ohne Umsatz zwischen zwei Kursen (Heimatplatz zu, deutsche Plaetze noch nicht offen)
-    val pausen = (boerse + Handelspausen.luecken(candles, start, dayEnd, boerse)).sortedBy { it.first }
+    // [0.86] Lunch breaks of the exchange (Tokyo, Hong Kong, Shanghai, Singapore ...) take up no width
+    val boerse = Handelspausen.tradingPauses(symbol, start, dayEnd, candles)
+    // [0.88] plus the gaps without volume between two prices (home market closed, German venues not yet open)
+    val pausen = (boerse + Handelspausen.dataGaps(candles, start, dayEnd, boerse)).sortedBy { it.first }
     val ohnePause = TagesAchse(start, dayEnd, pausen)
-    // Letzter zusammenhaengender Abschnitt mit mindestens zwei Kursen (Luecken ohne Pausenzeit gemessen); einzelne Nachzuegler danach stehen am rechten Rand (xAt begrenzt sie)
+    // Last contiguous section with at least two prices (gaps measured without break time); individual stragglers after it are at the right edge (xAt limits them)
     val ende = if (jetzt > dayEnd) {
-        val a = Ticks.abschnitte(candles.map { ohnePause.komp(it.t) }).lastOrNull { candles[it.last].t > candles[it.first].t }
+        val a = Ticks.comexSections(candles.map { ohnePause.compressTime(it.t) }).lastOrNull { candles[it.last].t > candles[it.first].t }
         minOf(candles[(a?.last ?: candles.lastIndex)].t, dayEnd)
     } else dayEnd
     if (ende <= start) return null
     return TagesAchse(start, ende, pausen.filter { it.second <= ende })
 }
 
-// Index des Punkts, dessen x-Position x am naechsten liegt (xs aufsteigend); -1 ohne Punkte.
+// Index of the point whose x position is closest to x (xs ascending); -1 without points.
 internal fun nearestX(xs: FloatArray, x: Float): Int {
     val n = xs.size
     if (n == 0) return -1
@@ -117,7 +117,7 @@ internal fun nearestX(xs: FloatArray, x: Float): Int {
     return if (x - xs[lo - 1] <= xs[lo] - x) lo - 1 else lo
 }
 
-// Index des Punkts, der zeitlich t am naechsten liegt (Punkte nach Zeit sortiert); -1 ohne Punkte.
+// Index of the point closest in time to t (points sorted by time); -1 without points.
 internal fun nearestIndex(candles: List<Candle>, t: Long): Int {
     val n = candles.size
     if (n == 0) return -1
@@ -132,10 +132,10 @@ internal fun nearestIndex(candles: List<Candle>, t: Long): Int {
     return if (t - candles[lo - 1].t <= candles[lo].t - t) lo - 1 else lo
 }
 
-// Abstand zweier Kurse im Tageschart, ab dem die Linie als Stufe gezeichnet wird.
+// Gap between two prices in the day chart from which the line is drawn as a step.
 private const val LUECKE_MS = 20 * 60_000L
 
-// Merkt sich die x-Positionen der Punkte, solange Daten, Breite und Achse gleich bleiben.
+// Remembers the x positions of the points as long as data, width and axis stay the same.
 private class XCache {
     private var list: List<Candle>? = null
     private var width = -1f
@@ -152,29 +152,29 @@ private class XCache {
     }
 }
 
-// Waagerechte Linie im Kurschart (seit 5.91), etwa Einstand, Limit oder KO-Schwelle, mit kurzer Beschriftung.
+// Horizontal line in the price chart (since 5.91), for example cost basis, limit or KO threshold, with a short label.
 data class KursLinie(val preis: Double, val text: String, val farbe: Color, val name: String = "")
 
-// Marke auf der Kurslinie (seit 5.91): richtung 1 = Kauf, -1 = Verkauf, 0 = Dividende (alle drei als Ring auf dem Kurs,
-// nur die Farbe unterscheidet), KREUZ = Raute auf dem Kurs (Golden oder Death Cross). kurs ist der gebuchte Kurs,
-// 0 wenn unbekannt.
+// Mark on the price line (since 5.91): richtung 1 = buy, -1 = sell, 0 = dividend (all three as a ring on the price,
+// only the color differs), KREUZ = diamond on the price (golden or death cross). kurs is the booked price,
+// 0 if unknown.
 data class KursMarke(val t: Long, val farbe: Color, val richtung: Int, val kurs: Double = 0.0) {
     companion object { const val KREUZ = 2 }
 }
 
 
-// 1T: Mindestspanne der y-Achse um den Vortagesschluss (plus minus 1 %)
+// 1T: minimum span of the y-axis around the previous day's close (plus minus 1 %)
 internal const val TAGES_MINDEST_ANTEIL = 0.01
 
-// Anteil der Breite rechts fuer die erwartete Kursspanne, solange sie gezeigt wird.
+// Share of the width on the right for the expected price range while it is shown.
 const val SPANNE_ANTEIL = 0.22f
 
-// Wertebereich des Kurscharts: Kurse, Bezugslinie, Indikatoren und Kursspanne, dazu Linien, die hoechstens ein Drittel
-// des Kursbereichs ausserhalb liegen (seit 5.92, damit sie den Kurs nicht stauchen); weiter entfernte stehen nur als
-// Hinweis am Rand.
-// mindestAnteil (nur 1T): Der Bereich umfasst mindestens Bezugslinie plus minus diesen Anteil, damit Rauschen an ruhigen Tagen
-// nicht uebergross wirkt. Groessere Bewegungen skalieren wie bisher.
-internal fun kursBereich(values: List<Double>, base: Double, extra: List<Double>, linien: List<KursLinie>, spanne: Kursspanne.Spanne?, mindestAnteil: Double = 0.0): Pair<Double, Double> {
+// Value range of the price chart: prices, reference line, indicators and price range, plus lines lying at most a third
+// of the price range outside (since 5.92 so that they do not compress the price); ones farther away are only shown as a
+// note at the edge.
+// mindestAnteil (1T only): the range covers at least the reference line plus minus this share so that noise on quiet days
+// does not look oversized. Larger moves scale as before.
+internal fun priceAxisRange(values: List<Double>, base: Double, extra: List<Double>, linien: List<KursLinie>, spanne: Kursspanne.Spanne?, mindestAnteil: Double = 0.0): Pair<Double, Double> {
     var lo = minOf(values.min(), base, extra.minOrNull() ?: base)
     var hi = maxOf(values.max(), base, extra.maxOrNull() ?: base)
     if (spanne != null) { lo = minOf(lo, spanne.unten); hi = maxOf(hi, spanne.oben) }
@@ -187,19 +187,19 @@ internal fun kursBereich(values: List<Double>, base: Double, extra: List<Double>
     return lo - flatPadding to hi + flatPadding
 }
 
-// Was ein Chart zeigt: mit mindestens zwei Punkten die Linie; ohne Punkte waehrend des Ladens nur einen Platzhalter,
-// „Kein Verlauf verfuegbar“ erst nach abgeschlossenem Abruf ohne Daten.
+// What a chart shows: with at least two points the line; without points while loading only a placeholder,
+// „Kein Verlauf verfuegbar“ (no history available) only after a completed fetch without data.
 internal enum class ChartInhalt { PLATZHALTER, KEIN_VERLAUF, CHART }
 
-internal fun chartInhalt(punkte: Int, laedt: Boolean): ChartInhalt = when {
+internal fun chartContentState(punkte: Int, laedt: Boolean): ChartInhalt = when {
     punkte >= 2 -> ChartInhalt.CHART
     laedt -> ChartInhalt.PLATZHALTER
     else -> ChartInhalt.KEIN_VERLAUF
 }
 
-// Kurschart: Linie ohne Flaechenfuellung, dazu eine gepunktete Nulllinie auf dem
-// Startwert. Beim Ziehen mit dem Finger wandert ein Fadenkreuz mit; der gewaehlte Punkt geht ueber
-// onScrub nach oben, damit die Kopfzeile ihn anzeigen kann.
+// Price chart: line without area fill, plus a dotted zero line at the
+// start value. When dragging with the finger a crosshair moves along; the selected point goes up via
+// onScrub so that the header can display it.
 @Composable
 fun PriceChart(
     candles: List<Candle>,
@@ -208,32 +208,32 @@ fun PriceChart(
     baseline: Double? = null,
     onScrub: (Candle?) -> Unit = {},
     emptyLabel: String? = null,
-    // true, solange die Kurse noch geladen werden: dann steht ein ruhiger Platzhalter ohne Text da
+    // true as long as the prices are still loading: then a quiet placeholder without text is shown
     laedt: Boolean = false,
     startFraction: Float = 0f,
     domain: TagesAchse? = null,
     strokeWidth: Dp = 3.dp,
-    // Weitere Linien unter dem Kurs, je Punkt der Kurse ein Wert oder null.
+    // Further lines below the price, one value or null per price point.
     overlays: List<Pair<List<Double?>, Color>> = emptyList(),
-    // Einzelne Punkte statt Linie (Parabolic SAR): je Punkt der Kurse ein Wert oder null; ohne Wert steht dort kein Punkt.
+    // Individual points instead of a line (Parabolic SAR): one value or null per price point; without a value there is no point there.
     punkte: List<Pair<List<Double?>, Color>> = emptyList(),
-    // Seit 5.91: waagerechte Linien (Einstand, Orders, Alarme, KO), Marken eigener Geschaefte und die erwartete
-    // Kursspanne rechts neben dem letzten Kurs mit ihrer Beschriftung.
+    // Since 5.91: horizontal lines (cost basis, orders, alerts, KO), marks of own trades and the expected
+    // price range to the right of the last price with its label.
     linien: List<KursLinie> = emptyList(),
     marken: List<KursMarke> = emptyList(),
     spanne: Kursspanne.Spanne? = null,
     spanneText: String = "",
-    // Hoch und Tief des gezeigten Zeitraums als Marken mit Zahl (null: ohne Marken, zum Beispiel bei verborgenen Betraegen)
+    // High and low of the shown period as marks with numbers (null: without marks, for example with hidden amounts)
     preisText: ((Double) -> String)? = null,
-    // [0.83] Freier Rand ueber der Kurve statt der Standardwerte (10 % der Hoehe), zum Beispiel wenn der Abstand zur Zeitraumleiste knapp sein soll
+    // [0.83] Free margin above the curve instead of the default values (10 % of the height), for example when the distance to the period bar should be tight
     padOben: Dp? = null,
-    // [1T] Mindestspanne der y-Achse als Anteil des Bezugskurses (TAGES_MINDEST_ANTEIL), 0 = wie bisher
+    // [1T] Minimum span of the y-axis as a share of the reference price (TAGES_MINDEST_ANTEIL), 0 = as before
     mindestAnteil: Double = 0.0,
-    // [0.86] Logarithmische Preisachse (Zeitraum Max ab etwa 10 Jahren); onLogTipp: Tipp auf die Kennzeichnung "log."
+    // [0.86] Logarithmic price axis (period Max from about 10 years); onLogTipp: tap on the "log." label
     logSkala: Boolean = false,
     onLogTipp: (() -> Unit)? = null,
-    // Ereignismarker (Schalter des erweiterten Charts) je Kerzenindex als Punkte am unteren Rand der Kurve; null = aus, dann ohne Wirkung und ohne Platz.
-    // onEreignisTipp: Tipp auf einen Punkt meldet die Kerzenindizes.
+    // Event markers (switch of the advanced chart) per candle index as points at the bottom edge of the curve; null = off, then without effect and without space.
+    // onEreignisTipp: a tap on a point reports the candle indices.
     ereignisse: Map<Int, List<ChartEreignisse.Ereignis>>? = null,
     onEreignisTipp: (List<Int>) -> Unit = {},
 ) {
@@ -242,15 +242,15 @@ fun PriceChart(
     val currentEreignisTipp by rememberUpdatedState(onEreignisTipp)
     val currentLog by rememberUpdatedState(logSkala)
     val currentLogTipp by rememberUpdatedState(onLogTipp)
-    // Die Geste liest Kurse und Achse ueber diese Zustaende. Mit den Daten als Schluessel finge sie bei jedem neuen
-    // Kurs von vorn an und das Fadenkreuz bliebe mitten im Ziehen stehen.
+    // The gesture reads prices and axis via these states. With the data as keys it would start over with every new
+    // price and the crosshair would stop in the middle of dragging.
     val currentCandles by rememberUpdatedState(candles)
     val currentStart by rememberUpdatedState(startFraction)
     val currentDomain by rememberUpdatedState(domain)
     val currentFrei by rememberUpdatedState(if (spanne != null) SPANNE_ANTEIL else 0f)
     val signal = LocalSignal.current
     val values = remember(candles) { candles.map { it.close } }
-    val abschnitte = remember(candles, domain) { if (domain != null) Ticks.abschnitte(candles.map { domain.komp(it.t) }) else listOf(candles.indices) }
+    val abschnitte = remember(candles, domain) { if (domain != null) Ticks.comexSections(candles.map { domain.compressTime(it.t) }) else listOf(candles.indices) }
     val color = lineColor ?: signal.line
     val base = baseline ?: values.firstOrNull() ?: 0.0
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -258,9 +258,9 @@ fun PriceChart(
     val beschriftung = MaterialTheme.typography.labelSmall
     val grund = MaterialTheme.colorScheme.background
 
-    val inhalt = chartInhalt(values.size, laedt)
+    val inhalt = chartContentState(values.size, laedt)
     if (inhalt == ChartInhalt.PLATZHALTER) {
-        // Gleiche Hoehe wie der Chart, nur eine blasse Mittellinie, damit beim Eintreffen der Kurse nichts springt
+        // Same height as the chart, only a pale center line, so that nothing jumps when the prices arrive
         val linie = dotColor.copy(alpha = 0.18f)
         Canvas(modifier) {
             val y = size.height / 2f
@@ -280,21 +280,21 @@ fun PriceChart(
         return
     }
 
-    // Hoch und Tief der Marken: wo die Kerzen Hoch- und Tiefkurse tragen, sind es diese (wie Tageshoch und 52-Wochen-Hoch der
-    // Kennzahlen), sonst die Schlusskurse
-    // Keine Marken fuer Hoch und Tief mehr (22.11.)
-    val hochTief = remember(candles, preisText != null) { hochTiefAusKerzen(candles).takeIf { false } }
+    // High and low of the marks: where the candles carry high and low prices, it is these (like the day high and 52-week high of the
+    // metrics), otherwise the closing prices
+    // No more marks for high and low (22.11.)
+    val hochTief = remember(candles, preisText != null) { highLowFromCandles(candles).takeIf { false } }
     val extra = remember(overlays, punkte, hochTief) { (overlays + punkte).flatMap { o -> o.first.filterNotNull() } + listOfNotNull(hochTief?.hoch, hochTief?.tief) }
-    val (min, max) = kursBereich(values, base, extra, linien, spanne, mindestAnteil)
+    val (min, max) = priceAxisRange(values, base, extra, linien, spanne, mindestAnteil)
     val skala = remember(logSkala, values) { PreisSkala.von(logSkala, values) }
-    val achseMin = skala.wert(min)
-    val span = (skala.wert(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
+    val achseMin = skala.valueFor(min)
+    val span = (skala.valueFor(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
     val logMarke = if (skala.log) LogSkalaTexte.t("marke") else ""
 
-    // Verschwindet der Chart (neue Daten, Seite geschlossen), endet auch das Ziehen.
+    // If the chart disappears (new data, page closed), dragging ends too.
     DisposableEffect(Unit) { onDispose { reportScrub(null) } }
 
-    // Ein Tipp auf eine Marke zeigt den Kurs dieses Tages wie das Ziehen des Fadenkreuzes (mit Menge und Preis des Geschaefts)
+    // A tap on a mark shows that day's price like dragging the crosshair (with quantity and price of the trade)
     val currentMarken by rememberUpdatedState(marken)
     val tippScope = rememberCoroutineScope()
     val tippJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -308,12 +308,12 @@ fun PriceChart(
                         logTipp()
                         return@detectTapGestures
                     }
-                    // Ereignisse: Tipp auf einen Punkt der Spur am unteren Rand oeffnet das Blatt, sonst gilt alles wie zuvor
+                    // Events: a tap on a point of the track at the bottom edge opens the sheet, otherwise everything applies as before
                     val er = currentEreignisse
                     if (er != null && currentCandles.size >= 2 && size.width > 0 && pos.y >= size.height * 0.90f - 6.dp.toPx()) {
                         val xs0 = xPositions(currentCandles, size.width * (1f - currentFrei), currentStart, currentDomain)
-                        val gr = ChartEreignisse.buendeln(er, { xs0.getOrElse(it) { 0f } }, 16.dp.toPx())
-                        ChartEreignisse.naechsteGruppe(gr, pos.x, 20.dp.toPx())?.let { currentEreignisTipp(it.indizes); return@detectTapGestures }
+                        val gr = ChartEreignisse.bundle(er, { xs0.getOrElse(it) { 0f } }, 16.dp.toPx())
+                        ChartEreignisse.nearestGroup(gr, pos.x, 20.dp.toPx())?.let { currentEreignisTipp(it.indizes); return@detectTapGestures }
                     }
                     val list = currentCandles
                     val ms = currentMarken
@@ -360,14 +360,14 @@ fun PriceChart(
         val padT = padOben?.toPx() ?: padV
         val lw = w * (1f - (if (spanne != null) SPANNE_ANTEIL else 0f))
         val xs = xPositions(candles, lw, startFraction, domain)
-        fun yAt(v: Double) = (padT + (h - padT - padV) * (1.0 - (skala.wert(v) - achseMin) / span)).toFloat()
+        fun yAt(v: Double) = (padT + (h - padT - padV) * (1.0 - (skala.valueFor(v) - achseMin) / span)).toFloat()
 
-        // Anteil des 1T-Handelsfensters, den die bisher vorliegenden Kurse abdecken (z.B. Vorboerse)
+        // Share of the 1T trading window that the prices available so far cover (e.g. pre-market)
         val tagesAbdeckung = if (domain != null && domain.second > domain.first && candles.size >= 2) {
-            domain.anteil(candles.last().t)
+            domain.shareOf(candles.last().t)
         } else 1f
 
-        // Gepunktete Nulllinie auf dem Startwert (bei 1T: Vortagesschlusskurs ueber die volle Tagesbreite)
+        // Dotted zero line at the start value (for 1T: previous day's closing price across the full day width)
         if (base in min..max) {
             val y = yAt(base)
             val strich = if (domain != null) floatArrayOf(3.dp.toPx(), 3.dp.toPx()) else floatArrayOf(1.dp.toPx(), 2.dp.toPx())
@@ -379,8 +379,8 @@ fun PriceChart(
                 cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(strich),
             )
-            // Bei fruehem 1T-Verlauf rechts an der Referenzlinie den Vortagesschlusskurs dezent einblenden
-            // [0.84] Kein Preis an der Linie, nur die gestrichelte Linie (Wunsch 29.11.)
+            // With an early 1T history, subtly show the previous day's closing price at the right of the reference line
+            // [0.84] No price at the line, only the dashed line (request of 29.11.)
             if (false && domain != null && tagesAbdeckung < 0.75f && preisText != null) {
                 val refStil = beschriftung.copy(fontSize = beschriftung.fontSize * 0.9f)
                 val refText = messer.measure(preisText(base), refStil)
@@ -392,7 +392,7 @@ fun PriceChart(
             }
         }
 
-        // Erwartete Kursspanne: Flaeche vom letzten Kurs nach rechts, oben und unten die Grenze einer Standardabweichung
+        // Expected price range: area from the last price to the right, top and bottom the limit of one standard deviation
         if (spanne != null && spanne.punkte.size >= 2) {
             val x0 = xs.last()
             val x1 = w - 2.dp.toPx()
@@ -419,14 +419,14 @@ fun PriceChart(
             }
         }
 
-        // Waagerechte Linien dezent (seit 5.92): duenn, halb durchsichtig, kleine Beschriftung links; liegt eine weit
-        // ausserhalb, steht nur ihr Name mit Pfeil am Rand
+        // Horizontal lines subtle (since 5.92): thin, semi-transparent, small label on the left; if one lies far
+        // outside, only its name with an arrow is at the edge
         val linienSchrift = beschriftung.copy(fontSize = beschriftung.fontSize * 0.9f)
-        // Beschriftungen stapeln sich, statt übereinander zu liegen (879): am Rand Zeile für Zeile, an der Linie nach unten ausweichend
+        // Labels stack instead of overlapping (879): at the edge line by line, at the line evading downwards
         var randOben = 0f
         var randUnten = 0f
         val belegt = ArrayList<Pair<Float, Float>>()
-        // Die Zahlen von Hoch und Tief des Zeitraums (links, rechts, oben, unten): Beschriftungen der Linien weichen ihnen aus (3710)
+        // The numbers of the period's high and low (left, right, top, bottom): line labels evade them (3710)
         val zahlenFlaechen = ArrayList<FloatArray>()
         if (preisText != null) hochTief?.let { ht ->
             for ((i, hoch) in listOf(ht.indexHoch to true, ht.indexTief to false)) {
@@ -435,7 +435,7 @@ fun PriceChart(
                 val t = messer.measure(preisText(wert), beschriftung)
                 val py = yAt(wert)
                 val ty = (if (hoch) py - t.size.height - 3.dp.toPx() else py + 3.dp.toPx()).coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))
-                val tx = markenLinks(xs[i], t.size.width.toFloat(), lw)
+                val tx = markerLeftEdge(xs[i], t.size.width.toFloat(), lw)
                 zahlenFlaechen += floatArrayOf(tx, tx + t.size.width, ty, ty + t.size.height)
             }
         }
@@ -449,7 +449,7 @@ fun PriceChart(
                 if (l.preis > max) randOben += t.size.height else randUnten += t.size.height
                 val db = t.size.height * 0.6f
                 drawText(t, color = farbe, topLeft = Offset(tx, ty))
-                richtungsDreieck(tx - 3.dp.toPx() - db, ty + (t.size.height - db * 0.7778f) / 2f, db, l.preis > max, farbe)
+                drawDirectionTriangle(tx - 3.dp.toPx() - db, ty + (t.size.height - db * 0.7778f) / 2f, db, l.preis > max, farbe)
                 continue
             }
             val y = yAt(l.preis)
@@ -474,7 +474,7 @@ fun PriceChart(
             drawText(t, color = farbe, topLeft = Offset(2.dp.toPx(), oben))
         }
 
-        // Indikatorlinien zuerst, damit der Kurs oben liegt; Luecken (noch kein Wert) unterbrechen die Linie
+        // Indicator lines first so that the price lies on top; gaps (no value yet) interrupt the line
         for ((reihe, farbe) in overlays) {
             val p = Path()
             var offen = false
@@ -492,18 +492,18 @@ fun PriceChart(
             }
         }
 
-        // Auf der Zeitachse des Tages haelt der Kurs ueber eine Handelsluecke (wenige Umsaetze an der Zweitnotiz nach
-        // Schluss des Heimatplatzes) seinen Wert und springt erst beim naechsten Umsatz; eine Schraege ueber Stunden
-        // zeichnete einen Verlauf, den es nie gab. Die Luecken selbst fuellt MarketRepository.series mit den Kursen
-        // aller deutschen Handelsplaetze (0.77).
-        // Keine Plateaus ueber Handelsluecken mehr (22.11.): Die Luecken fuellt MarketRepository.series mit den Kursen
-        // aller deutschen Handelsplaetze (Frankfurt, Stuttgart, Muenchen, Duesseldorf, Hamburg, Hannover, Berlin, Xetra); wo auch sie
-        // keinen Umsatz haben, bleibt die Luecke offen (seit 29.11., siehe unten), statt eine Gerade zu ziehen oder den Kurs flach zu halten.
-        // [29.11.] Auf der Tagesachse verbindet die Linie keine Kurse ueber eine Handelsluecke (Ticks.LUECKE_MS): Nach dem Schluss des
-        // Heimatplatzes liefern die deutschen Plaetze oft nur einzelne Umsaetze im Stundenabstand; die Gerade dazwischen war ein Verlauf,
-        // den es nie gab. Ein einzelner Kurs nach der Luecke steht als Punkt.
+        // On the day's time axis the price keeps its value across a trading gap (little volume on the secondary listing after
+        // the home market closes) and jumps only at the next trade; a slope over hours
+        // drew a course that never existed. MarketRepository.series fills the gaps themselves with the prices
+        // of all German trading venues (0.77).
+        // No more plateaus across trading gaps (22.11.): MarketRepository.series fills the gaps with the prices
+        // of all German trading venues (Frankfurt, Stuttgart, Muenchen, Duesseldorf, Hamburg, Hannover, Berlin, Xetra); where they too
+        // have no volume, the gap stays open (since 29.11., see below) instead of drawing a straight line or holding the price flat.
+        // [29.11.] On the day axis the line does not connect prices across a trading gap (Ticks.LUECKE_MS): after the close of the
+        // home market the German venues often deliver only individual trades at hourly intervals; the straight line between them was a course
+        // that never existed. A single price after the gap is shown as a point.
         for ((ai, a) in abschnitte.withIndex()) {
-            // [30.11.] Ein einzelner Kurs steht nur am Ende als Punkt (laufender Kurs); mitten im Tag oder am Anfang ist er ein Splitter und bleibt weg
+            // [30.11.] A single price is only shown as a point at the end (current price); in the middle of the day or at the start it is a fragment and is left out
             if (candles[a.first].t == candles[a.last].t) {
                 if (ai == abschnitte.lastIndex) drawCircle(color, maxOf(strokeWidth.toPx(), 5.dp.toPx()) / 2f, Offset(xs[a.first], yAt(values[a.first])))
                 continue
@@ -518,14 +518,14 @@ fun PriceChart(
                 style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Bevel),
             )
         }
-        // Laufender 1T-Handelstag: dezenter Endpunkt markiert den aktuellen Stand auf der Tagesachse
+        // Running 1T trading day: a subtle end point marks the current state on the day axis
         if (domain != null && tagesAbdeckung < 0.92f && xs.isNotEmpty()) {
             val endePunkt = Offset(xs.last(), yAt(values.last()))
             drawCircle(color.copy(alpha = 0.22f), 5.5.dp.toPx(), endePunkt)
             drawCircle(color, 2.8.dp.toPx(), endePunkt)
         }
 
-        // Hoch und Tief des Zeitraums: kleiner Punkt auf der Linie, Zahl darueber (Hoch) bzw. darunter (Tief)
+        // High and low of the period: small point on the line, number above it (high) or below it (low)
         if (preisText != null) hochTief?.let { ht ->
             for ((i, hoch) in listOf(ht.indexHoch to true, ht.indexTief to false)) {
                 val wert = if (hoch) ht.hoch else ht.tief
@@ -534,11 +534,11 @@ fun PriceChart(
                 val py = yAt(wert)
                 val ty = if (hoch) py - t.size.height - 3.dp.toPx() else py + 3.dp.toPx()
                 drawCircle(dotColor, 2.5.dp.toPx(), Offset(px, py))
-                drawText(t, topLeft = Offset(markenLinks(px, t.size.width.toFloat(), lw), ty.coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))))
+                drawText(t, topLeft = Offset(markerLeftEdge(px, t.size.width.toFloat(), lw), ty.coerceIn(0f, (h - t.size.height).coerceAtLeast(0f))))
             }
         }
 
-        // Marken eigener Geschaefte am naechsten Kurs ihres Zeitpunkts, nur innerhalb des gezeigten Zeitraums
+        // Marks of own trades at the price closest to their time, only within the shown period
         if (marken.isNotEmpty() && candles.size >= 2) {
             val luecke = maxOf(candles[1].t - candles[0].t, candles.last().t - candles[candles.size - 2].t)
             val s = 4.5.dp.toPx()
@@ -558,18 +558,18 @@ fun PriceChart(
             }
         }
 
-        // Ereignismarker: kleine Punkte in der Spur unter der Kurve (im freien Rand unten), nahe Tage zu einem Punkt gebuendelt
+        // Event markers: small points in the track below the curve (in the free margin at the bottom), nearby days bundled into one point
         if (ereignisse != null && candles.size >= 2) {
             val my = h - padV / 2f
-            ChartEreignisse.buendeln(ereignisse, { xs.getOrElse(it) { 0f } }, 16.dp.toPx()).forEach { g ->
-                val farbe = ereignisFarbe(g.art, signal, color, dotColor)
+            ChartEreignisse.bundle(ereignisse, { xs.getOrElse(it) { 0f } }, 16.dp.toPx()).forEach { g ->
+                val farbe = eventColor(g.art, signal, color, dotColor)
                 val cx = g.x.coerceIn(4.dp.toPx(), (lw - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
                 if (g.mehrere) drawCircle(farbe.copy(alpha = 0.25f), 6.dp.toPx(), Offset(cx, my))
                 drawCircle(farbe, 3.dp.toPx(), Offset(cx, my))
             }
         }
 
-        // [0.86] Kennzeichnung der logarithmischen Achse unten rechts, dezent
+        // [0.86] Label of the logarithmic axis at the bottom right, subtle
         if (logMarke.isNotEmpty()) {
             val t = messer.measure(logMarke, beschriftung)
             drawText(t, color = dotColor.copy(alpha = 0.8f), topLeft = Offset(w - t.size.width - 4.dp.toPx(), h - t.size.height - 2.dp.toPx()))
@@ -577,8 +577,8 @@ fun PriceChart(
     }
 }
 
-// Eine Zeit zwischen den Plaetzen ihrer Nachbarkerzen auf die Breite abgebildet (xs: Plaetze der Kerzen)
-internal fun zeitZuX(candles: List<Candle>, xs: FloatArray, t: Long): Float {
+// A time between the slots of its neighboring candles mapped onto the width (xs: slots of the candles)
+internal fun xOfTime(candles: List<Candle>, xs: FloatArray, t: Long): Float {
     var lo = 0
     var hi = candles.size - 1
     while (hi - lo > 1) { val m = (lo + hi) / 2; if (candles[m].t <= t) lo = m else hi = m }
@@ -587,9 +587,9 @@ internal fun zeitZuX(candles: List<Candle>, xs: FloatArray, t: Long): Float {
     return xs[lo] + (xs[hi] - xs[lo]) * f
 }
 
-// Zeitrand unter dem Kurschart (seit 0.81): links erstes, rechts letztes Datum (beim Tag Uhrzeiten). Steht unter dem Chart, nie darin.
+// Time margin below the price chart (since 0.81): left the first, right the last date (times on the day view). Is below the chart, never inside it.
 @Composable
-fun PriceChartRand(
+fun PriceChartMargin(
     candles: List<Candle>,
     modifier: Modifier = Modifier,
     startFraction: Float = 0f,
@@ -598,28 +598,28 @@ fun PriceChartRand(
     if (candles.size < 2) return
     val von = domain?.first ?: candles.first().t
     val bis = domain?.second ?: candles.last().t
-    val (a, b0) = zeitRandTexte(von, bis, domain != null, { Fmt.date(it) }, { Fmt.time(it) })
-    // [0.81] Uhrzeiten tragen die Zeitzone des Geraets (die Achse reicht ueber mehrere Handelsplaetze)
+    val (a, b0) = timeEdgeLabels(von, bis, domain != null, { Fmt.date(it) }, { Fmt.time(it) })
+    // [0.81] Times carry the device's time zone (the axis spans several trading venues)
     val uhrzeiten = domain != null && bis - von < 36L * 3_600_000L
     val b1 = if (uhrzeiten) b0 + " " + app.tryfolio.engine.LaenderZusatz.utcText(java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.ofEpochMilli(bis)).totalSeconds) else b0
-    // Endet die Achse nach Mitternacht (Nachhandel bis 01:00), steht das Datum davor: "01:00" allein las sich als Nachtstunde zum Start (Runde 8b, 961)
-    val b = if (uhrzeiten && app.tryfolio.engine.Runde8bLogik.andererTag(von, bis, java.time.ZoneId.systemDefault())) Fmt.dayMonthNum(bis) + " " + b1 else b1
+    // If the axis ends after midnight (after-hours until 01:00), the date is in front: "01:00" alone read as a night hour at the start (round 8b, 961)
+    val b = if (uhrzeiten && app.tryfolio.engine.Runde8bLogik.isDifferentDay(von, bis, java.time.ZoneId.systemDefault())) Fmt.dayMonthNum(bis) + " " + b1 else b1
     Column(modifier) {
-        ZeitRandZeile(
+        TimeEdgeRow(
             candles.first().t, candles.last().t, a, b, Modifier.fillMaxWidth(1f - RAND_RECHTS), inset = 12.dp,
-            // Mit Handelsfenster steht jede Marke nach ihrer Uhrzeit, wie der Chart selbst (nicht nach der Reihenfolge der Kurse)
+            // With a trading window every mark is placed by its time of day, like the chart itself (not by the order of the prices)
             xZeit = { t, breite ->
-                if (domain != null) domain.anteil(t) * breite
-                else zeitZuX(candles, xPositions(candles, breite / (1f - RAND_RECHTS), startFraction, null), t)
+                if (domain != null) domain.shareOf(t) * breite
+                else xOfTime(candles, xPositions(candles, breite / (1f - RAND_RECHTS), startFraction, null), t)
             },
-            zwischen = if (uhrzeiten) vollStunden(von, bis) else emptyList(),
+            zwischen = if (uhrzeiten) fullHourMarks(von, bis) else emptyList(),
         )
     }
 }
 
-// Kopf eines Indikator-Panels (seit 0.81): Name links, aktueller Wert rechts in der Farbe der Linie.
+// Header of an indicator panel (since 0.81): name left, current value right in the line's color.
 @Composable
-private fun PanelKopf(titel: String, werte: List<Pair<String, Color>>) {
+private fun PanelHeader(titel: String, werte: List<Pair<String, Color>>) {
     val stil = MaterialTheme.typography.labelSmall
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp),
@@ -632,8 +632,8 @@ private fun PanelKopf(titel: String, werte: List<Pair<String, Color>>) {
     }
 }
 
-// RSI unter dem Kurschart: Linie von 0 bis 100 auf derselben Zeitachse, gestrichelt die Grenzen 30 und 70, mit Zahl am
-// linken Ende der Grenzlinie.
+// RSI below the price chart: line from 0 to 100 on the same time axis, the limits 30 and 70 dashed, with a number at the
+// left end of the limit line.
 @Composable
 fun RsiPanel(
     candles: List<Candle>,
@@ -642,11 +642,11 @@ fun RsiPanel(
     modifier: Modifier = Modifier,
     startFraction: Float = 0f,
     domain: TagesAchse? = null,
-    // Gestrichelte Grenzen (RSI 30 und 70, Stochastik 20 und 80).
+    // Dashed limits (RSI 30 and 70, stochastic 20 and 80).
     grenzen: List<Double> = listOf(30.0, 70.0),
-    // Rechts frei wie beim Kurschart mit Kursspanne (Anteil der Breite).
+    // Free on the right as in the price chart with price range (share of the width).
     rechtsFrei: Float = 0f,
-    // Name im Kopf des Panels; null ohne Kopf
+    // Name in the panel header; null without a header
     titel: String? = null,
 ) {
     val hilfslinie = MaterialTheme.colorScheme.onSurfaceVariant
@@ -654,7 +654,7 @@ fun RsiPanel(
     val messer = rememberTextMeasurer()
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = hilfslinie)
     Column {
-    if (titel != null) PanelKopf(titel, listOfNotNull(rsi.lastOrNull { it != null }?.let { Fmt.num(it, 0) to color }))
+    if (titel != null) PanelHeader(titel, listOfNotNull(rsi.lastOrNull { it != null }?.let { Fmt.num(it, 0) to color }))
     Canvas(modifier.semantics { contentDescription = titel ?: "RSI" }) {
         val w = size.width
         val h = size.height
@@ -680,10 +680,10 @@ fun RsiPanel(
     }
 }
 
-// Linie unter dem Kurschart ohne feste Skala: von ihrem kleinsten bis zum groessten Wert im
-// gezeigten Zeitraum, auf derselben Zeitachse wie der Kurs.
+// Line below the price chart without a fixed scale: from its smallest to its largest value in the
+// shown period, on the same time axis as the price.
 @Composable
-fun LinienPanel(
+fun LinePanel(
     candles: List<Candle>,
     reihe: List<Double?>,
     color: Color,
@@ -692,7 +692,7 @@ fun LinienPanel(
     domain: TagesAchse? = null,
     beschreibung: String = "",
     rechtsFrei: Float = 0f,
-    // Name im Kopf des Panels (null ohne Kopf) und Format der Zahlen darin und an Hoechst- und Tiefstwert
+    // Name in the panel header (null without header) and format of the numbers in it and at the highest and lowest value
     titel: String? = null,
     wertFormat: (Double) -> String = { Fmt.num(it, 2) },
 ) {
@@ -706,7 +706,7 @@ fun LinienPanel(
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val grund = MaterialTheme.colorScheme.background
     Column {
-    if (titel != null) PanelKopf(titel, listOf(wertFormat(werte.last()) to color))
+    if (titel != null) PanelHeader(titel, listOf(wertFormat(werte.last()) to color))
     Canvas(modifier.semantics { contentDescription = beschreibung }) {
         val w = size.width
         val h = size.height
@@ -720,7 +720,7 @@ fun LinienPanel(
             if (offen) p.lineTo(xs[i], y(v)) else { p.moveTo(xs[i], y(v)); offen = true }
         }
         drawPath(p, color, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        // Hoechster und tiefster Wert am linken Rand (auf blassem Grund, damit die Linie lesbar bleibt)
+        // Highest and lowest value at the left edge (on a pale background so that the line stays readable)
         if (titel != null) for ((v, oben) in listOf(hi to true, lo to false)) {
             val m = messer.measure(wertFormat(v), zahlStil)
             val ty = if (oben) 0f else h - m.size.height
@@ -731,8 +731,8 @@ fun LinienPanel(
     }
 }
 
-// MACD unter dem Kurschart: Nulllinie, Abstand zur Signallinie als Balken (gruen darueber, rot darunter),
-// MACD-Linie und Signallinie auf derselben Zeitachse.
+// MACD below the price chart: zero line, distance to the signal line as bars (green above, red below),
+// MACD line and signal line on the same time axis.
 @Composable
 fun MacdPanel(
     candles: List<Candle>,
@@ -743,7 +743,7 @@ fun MacdPanel(
     startFraction: Float = 0f,
     domain: TagesAchse? = null,
     rechtsFrei: Float = 0f,
-    // Name im Kopf des Panels; null ohne Kopf
+    // Name in the panel header; null without a header
     titel: String? = null,
 ) {
     val hilfslinie = MaterialTheme.colorScheme.onSurfaceVariant
@@ -755,9 +755,9 @@ fun MacdPanel(
     val messer = rememberTextMeasurer()
     val zahlStil = MaterialTheme.typography.labelSmall.copy(color = hilfslinie)
     Column {
-    if (titel != null) PanelKopf(titel, listOfNotNull(
-        linie.lastOrNull { it != null }?.let { "MACD " + Fmt.num(Fmt.anzeige(it), 2) to indFarbe(MACD_FARBE, signal.dark) },
-        signalLinie.lastOrNull { it != null }?.let { "Signal " + Fmt.num(Fmt.anzeige(it), 2) to indFarbe(MACD_SIGNAL_FARBE, signal.dark) },
+    if (titel != null) PanelHeader(titel, listOfNotNull(
+        linie.lastOrNull { it != null }?.let { "MACD " + Fmt.num(Fmt.displayOf(it), 2) to themedIndicatorColor(MACD_FARBE, signal.dark) },
+        signalLinie.lastOrNull { it != null }?.let { "Signal " + Fmt.num(Fmt.displayOf(it), 2) to themedIndicatorColor(MACD_SIGNAL_FARBE, signal.dark) },
     ))
     Canvas(modifier.semantics { contentDescription = "MACD" }) {
         val w = size.width
@@ -779,7 +779,7 @@ fun MacdPanel(
                 Offset(xs[i], y(0.0)), Offset(xs[i], y(v)), strokeWidth = breite,
             )
         }
-        for ((reihe, farbe) in listOf(linie to indFarbe(MACD_FARBE, signal.dark), signalLinie to indFarbe(MACD_SIGNAL_FARBE, signal.dark))) {
+        for ((reihe, farbe) in listOf(linie to themedIndicatorColor(MACD_FARBE, signal.dark), signalLinie to themedIndicatorColor(MACD_SIGNAL_FARBE, signal.dark))) {
             val p = Path()
             var offen = false
             for (i in reihe.indices) {
@@ -793,12 +793,12 @@ fun MacdPanel(
     }
 }
 
-// Eigener Neuaufbau-Bereich fuer alles, was dem Fadenkreuz folgt (Kopfzahl, Datum, Fadenkreuz). Liest
-// content den gewaehlten Punkt, entsteht beim Ziehen nur dieser Teil neu und nicht die ganze Seite.
+// Own recomposition scope for everything that follows the crosshair (header number, date, crosshair). If
+// content reads the selected point, only this part is rebuilt while dragging and not the whole page.
 @Composable
 fun FollowsScrub(content: @Composable () -> Unit) = content()
 
-// Fadenkreuz-Overlay an der ausgewaehlten Stelle.
+// Crosshair overlay at the selected position.
 @Composable
 fun ChartCrosshair(
     candles: List<Candle>,
@@ -808,32 +808,32 @@ fun ChartCrosshair(
     modifier: Modifier = Modifier,
     startFraction: Float = 0f,
     domain: TagesAchse? = null,
-    // Dieselben Indikatorlinien wie im Chart, damit der Punkt auf der Linie sitzt.
+    // The same indicator lines as in the chart so that the point sits on the line.
     overlays: List<Pair<List<Double?>, Color>> = emptyList(),
     punkte: List<Pair<List<Double?>, Color>> = emptyList(),
-    // Dieselben Linien und dieselbe Kursspanne wie im Chart (seit 5.91), sie bestimmen Skala und Breite mit.
+    // The same lines and the same price range as in the chart (since 5.91), they co-determine scale and width.
     linien: List<KursLinie> = emptyList(),
     spanne: Kursspanne.Spanne? = null,
     padOben: Dp? = null,
-    // [1T] Mindestspanne der y-Achse als Anteil des Bezugskurses (TAGES_MINDEST_ANTEIL), 0 = wie bisher
+    // [1T] Minimum span of the y-axis as a share of the reference price (TAGES_MINDEST_ANTEIL), 0 = as before
     mindestAnteil: Double = 0.0,
-    // [0.86] Dieselbe logarithmische Preisachse wie im Chart
+    // [0.86] The same logarithmic price axis as in the chart
     logSkala: Boolean = false,
 ) {
     val background = MaterialTheme.colorScheme.background
     if (selected == null || candles.size < 2) return
     val extra = remember(overlays, punkte) { (overlays + punkte).flatMap { o -> o.first.filterNotNull() } }
     val values = remember(candles) { candles.map { it.close } }
-    // Kommen waehrend des Ziehens neue Kurse, steht der gewaehlte Punkt eventuell nicht mehr in der
-    // Reihe (der Live-Punkt traegt dann eine neue Uhrzeit): dann der zeitlich naechste.
+    // If new prices arrive while dragging, the selected point may no longer be in the
+    // series (the live point then carries a new time): then the closest in time.
     val idx = remember(selected, candles) {
         candles.indexOfFirst { it.t == selected.t }.takeIf { it >= 0 } ?: nearestIndex(candles, selected.t).coerceAtLeast(0)
     }
     val base = baseline ?: values.first()
-    val (min, max) = kursBereich(values, base, extra, linien, spanne, mindestAnteil)
+    val (min, max) = priceAxisRange(values, base, extra, linien, spanne, mindestAnteil)
     val skala = remember(logSkala, values) { PreisSkala.von(logSkala, values) }
-    val achseMin = skala.wert(min)
-    val span = (skala.wert(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
+    val achseMin = skala.valueFor(min)
+    val span = (skala.valueFor(max) - achseMin).let { if (it > 1e-12) it else 1.0 }
 
     Canvas(modifier) {
         val w = size.width
@@ -841,15 +841,15 @@ fun ChartCrosshair(
         val padV = h * 0.10f
         val padT = padOben?.toPx() ?: padV
         val x = xAt(candles, idx, w * (1f - (if (spanne != null) SPANNE_ANTEIL else 0f)), startFraction, domain)
-        val y = (padT + (h - padT - padV) * (1.0 - (skala.wert(values[idx]) - achseMin) / span)).toFloat()
+        val y = (padT + (h - padT - padV) * (1.0 - (skala.valueFor(values[idx]) - achseMin) / span)).toFloat()
         drawLine(color.copy(alpha = 0.4f), Offset(x, 0f), Offset(x, h), strokeWidth = 1.dp.toPx())
         drawCircle(background, radius = 7.dp.toPx(), center = Offset(x, y))
         drawCircle(color, radius = 4.5.dp.toPx(), center = Offset(x, y))
     }
 }
 
-// Balkendiagramm fuer die Finanzen: je Periode ein Balken, negative Werte nach unten. negativeColor faerbt Balken
-// unter null (etwa einen Verlust), sonst behalten sie die Farbe ihrer Reihe.
+// Bar chart for the financials: one bar per period, negative values downwards. negativeColor colors bars
+// below zero (such as a loss), otherwise they keep the color of their series.
 @Composable
 fun BarChart(
     values: List<Double>, labels: List<String>, color: Color, modifier: Modifier = Modifier, secondary: List<Double>? = null,
@@ -888,7 +888,7 @@ fun BarChart(
     }
 }
 
-// Zeitraum-Auswahl als Beschriftungen: der aktive Zeitraum weiss und fett, die uebrigen grau.
+// Period selection as labels: the active period white and bold, the others grey.
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RangeSelector(
@@ -897,9 +897,9 @@ fun RangeSelector(
     onSelect: (Range) -> Unit,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
-    // Langer Druck auf einen Zeitraum (Startseite: „Max“ oeffnet die Wahl eines eigenen Zeitraums)
+    // Long press on a period (home page: „Max“ opens the choice of an own period)
     onLongPress: ((Range) -> Unit)? = null,
-    // [0.83] Mindesthoehe der Tippflaeche je Zeitraum (Wertpapierseite: 36 dp, damit der Abstand zum Kursblock knapp bleibt)
+    // [0.83] Minimum height of the tap area per period (security page: 36 dp so that the distance to the price block stays tight)
     mindestHoehe: Dp = 48.dp,
 ) {
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -908,8 +908,8 @@ fun RangeSelector(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Gleich breite Zellen; bei grosser Systemschrift in zwei Zeilen statt ein Wort mitten durch zu trennen
-        AdaptivRaster(ranges.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
+        // Equally wide cells; with a large system font in two rows instead of splitting a word in the middle
+        AdaptiveGrid(ranges.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
         ranges.forEach { r ->
             val active = r == selected
             Box(
@@ -941,18 +941,18 @@ fun RangeSelector(
     }
 }
 
-// Zeitleiste im Stil des Charts fuer beliebige Zeitraeume, die gewaehlte Beschriftung weiss und fett.
+// Timeline in the style of the chart for any periods, the selected label white and bold.
 @Composable
-fun ZeitLeiste(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+fun TimeBar(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        // Nur ein Zeitraum zur Wahl: keine Leiste, nur was rechts steht (etwa der Kalender)
+        // Only one period to choose: no bar, only what is on the right (such as the calendar)
         if (labels.size <= 1) {
             Spacer(Modifier.weight(1f))
             trailing?.invoke()
             return@Row
         }
-        // Gleich breite Zellen; bei grosser Systemschrift in zwei Zeilen statt ein Wort mitten durch zu trennen
-        AdaptivRaster(labels.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
+        // Equally wide cells; with a large system font in two rows instead of splitting a word in the middle
+        AdaptiveGrid(labels.size, Modifier.weight(1f), abstandX = 0.dp, ganzeBreite = true) {
             labels.forEachIndexed { i, l ->
                 val active = i == selected
                 Box(
@@ -971,7 +971,7 @@ fun ZeitLeiste(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     }
 }
 
-// Filter-Pille im Stil der Auswahl-Chips: aktiv = gefuellt (Akzentfarbe), sonst dunkelgrau.
+// Filter pill in the style of the selection chips: active = filled (accent color), otherwise dark grey.
 @Composable
 fun FilterPill(
     label: String,
@@ -982,9 +982,9 @@ fun FilterPill(
     onClick: () -> Unit,
 ) {
     val fill = accent ?: MaterialTheme.colorScheme.onSurface
-    val content = auswahlChipSchrift(active, fill)
+    val content = selectionChipTextColor(active, fill)
     Row(
-        Modifier.auswahlChip(active, fill, onClick = onClick),
+        Modifier.selectionChip(active, fill, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -999,8 +999,8 @@ fun FilterPill(
     }
 }
 
-// Zwischenmarken des Tagescharts: volle Stunden (alle drei Stunden) in der Zeit des Geraets, ohne die Enden.
-private fun vollStunden(von: Long, bis: Long): List<Pair<Long, String>> {
+// Intermediate marks of the day chart: full hours (every three hours) in device time, without the ends.
+private fun fullHourMarks(von: Long, bis: Long): List<Pair<Long, String>> {
     val zone = java.time.ZoneId.systemDefault()
     val aus = ArrayList<Pair<Long, String>>()
     var t = java.time.Instant.ofEpochMilli(von).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)

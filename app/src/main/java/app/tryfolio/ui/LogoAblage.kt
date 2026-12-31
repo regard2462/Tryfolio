@@ -2,14 +2,14 @@ package app.tryfolio.ui
 
 import java.io.File
 
-// Dauerhafter Zwischenspeicher der heruntergeladenen Logo-Bytes (seit 0.84), damit Logos beim Scrollen, beim Seitenwechsel und
-// nach einem Neustart ohne Netz erscheinen. Eine Datei je Bildadresse im Ordner der App-Daten:
-// - Aufbau: 8 Byte Speicherzeit (ms), danach die Bytes des Bildes. Die Aenderungszeit der Datei ist der letzte Zugriff.
-// - Obergrenze maxBytes: ist sie ueberschritten, fliegt das am laengsten ungenutzte Logo zuerst heraus.
-// - Ablauf nach ablaufMs: aeltere Eintraege gelten als nicht vorhanden. Nach nachpruefungMs wird ein Eintrag noch gezeigt,
-//   aber im Hintergrund neu geholt (selten).
-// - Fehlschlaege (Adresse liefert dauerhaft nichts, zum Beispiel 404) werden fehlerSperreMs lang nicht erneut angefragt.
-// Alles ohne Netz und mit einer Uhr zum Einsetzen, damit die Logik testbar bleibt.
+// Persistent cache of the downloaded logo bytes (since 0.84), so logos appear while scrolling, when changing pages and
+// after a restart without network. One file per image address in the app data folder:
+// - Layout: 8 bytes storage time (ms), then the bytes of the image. The file's modification time is the last access.
+// - Upper limit maxBytes: if exceeded, the least recently used logo is dropped first.
+// - Expiry after ablaufMs: older entries count as not present. After nachpruefungMs an entry is still shown,
+//   but fetched anew in the background (rarely).
+// - Failures (address permanently delivers nothing, for example 404) are not requested again for fehlerSperreMs.
+// All without network and with an injectable clock, so the logic stays testable.
 class LogoPlatte(
     private val ordner: File,
     val maxBytes: Long = 100L * 1024 * 1024,
@@ -23,67 +23,67 @@ class LogoPlatte(
     private var summe = -1L
     private val lock = Any()
 
-    private fun datei(url: String) = File(ordner, kennung(url) + ".l")
-    private fun fehlerDatei(url: String) = File(ordner, kennung(url) + ".f")
+    private fun fileOf(url: String) = File(ordner, identifierOf(url) + ".l")
+    private fun failureFile(url: String) = File(ordner, identifierOf(url) + ".f")
 
-    private fun zeit(b: ByteArray): Long {
+    private fun timeOf(b: ByteArray): Long {
         var t = 0L
         for (i in 0 until 8) t = (t shl 8) or (b[i].toLong() and 0xFF)
         return t
     }
 
-    private fun zeitBytes(t: Long) = ByteArray(8) { i -> (t shr (56 - 8 * i)).toByte() }
+    private fun timeToBytes(t: Long) = ByteArray(8) { i -> (t shr (56 - 8 * i)).toByte() }
 
-    // Gesamtgroesse der Logo-Dateien, einmal gelesen und danach mitgefuehrt
-    private fun groesse(): Long {
+    // Total size of the logo files, read once and then kept up to date
+    private fun sizeFor(): Long {
         if (summe < 0) summe = ordner.listFiles()?.filter { it.name.endsWith(".l") }?.sumOf { it.length() } ?: 0L
         return summe
     }
 
-    fun holen(url: String): Treffer? = synchronized(lock) {
-        val d = datei(url)
+    fun fetchOrGet(url: String): Treffer? = synchronized(lock) {
+        val d = fileOf(url)
         if (!d.exists()) return null
         val b = runCatching { d.readBytes() }.getOrNull()
-        if (b == null || b.size <= 8) { entfernen(d); return null }
-        val alter = uhr() - zeit(b)
-        if (alter > ablaufMs) { entfernen(d); return null }
+        if (b == null || b.size <= 8) { removeEntry(d); return null }
+        val alter = uhr() - timeOf(b)
+        if (alter > ablaufMs) { removeEntry(d); return null }
         runCatching { d.setLastModified(uhr()) }
         Treffer(b.copyOfRange(8, b.size), alter > nachpruefungMs)
     }
 
-    fun speichern(url: String, bytes: ByteArray) = synchronized(lock) {
+    fun persist(url: String, bytes: ByteArray) = synchronized(lock) {
         if (bytes.isEmpty() || bytes.size > MAX_EINZEL) return
         ordner.mkdirs()
-        val d = datei(url)
+        val d = fileOf(url)
         val alt = if (d.exists()) d.length() else 0L
-        val vorher = groesse()
+        val vorher = sizeFor()
         val tmp = File(ordner, d.name + ".tmp")
-        val ok = runCatching { tmp.writeBytes(zeitBytes(uhr()) + bytes); tmp.renameTo(d) }.getOrDefault(false)
+        val ok = runCatching { tmp.writeBytes(timeToBytes(uhr()) + bytes); tmp.renameTo(d) }.getOrDefault(false)
         if (!ok) { runCatching { tmp.delete() }; return }
         runCatching { d.setLastModified(uhr()) }
-        fehlerDatei(url).let { if (it.exists()) it.delete() }
+        failureFile(url).let { if (it.exists()) it.delete() }
         summe = vorher - alt + d.length()
-        kuerzen()
+        trimDown()
     }
 
-    // Die Adresse hat ein klares Nein geliefert: eine Weile nicht erneut fragen
-    fun fehlschlag(url: String) = synchronized(lock) {
+    // The address has delivered a clear no: do not ask again for a while
+    fun noteFailure(url: String) = synchronized(lock) {
         ordner.mkdirs()
-        runCatching { fehlerDatei(url).writeBytes(zeitBytes(uhr())) }
+        runCatching { failureFile(url).writeBytes(timeToBytes(uhr())) }
         Unit
     }
 
-    fun gesperrt(url: String): Boolean = synchronized(lock) {
-        val f = fehlerDatei(url)
+    fun isBlocked(url: String): Boolean = synchronized(lock) {
+        val f = failureFile(url)
         if (!f.exists()) return false
         val b = runCatching { f.readBytes() }.getOrNull()
-        if (b == null || b.size < 8 || uhr() - zeit(b) >= fehlerSperreMs) { f.delete(); return false }
+        if (b == null || b.size < 8 || uhr() - timeOf(b) >= fehlerSperreMs) { f.delete(); return false }
         true
     }
 
-    // Beim Start: lange nicht benutzte Eintraege (laenger als der Ablauf) und abgelaufene Sperren entfernen, dann auf die
-    // Obergrenze kuerzen. Der genaue Ablauf nach Speicherzeit wird beim Lesen geprueft.
-    fun aufraeumen() = synchronized(lock) {
+    // At launch: remove entries unused for a long time (longer than the expiry) and expired locks, then trim to the
+    // upper limit. The exact expiry by storage time is checked on reading.
+    fun cleanUp() = synchronized(lock) {
         val jetzt = uhr()
         ordner.listFiles()?.forEach { f ->
             when {
@@ -91,38 +91,38 @@ class LogoPlatte(
                 f.name.endsWith(".l") -> if (jetzt - f.lastModified() > ablaufMs) f.delete()
                 f.name.endsWith(".f") -> {
                     val b = runCatching { f.readBytes() }.getOrNull()
-                    if (b == null || b.size < 8 || jetzt - zeit(b) >= fehlerSperreMs) f.delete()
+                    if (b == null || b.size < 8 || jetzt - timeOf(b) >= fehlerSperreMs) f.delete()
                 }
             }
         }
         summe = -1L
-        kuerzen()
+        trimDown()
     }
 
-    fun groesseBytes(): Long = synchronized(lock) { groesse() }
+    fun sizeBytes(): Long = synchronized(lock) { sizeFor() }
 
-    private fun entfernen(d: File) {
+    private fun removeEntry(d: File) {
         val l = if (d.exists()) d.length() else 0L
         d.delete()
         if (summe >= 0) summe = (summe - l).coerceAtLeast(0L)
     }
 
-    private fun kuerzen() {
-        if (groesse() <= maxBytes) return
+    private fun trimDown() {
+        if (sizeFor() <= maxBytes) return
         val dateien = ordner.listFiles()?.filter { it.name.endsWith(".l") }?.sortedBy { it.lastModified() }.orEmpty()
         for (f in dateien) {
             if (summe <= maxBytes) break
-            entfernen(f)
+            removeEntry(f)
         }
     }
 
     companion object {
         const val TAG = 86_400_000L
-        // Ein Logo ist klein; alles ueber 2 MB ist kein Logo und bleibt draussen
+        // A logo is small; anything over 2 MB is not a logo and stays out
         const val MAX_EINZEL = 2 * 1024 * 1024
 
-        // Dateiname aus der Adresse: zwei verschiedene 64-Bit-Pruefsummen (FNV-1a), damit zwei Adressen nie dieselbe Datei teilen
-        fun kennung(url: String): String {
+        // File name from the address: two different 64-bit checksums (FNV-1a), so two addresses never share the same file
+        fun identifierOf(url: String): String {
             var a = -0x340d631b7bdddcdbL
             var b = 0x2545F4914F6CDD1DL
             for (c in url.encodeToByteArray()) {
@@ -134,12 +134,12 @@ class LogoPlatte(
     }
 }
 
-// Der Zwischenspeicher der App, gesetzt beim Start (AppState) mit dem Ordner der App-Daten (store.ordner).
+// The app's cache, set at launch (AppState) with the app data folder (store.ordner).
 object LogoAblage {
     @Volatile var platte: LogoPlatte? = null
 
-    // Danach im Hintergrund platte?.aufraeumen() aufrufen (liest den Ordner)
-    fun einrichten(appOrdner: File) {
+    // Afterwards call platte?.cleanUp() in the background (reads the folder)
+    fun setUp(appOrdner: File) {
         platte = LogoPlatte(File(appOrdner, "logos"))
     }
 }

@@ -25,24 +25,24 @@ import app.tryfolio.engine.LaenderBoersen
 import app.tryfolio.engine.LaenderParteien
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.InstitutionenTexte
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// [Globale Institutionen 0.81] Abschnitt im Globus: Infokarten zu UN, WHO, IWF, WTO und weiteren Institutionen. Eine Auswahl
-// (Chips) zeigt die Karte: Kernaussage fuer Anleger zuerst, dann Mitglieder (auf dem Globus markierbar), Leitung, Sitz,
-// Gegruendet, Webseite, Termine. Daten: engine/Institutionen.kt, globus/institutionen.json.
+// [Globale Institutionen 0.81] Section in the globe: info cards on UN, WHO, IMF, WTO and further institutions. A selection
+// (chips) shows the card: key message for investors first, then members (can be marked on the globe), leadership, headquarters,
+// founded, website, dates. Data: engine/Institutionen.kt, globus/institutionen.json.
 
 internal fun ix(key: String, vararg w: String): String = InstitutionenTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Eine gebuendelte Datei einmal gelesen, gilt fuer alle Stellen der App
+// A bundled file read once, valid for all places in the app
 internal class BuendelLader<T : Any>(private val datei: String, private val lesen: (String) -> T?) {
     @Volatile private var stand: T? = null
     @Volatile private var versucht = false
 
-    fun gespeichert(): T? = stand
+    fun storedValue(): T? = stand
 
-    suspend fun laden(): T? {
+    suspend fun loadFrom(): T? {
         if (versucht) return stand
         val d = withContext(Dispatchers.Default) { runCatching { lesen(app.tryfolio.market.Daten.text(datei)) }.getOrNull() }
         stand = d
@@ -51,34 +51,34 @@ internal class BuendelLader<T : Any>(private val datei: String, private val lese
     }
 }
 
-internal val InstitutionenLader = BuendelLader(Institutionen.DATEI) { Institutionen.lesen(it) }
-internal val BoersenLader = BuendelLader(LaenderBoersen.DATEI) { LaenderBoersen.lesen(it) }
-internal val ParteienLader = BuendelLader(LaenderParteien.DATEI) { LaenderParteien.lesen(it) }
+internal val InstitutionenLader = BuendelLader(Institutionen.DATEI) { Institutionen.readFrom(it) }
+internal val BoersenLader = BuendelLader(LaenderBoersen.DATEI) { LaenderBoersen.readFrom(it) }
+internal val ParteienLader = BuendelLader(LaenderParteien.DATEI) { LaenderParteien.readFrom(it) }
 
-// Stand JJJJ-MM-TT als Monat und Jahr; unlesbar bleibt unveraendert
-internal fun datenStandText(stand: String): String = app.tryfolio.engine.Alter.marke(stand).ifEmpty { stand }
+// As-of date YYYY-MM-DD as month and year; unreadable stays unchanged
+internal fun dataAsOfText(stand: String): String = app.tryfolio.engine.Alter.markOf(stand).ifEmpty { stand }
 
 @Composable
-internal fun GlobusInstitutionen(markiert: String?, onMarkieren: (String?) -> Unit) {
-    var datei by remember { mutableStateOf(InstitutionenLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = InstitutionenLader.laden() }
+internal fun GlobeInstitutions(markiert: String?, onMarkieren: (String?) -> Unit) {
+    var datei by remember { mutableStateOf(InstitutionenLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = InstitutionenLader.loadFrom() }
     val d = datei ?: return
     var offen by rememberSaveable("inst-offen") { mutableStateOf(false) }
     var wahl by rememberSaveable("inst-wahl") { mutableStateOf(d.karten.first().id) }
-    var info by rememberBlattOffen("GlobusInstitutionen:info#1")
+    var info by rememberSheetOpen("GlobusInstitutionen:info#1")
     val deutsch = I18n.lang == Lang.DE
     val karte = d.karten.firstOrNull { it.id == wahl } ?: d.karten.first()
     val links = appLinks()
 
-    HistorieKopf(ix("inst.titel"), offen) { offen = !offen }
-    PunktZeile(
+    CountryHistoryHeader(ix("inst.titel"), offen) { offen = !offen }
+    DotSeparatedRow(
         listOf(ix("inst.kern", d.karten.size.toString())),
         Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp, vertical = 6.dp),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
     )
     if (offen) {
         Row(
-            Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (k in d.karten) Chip(k.kurz, k.id == karte.id) { wahl = k.id }
@@ -89,7 +89,7 @@ internal fun GlobusInstitutionen(markiert: String?, onMarkieren: (String?) -> Un
                 karte.zweck.je(deutsch), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            Zwischenkopf(ix("inst.anleger"))
+            IntermediateHeading(ix("inst.anleger"))
             Text(karte.anleger.je(deutsch), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
             if (karte.mitglieder.isNotEmpty()) {
                 KeyValueRow(ix("inst.mitglieder"), if (karte.anzahl == 1) app.tryfolio.i18n.Runde7dTexte.t("inst.einLand") else ix("inst.mitgliederWert", karte.anzahl.toString()))
@@ -97,30 +97,30 @@ internal fun GlobusInstitutionen(markiert: String?, onMarkieren: (String?) -> Un
                 Text(
                     if (an) ix("inst.markierungAus") else ix("inst.markieren"), style = MaterialTheme.typography.labelLarge,
                     color = LocalSignal.current.link,
-                    modifier = Modifier.padding(horizontal = 20.dp).textKlick(0.dp, onClick = { onMarkieren(if (an) null else karte.id) }).padding(vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp).textClick(0.dp, onClick = { onMarkieren(if (an) null else karte.id) }).padding(vertical = 8.dp),
                 )
             }
-            // Ein Amt ohne Namen sagt nichts: die Zeile entfaellt
-            karte.leitung?.takeIf { it.name != null }?.let { l -> KeyValueRow(ix("inst.leitung"), Institutionen.leitungText(l, deutsch)) }
+            // An office without a name says nothing: the line is omitted
+            karte.leitung?.takeIf { it.name != null }?.let { l -> KeyValueRow(ix("inst.leitung"), Institutionen.leadershipText(l, deutsch)) }
             karte.sitz?.let { KeyValueRow(ix("inst.sitz"), it.je(deutsch)) }
             karte.jahr?.let { KeyValueRow(ix("inst.gegruendet"), it.toString()) }
             karte.web?.let { u ->
                 KeyValueRow(ix("inst.web"), u.removePrefix("https://").removePrefix("www.").trimEnd('/'), LocalSignal.current.link, { runCatching { links.openUri(u) } })
             }
             karte.termine?.let {
-                Zwischenkopf(ix("inst.termine"))
+                IntermediateHeading(ix("inst.termine"))
                 Text(it.je(deutsch), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp))
             }
         }
     }
-    if (info) MarktInfoBlatt(ix("inst.titel"), ix("inst.info", datenStandText(d.stand))) { info = false }
+    if (info) MarketInfoSheet(ix("inst.titel"), ix("inst.info", dataAsOfText(d.stand))) { info = false }
 }
 
-// Hinweis unter dem Globus, solange die Mitglieder einer Institution markiert sind
+// Note below the globe while the members of an institution are marked
 @Composable
-internal fun InstitutionenMarkierung(markiert: String, onAus: () -> Unit) {
-    var datei by remember { mutableStateOf(InstitutionenLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = InstitutionenLader.laden() }
+internal fun InstitutionHighlight(markiert: String, onAus: () -> Unit) {
+    var datei by remember { mutableStateOf(InstitutionenLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = InstitutionenLader.loadFrom() }
     val k = datei?.karten?.firstOrNull { it.id == markiert } ?: return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +129,7 @@ internal fun InstitutionenMarkierung(markiert: String, onAus: () -> Unit) {
         Text(if (k.anzahl == 1) app.tryfolio.i18n.Runde7dTexte.t("inst.markiertEins", k.kurz) else ix("inst.markiert", k.kurz, k.anzahl.toString()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(
             ix("inst.markierungAus"), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-            modifier = Modifier.textKlick(10.dp, onClick = onAus).padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.textClick(10.dp, onClick = onAus).padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
 }

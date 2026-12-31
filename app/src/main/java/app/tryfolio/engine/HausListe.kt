@@ -1,12 +1,12 @@
 package app.tryfolio.engine
 
-// [0.88] Analysehaus zum 13F-Melder (CIK der SEC) und zurueck. Die Liste ist klein und gepflegt: Jede CIK wurde an den Meldungen der
-// SEC (Form 13F Data Sets, Meldernamen) geprueft. Der Abgleich ist streng: Der Namenskern (AnalystenHalter.kern) muss einem der
-// Namen des Hauses genau entsprechen. Ein Namensanfang genuegt nicht, damit ein Research-Haus nicht mit einem gleichnamigen
-// Vermoegensverwalter zusammenfaellt (Oppenheimer & Co gegen Oppenheimer Asset Management, TD Cowen gegen TD Asset Management).
+// [0.88] Analyst firm to 13F filer (CIK of the SEC) and back. The list is small and maintained: every CIK was checked against the filings of the
+// SEC (Form 13F Data Sets, filer names). The matching is strict: the name core (AnalystenHalter.kern) must correspond exactly to one of the
+// names of the firm. A name prefix is not enough, so that a research firm does not get merged with an asset manager
+// of the same name (Oppenheimer & Co versus Oppenheimer Asset Management, TD Cowen versus TD Asset Management).
 object HausListe {
 
-    // name: Anzeigename; cik: Melder bei der SEC; namen: Namenskerne, unter denen Yahoo das Haus und die SEC den Melder fuehren.
+    // name: display name; cik: filer at the SEC; namen: name cores under which Yahoo lists the firm and the SEC the filer.
     data class Haus(val name: String, val cik: String, val namen: List<String>)
 
     val LISTE: List<Haus> = listOf(
@@ -34,21 +34,21 @@ object HausListe {
         Haus("BNP Paribas", "872786", listOf("bnp paribas", "bnp paribas exane", "exane bnp paribas")),
     )
 
-    // Haus zu einem Namen (Analysehaus oder Melder); null, wenn der Name zu keinem Eintrag gehoert.
-    fun finde(name: String): Haus? {
-        val k = AnalystenHalter.kern(name)
+    // Firm for a name (analyst firm or filer); null if the name belongs to no entry.
+    fun findMatch(name: String): Haus? {
+        val k = AnalystenHalter.coreOf(name)
         if (k.isBlank()) return null
         return LISTE.firstOrNull { k in it.namen }
     }
 
-    fun nachCik(cik: String): Haus? = LISTE.firstOrNull { it.cik == cik.trimStart('0') }
+    fun firmByCik(cik: String): Haus? = LISTE.firstOrNull { it.cik == cik.trimStart('0') }
 
-    // Gehoeren das Analysehaus und der Halter oder Melder zusammen? Entweder derselbe Eintrag der Liste oder gleicher Namenskern.
-    fun gleich(haus: String, halter: String): Boolean {
-        val a = finde(haus)
-        val b = finde(halter)
+    // Do the analyst firm and the holder or filer belong together? Either the same entry of the list or the same name core.
+    fun isSameAs(haus: String, halter: String): Boolean {
+        val a = findMatch(haus)
+        val b = findMatch(halter)
         if (a != null || b != null) return a != null && a == b
-        val ka = AnalystenHalter.kern(haus)
-        return ka.length >= 3 && ka == AnalystenHalter.kern(halter)
+        val ka = AnalystenHalter.coreOf(haus)
+        return ka.length >= 3 && ka == AnalystenHalter.coreOf(halter)
     }
 }

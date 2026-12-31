@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Laesst winocr.ps1 (Windows-OCR, lokal) ueber alle Unterordner eines Ordners laufen, drei Prozesse gleichzeitig,
-ohne Fenster. Vorhandene OCR-Ergebnisse (JSON neben dem PNG) werden uebersprungen.
-Aufruf: python -I ocr_ordner.py <wurzel> [unterordner ...]"""
+"""Runs winocr.ps1 (Windows OCR, local) over all subfolders of a folder, three processes at a time,
+without windows. Existing OCR results (JSON next to the PNG) are skipped.
+Invocation: python -I ocr_ordner.py <wurzel> [unterordner ...]"""
 import os
 import subprocess
 import sys

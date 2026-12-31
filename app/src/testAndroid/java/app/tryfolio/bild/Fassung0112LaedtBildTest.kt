@@ -4,27 +4,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.SignalUeberblick.Quelle
-import app.tryfolio.ui.LadeGeruest
-import app.tryfolio.ui.PlatzhalterZeile
-import app.tryfolio.ui.SignaleAnzeige
+import app.tryfolio.ui.LoadingSkeleton
+import app.tryfolio.ui.PlaceholderRow
+import app.tryfolio.ui.SignalsDisplay
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Zustand "Wertpapierseite lädt". Einschätzungen mit Beschriftung und Platzhalter-Chips, darunter die Gerüste
- * der datenabhängigen Abschnitte und die Platzhalterzeilen einer Liste. Das Gegenstück "geladen" zeigt SignaleBildTest.
- * Erfundene Texte, ohne Netz, Deutsch und Englisch, hell und dunkel, Schrift 1,0 und 1,3.
+ * Tryfolio 0.86: state "security page loading". Assessments with label and placeholder chips, below them the skeletons
+ * of the data-dependent sections and the placeholder rows of a list. SignaleBildTest shows the counterpart "loaded".
+ * Made-up texts, without network, German and English, light and dark, font scale 1.0 and 1.3.
  */
 class Fassung0112LaedtBildTest : BildTestBasis() {
 
     @Test
-    fun wertpapierseiteLaedt() {
-        aufnehmen("seite_laedt", Varianten.alle) {
+    fun securityPageLoading() {
+        capture("seite_laedt", Varianten.alle) {
             Column {
-                SignaleAnzeige(emptyList(), null, null, Quelle.values().toList())
-                LadeGeruest("a", "Bewertung nach Modellen", 120.dp, frist = Long.MAX_VALUE) { }
-                LadeGeruest("b", "Ereignisse", 150.dp, frist = Long.MAX_VALUE) { }
+                SignalsDisplay(emptyList(), null, null, Quelle.values().toList())
+                LoadingSkeleton("a", "Bewertung nach Modellen", 120.dp, frist = Long.MAX_VALUE) { }
+                LoadingSkeleton("b", "Ereignisse", 150.dp, frist = Long.MAX_VALUE) { }
                 Text("Größte Bewegungen")
-                repeat(3) { PlatzhalterZeile(trenner = it > 0, mitUnterzeile = false) }
+                repeat(3) { PlaceholderRow(trenner = it > 0, mitUnterzeile = false) }
             }
         }
     }

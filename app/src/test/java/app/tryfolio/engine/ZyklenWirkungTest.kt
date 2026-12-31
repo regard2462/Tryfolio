@@ -6,22 +6,22 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Gut für und schlecht für: jede Phase jedes Zyklus hat beide Zeilen in beiden Sprachen
+// Good for and bad for: every phase of every cycle has both lines in both languages
 class ZyklenWirkungTest {
 
     @Test
-    fun jedePhaseHatGutUndSchlecht() {
+    fun everyPhaseHasGoodAndBad() {
         var n = 0
         for (d in ZyklenKatalog.ALLE) {
             val arten = if (d.quelle == ZyklenKatalog.Quelle.CLI) ZyklenKatalog.CLI_PHASEN else listOf(d.steigend, d.fallend)
             for (a in arten) for (de in listOf(true, false)) {
-                val p = ZyklenWirkung.paar(de, d.id, a)
+                val p = ZyklenWirkung.pairOf(de, d.id, a)
                 assertTrue("${d.id}.$a $de", p != null && p.gut.isNotBlank() && p.schlecht.isNotBlank())
                 assertFalse("${d.id}.$a Mittelpunkt", (p!!.gut + p.schlecht).contains('·') || (p.gut + p.schlecht).contains('—'))
                 n++
             }
         }
-        assertEquals(n / 2, ZyklenWirkung.schluessel(true).size)
-        assertEquals(ZyklenWirkung.schluessel(true), ZyklenWirkung.schluessel(false))
+        assertEquals(n / 2, ZyklenWirkung.keyOf(true).size)
+        assertEquals(ZyklenWirkung.keyOf(true), ZyklenWirkung.keyOf(false))
     }
 }

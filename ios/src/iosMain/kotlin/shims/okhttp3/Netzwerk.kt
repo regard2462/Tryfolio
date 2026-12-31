@@ -1,8 +1,8 @@
 package okhttp3
 
-import app.tryfolio.ios.alsBytes
-import app.tryfolio.ios.alsNSData
-import app.tryfolio.ios.jetztMs
+import app.tryfolio.ios.toKotlinBytes
+import app.tryfolio.ios.toNSData
+import app.tryfolio.ios.nowMillis
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -46,11 +46,11 @@ import platform.darwin.dispatch_semaphore_wait
 import platform.darwin.dispatch_time
 
 /**
- * Der eigentliche Abruf ueber NSURLSession, synchron fuer Call.execute: Der Thread wartet, bis die Antwort ganz da ist.
- * Ohne Cookie-Speicher und ohne Zwischenspeicher des Systems; Cookies verwaltet der CookieJar der App.
+ * The actual fetch via NSURLSession, synchronous for Call.execute: the thread waits until the response is completely there.
+ * Without the system's cookie storage and cache; the app's CookieJar manages cookies.
  */
 internal object Netzwerk {
-    private fun konfiguration(): NSURLSessionConfiguration = NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
+    private fun sessionConfiguration(): NSURLSessionConfiguration = NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
         HTTPShouldSetCookies = false
         HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever
         HTTPCookieStorage = null
@@ -58,13 +58,13 @@ internal object Netzwerk {
         requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
     }
 
-    private val mitWeiterleitung: NSURLSession by lazy { NSURLSession.sessionWithConfiguration(konfiguration()) }
+    private val mitWeiterleitung: NSURLSession by lazy { NSURLSession.sessionWithConfiguration(sessionConfiguration()) }
 
     private val ohneWeiterleitung: NSURLSession by lazy {
-        NSURLSession.sessionWithConfiguration(konfiguration(), delegate = OhneWeiterleitung(), delegateQueue = null)
+        NSURLSession.sessionWithConfiguration(sessionConfiguration(), delegate = OhneWeiterleitung(), delegateQueue = null)
     }
 
-    // Weiterleitungen nicht folgen: Die Antwort mit 3xx geht an die App wie bei OkHttp mit followRedirects(false)
+    // Do not follow redirects: the 3xx response goes to the app as with OkHttp with followRedirects(false)
     private class OhneWeiterleitung : NSObject(), NSURLSessionTaskDelegateProtocol {
         override fun URLSession(
             session: NSURLSession,
@@ -83,23 +83,23 @@ internal object Netzwerk {
         var fehler: NSError? = null
     }
 
-    fun senden(r: Request, aufruf: EchterAufruf, verbinden: Int, lesen: Int, gesamt: Int, weiterleiten: Boolean): Response {
+    fun sendOut(r: Request, aufruf: EchterAufruf, verbinden: Int, lesen: Int, gesamt: Int, weiterleiten: Boolean): Response {
         val adresse = NSURL.URLWithString(r.url.toString()) ?: throw IOException("invalid url")
         val anfrage = NSMutableURLRequest.requestWithURL(adresse)
         anfrage.setHTTPMethod(r.method)
         anfrage.setHTTPShouldHandleCookies(false)
-        // NSURLSession kennt nur eine Wartezeit ohne Daten; sie gilt fuer Verbinden und Lesen
+        // NSURLSession only knows one timeout without data; it applies to connecting and reading
         anfrage.setTimeoutInterval(maxOf(verbinden, lesen).let { if (it <= 0) 60.0 else it / 1000.0 })
         for ((k, v) in r.headers) anfrage.addValue(v, forHTTPHeaderField = k)
         r.body?.let { koerper ->
-            anfrage.setHTTPBody(koerper.bytes().alsNSData())
+            anfrage.setHTTPBody(koerper.bytes().toNSData())
             if (r.header("Content-Type") == null) koerper.contentType()?.let { anfrage.setValue(it.toString(), forHTTPHeaderField = "Content-Type") }
         }
         val signal = dispatch_semaphore_create(0)
         val e = Ergebnis()
         val sitzung = if (weiterleiten) mitWeiterleitung else ohneWeiterleitung
         val aufgabe = sitzung.dataTaskWithRequest(anfrage) { daten: NSData?, antwort: NSURLResponse?, fehler: NSError? ->
-            e.daten = daten?.alsBytes()
+            e.daten = daten?.toKotlinBytes()
             e.antwort = antwort
             e.fehler = fehler
             dispatch_semaphore_signal(signal)
@@ -125,15 +125,15 @@ internal object Netzwerk {
             }
         }
         val http = e.antwort as? NSHTTPURLResponse ?: throw IOException("no http response")
-        val kopf = kopfzeilen(http)
+        val kopf = parseHttpResponseHeaders(http)
         val inhalt = e.daten ?: ByteArray(0)
         val typ = kopf["Content-Type"]?.let { MediaType.run { it.toMediaTypeOrNull() } }
         val nachricht = NSHTTPURLResponse.localizedStringForStatusCode(http.statusCode)
         return Response(r, http.statusCode.toInt(), nachricht, kopf, ResponseBody(inhalt, typ))
     }
 
-    // Kopfzeilen der Antwort. Mehrere Set-Cookie fasst iOS mit Kommas zusammen; NSHTTPCookie trennt sie wieder.
-    private fun kopfzeilen(h: NSHTTPURLResponse): Headers {
+    // Response headers. iOS joins several Set-Cookie with commas; NSHTTPCookie separates them again.
+    private fun parseHttpResponseHeaders(h: NSHTTPURLResponse): Headers {
         val b = Headers.Builder()
         var kekse = false
         for ((k, v) in h.allHeaderFields) {
@@ -159,9 +159,9 @@ internal object Netzwerk {
     private fun setCookie(c: NSHTTPCookie): String = buildString {
         append(c.name).append('=').append(c.value)
         append("; Path=").append(c.path)
-        // Domain mit fuehrendem Punkt gilt auch fuer Unterdomains; ohne Punkt nur fuer den Host
+        // A domain with a leading dot also applies to subdomains; without a dot only to the host
         if (c.domain.startsWith(".")) append("; Domain=").append(c.domain.removePrefix("."))
-        c.expiresDate?.let { d -> append("; Max-Age=").append(((d.timeIntervalSince1970 * 1000.0).toLong() - jetztMs()) / 1000) }
+        c.expiresDate?.let { d -> append("; Max-Age=").append(((d.timeIntervalSince1970 * 1000.0).toLong() - nowMillis()) / 1000) }
         if (c.isSecure()) append("; Secure")
         if (c.isHTTPOnly()) append("; HttpOnly")
     }

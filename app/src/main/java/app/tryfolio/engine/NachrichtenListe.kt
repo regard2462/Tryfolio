@@ -5,11 +5,11 @@ import app.tryfolio.market.Rss
 import app.tryfolio.market.Wichtig
 import java.time.LocalDate
 
-// Nachrichtenliste (0.77): Reiter „Depot“ und aeltere Schlagzeilen fuer Zahlen, Analyst, Uebernahme und Kapitalmassnahme.
+// News list (0.77): tab „Depot“ and older headlines for earnings, analyst, takeover and capital measure.
 object NachrichtenListe {
     const val ARCHIV_TAGE = 30
 
-    // Arten, fuer die aeltere Schlagzeilen nachgeladen werden
+    // Types for which older headlines are loaded additionally
     val ARCHIV_ARTEN: Set<Art> = setOf(Art.ZAHLEN, Art.ANALYST, Art.UEBERNAHME, Art.KAPITAL)
 
     private val STICHWORTE_DE = mapOf(
@@ -26,44 +26,44 @@ object NachrichtenListe {
         Art.KAPITAL to "buyback OR \"stock split\" OR \"share offering\" OR \"capital increase\" OR \"dividend hike\" OR \"special dividend\"",
     )
 
-    // Abschnitte in Tagen vor heute: eine Suche liefert nur etwa hundert Treffer, vier Abschnitte decken die 30 Tage.
+    // Sections in days before today: one search only returns about a hundred hits, four sections cover the 30 days.
     private val ABSCHNITTE = listOf(0 to 7, 7 to 14, 14 to 22, 22 to ARCHIV_TAGE)
 
-    // Adressen der Google-News-Suche je Abschnitt, neuester zuerst; leer fuer Arten ohne Nachladen.
-    fun archivAdressen(art: Art, deutsch: Boolean, heute: LocalDate): List<String> {
+    // URLs of the Google News search per section, newest first; empty for types without additional loading.
+    fun archiveUrls(art: Art, deutsch: Boolean, heute: LocalDate): List<String> {
         val worte = (if (deutsch) STICHWORTE_DE else STICHWORTE_EN)[art] ?: return emptyList()
         val grund = "($worte) " + if (deutsch) "Aktie" else "stock"
         return ABSCHNITTE.map { (von, bis) ->
             val zeit = if (von == 0) "when:${bis}d" else "after:${heute.minusDays(bis.toLong())} before:${heute.minusDays(von.toLong())}"
-            Rss.googleSuche("$grund $zeit", deutsch)
+            Rss.googleNewsSearchUrl("$grund $zeit", deutsch)
         }
     }
 
-    // Gespeicherte Treffer als Schlagzeilen: nur die der gewaehlten Art und der letzten 30 Tage, ohne Doppelte.
-    fun archivEintraege(meldungen: List<LaenderZusatz.Meldung>, art: Art, jetzt: Long): List<Rss.Eintrag> {
-        val roh = meldungen.filter { it.zeit > 0 && art in NachrichtArt.arten(it.titel) }.map {
+    // Saved hits as headlines: only those of the selected type and the last 30 days, without duplicates.
+    fun archiveEntries(meldungen: List<LaenderZusatz.Meldung>, art: Art, jetzt: Long): List<Rss.Eintrag> {
+        val roh = meldungen.filter { it.zeit > 0 && art in NachrichtArt.kindsOf(it.titel) }.map {
             Rss.Eintrag(
                 titel = it.titel, link = it.link, zeit = it.zeit, herausgeber = it.quelle, quelle = "Google News",
                 kategorien = setOf(Rss.Kategorie.UNTERNEHMEN),
             )
         }
-        return Rss.zusammen(listOf(roh), jetzt, ARCHIV_TAGE)
+        return Rss.joinTogether(listOf(roh), jetzt, ARCHIV_TAGE)
     }
 
-    fun alsMeldung(e: Rss.Eintrag) = LaenderZusatz.Meldung(e.titel, e.link, e.zeit, e.herausgeber)
+    fun toCountryNews(e: Rss.Eintrag) = LaenderZusatz.Meldung(e.titel, e.link, e.zeit, e.herausgeber)
 
-    // Der Titel nennt einen Wert aus dem Depot (Begriffe aus Wichtig.depotBegriffe).
-    fun imDepot(titel: String, begriffe: List<String>): Boolean = begriffe.any { Wichtig.trifft(titel, it) }
+    // The title names a security from the portfolio (terms from Wichtig.portfolioSearchTerms).
+    fun affectsPortfolio(titel: String, begriffe: List<String>): Boolean = begriffe.any { Wichtig.isWordMatch(titel, it) }
 
-    // Schlagzeilen zu den Werten einer Watchlist: wie das Depot, nur mit den Namen und Kuerzeln der Liste.
-    fun listeFuerWerte(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, symbole: List<String>, namen: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
-        depotListe(alle, jeWert, Wichtig.depotBegriffe(namen, symbole), jetzt, tage)
+    // Headlines on the securities of a watchlist: like the portfolio, only with the names and tickers of the list.
+    fun listForSymbols(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, symbole: List<String>, namen: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
+        portfolioNewsList(alle, jeWert, Wichtig.portfolioSearchTerms(namen, symbole), jetzt, tage)
 
-    // Die Werte der Liste, die die Schlagzeile nennt (Reihenfolge der Liste), fuer die farbigen Kuerzel an der Zeile.
-    fun genannteWerte(titel: String, symbole: List<String>, namen: List<String>): List<String> =
-        symbole.filterIndexed { k, s -> imDepot(titel, Wichtig.depotBegriffe(listOf(namen.getOrElse(k) { "" }), listOf(s))) }
+    // The securities of the list that the headline names (order of the list), for the colored tickers on the row.
+    fun mentionedHoldings(titel: String, symbole: List<String>, namen: List<String>): List<String> =
+        symbole.filterIndexed { k, s -> affectsPortfolio(titel, Wichtig.portfolioSearchTerms(listOf(namen.getOrElse(k) { "" }), listOf(s))) }
 
-    // Schlagzeilen zum Depot: die der Liste, die einen Depotwert nennen, dazu die Nachrichten je Wert; neueste zuerst.
-    fun depotListe(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, begriffe: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
-        Rss.zusammen(listOf(alle.filter { imDepot(it.titel, begriffe) }, jeWert), jetzt, tage)
+    // Headlines on the portfolio: those of the list that name a portfolio security, plus the news per security; newest first.
+    fun portfolioNewsList(alle: List<Rss.Eintrag>, jeWert: List<Rss.Eintrag>, begriffe: List<String>, jetzt: Long, tage: Int = ARCHIV_TAGE): List<Rss.Eintrag> =
+        Rss.joinTogether(listOf(alle.filter { affectsPortfolio(it.titel, begriffe) }, jeWert), jetzt, tage)
 }

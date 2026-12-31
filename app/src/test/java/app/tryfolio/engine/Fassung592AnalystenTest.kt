@@ -9,84 +9,84 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.92: Trefferbilanz der Analystenhaeuser und bereinigte Einschaetzung.
+// Version 5.92: track record of analyst houses and adjusted assessment.
 class Fassung592AnalystenTest {
 
     private val tag = 86_400_000L
-    // 14 Uhr UTC, etwa Handelsbeginn in New York
+    // 14:00 UTC, about market open in New York
     private val start = 18_500L * tag + 14 * 3_600_000L
 
     private fun t(d: Int) = start + d * tag
 
-    // Tageskurse aus einer Funktion des Tages
-    private fun kurse(tage: Int, kurs: (Int) -> Double) = (0 until tage).map { d -> Candle(t(d), kurs(d), kurs(d), kurs(d), kurs(d)) }
+    // Daily prices from a function of the day
+    private fun pricesOf(tage: Int, kurs: (Int) -> Double) = (0 until tage).map { d -> Candle(t(d), kurs(d), kurs(d), kurs(d), kurs(d)) }
 
-    @Test fun einstufungen() {
-        assertEquals(2, Analystenbilanz.stufe("Strong Buy"))
-        assertEquals(1, Analystenbilanz.stufe("Buy"))
-        assertEquals(1, Analystenbilanz.stufe("Outperform"))
-        assertEquals(1, Analystenbilanz.stufe("Overweight"))
-        assertEquals(1, Analystenbilanz.stufe("Sector Outperform"))
-        assertEquals(0, Analystenbilanz.stufe("Market Perform"))
-        assertEquals(0, Analystenbilanz.stufe("Equal-Weight"))
-        assertEquals(0, Analystenbilanz.stufe("Neutral"))
-        assertEquals(0, Analystenbilanz.stufe("Hold"))
-        assertEquals(0, Analystenbilanz.stufe("Sector Weight"))
-        assertEquals(-1, Analystenbilanz.stufe("Underweight"))
-        assertEquals(-1, Analystenbilanz.stufe("Underperform"))
-        assertEquals(-1, Analystenbilanz.stufe("Market Underperform"))
-        assertEquals(-1, Analystenbilanz.stufe("Reduce"))
-        assertEquals(-1, Analystenbilanz.stufe("Sell"))
-        assertEquals(-2, Analystenbilanz.stufe("Strong Sell"))
-        assertNull(Analystenbilanz.stufe(""))
-        assertNull(Analystenbilanz.stufe("Speculative"))
-        assertEquals(1, Analystenbilanz.stufeAus(0.6))
-        assertEquals(0, Analystenbilanz.stufeAus(-0.4))
-        assertEquals(-2, Analystenbilanz.stufeAus(-7.0))
+    @Test fun ratingList() {
+        assertEquals(2, Analystenbilanz.levelOf("Strong Buy"))
+        assertEquals(1, Analystenbilanz.levelOf("Buy"))
+        assertEquals(1, Analystenbilanz.levelOf("Outperform"))
+        assertEquals(1, Analystenbilanz.levelOf("Overweight"))
+        assertEquals(1, Analystenbilanz.levelOf("Sector Outperform"))
+        assertEquals(0, Analystenbilanz.levelOf("Market Perform"))
+        assertEquals(0, Analystenbilanz.levelOf("Equal-Weight"))
+        assertEquals(0, Analystenbilanz.levelOf("Neutral"))
+        assertEquals(0, Analystenbilanz.levelOf("Hold"))
+        assertEquals(0, Analystenbilanz.levelOf("Sector Weight"))
+        assertEquals(-1, Analystenbilanz.levelOf("Underweight"))
+        assertEquals(-1, Analystenbilanz.levelOf("Underperform"))
+        assertEquals(-1, Analystenbilanz.levelOf("Market Underperform"))
+        assertEquals(-1, Analystenbilanz.levelOf("Reduce"))
+        assertEquals(-1, Analystenbilanz.levelOf("Sell"))
+        assertEquals(-2, Analystenbilanz.levelOf("Strong Sell"))
+        assertNull(Analystenbilanz.levelOf(""))
+        assertNull(Analystenbilanz.levelOf("Speculative"))
+        assertEquals(1, Analystenbilanz.levelFrom(0.6))
+        assertEquals(0, Analystenbilanz.levelFrom(-0.4))
+        assertEquals(-2, Analystenbilanz.levelFrom(-7.0))
     }
 
-    @Test fun richtungen() {
-        assertEquals(1, Analystenbilanz.richtung(Urteil("A", 0, "Buy", "Hold", "up")))
-        assertEquals(-1, Analystenbilanz.richtung(Urteil("A", 0, "Hold", "Buy", "down")))
-        assertEquals(1, Analystenbilanz.richtung(Urteil("A", 0, "Outperform", "", "init")))
-        assertEquals(-1, Analystenbilanz.richtung(Urteil("A", 0, "Underweight", "", "init")))
-        // Neutrale Erstbewertung und Bestaetigungen sind kein Urteil ueber die Richtung
-        assertNull(Analystenbilanz.richtung(Urteil("A", 0, "Neutral", "", "init")))
-        assertNull(Analystenbilanz.richtung(Urteil("A", 0, "Buy", "Buy", "main")))
-        assertNull(Analystenbilanz.richtung(Urteil("A", 0, "Buy", "Buy", "reit")))
-        // Widerspruechliche Angabe (Hochstufung nach unten) zaehlt nicht
-        assertNull(Analystenbilanz.richtung(Urteil("A", 0, "Hold", "Buy", "up")))
-        // Unbekannte Stufen: die Art entscheidet
-        assertEquals(1, Analystenbilanz.richtung(Urteil("A", 0, "Speculative", "", "up")))
+    @Test fun directionCounts() {
+        assertEquals(1, Analystenbilanz.directionOf(Urteil("A", 0, "Buy", "Hold", "up")))
+        assertEquals(-1, Analystenbilanz.directionOf(Urteil("A", 0, "Hold", "Buy", "down")))
+        assertEquals(1, Analystenbilanz.directionOf(Urteil("A", 0, "Outperform", "", "init")))
+        assertEquals(-1, Analystenbilanz.directionOf(Urteil("A", 0, "Underweight", "", "init")))
+        // Neutral initial rating and reiterations are no judgment about direction
+        assertNull(Analystenbilanz.directionOf(Urteil("A", 0, "Neutral", "", "init")))
+        assertNull(Analystenbilanz.directionOf(Urteil("A", 0, "Buy", "Buy", "main")))
+        assertNull(Analystenbilanz.directionOf(Urteil("A", 0, "Buy", "Buy", "reit")))
+        // Contradictory data (upgrade downwards) does not count
+        assertNull(Analystenbilanz.directionOf(Urteil("A", 0, "Hold", "Buy", "up")))
+        // Unknown grades: the type decides
+        assertEquals(1, Analystenbilanz.directionOf(Urteil("A", 0, "Speculative", "", "up")))
     }
 
-    @Test fun renditeGegenIndex() {
-        val aktie = kurse(400) { 100.0 * Math.pow(1.001, it.toDouble()) }
-        val flach = kurse(400) { 100.0 }
-        val schnell = kurse(400) { 100.0 * Math.pow(1.002, it.toDouble()) }
-        val gegenFlach = Analystenbilanz.mehrRendite(aktie, flach, t(10), 63)!!
+    @Test fun returnVersusIndex() {
+        val aktie = pricesOf(400) { 100.0 * Math.pow(1.001, it.toDouble()) }
+        val flach = pricesOf(400) { 100.0 }
+        val schnell = pricesOf(400) { 100.0 * Math.pow(1.002, it.toDouble()) }
+        val gegenFlach = Analystenbilanz.excessReturnOver(aktie, flach, t(10), 63)!!
         assertEquals(Math.pow(1.001, 63.0) - 1.0, gegenFlach, 1e-9)
-        // Gegen einen staerker steigenden Index lief die Aktie schlechter
-        assertTrue(Analystenbilanz.mehrRendite(aktie, schnell, t(10), 63)!! < 0)
-        // Ohne Index die einfache Rendite
-        assertEquals(gegenFlach, Analystenbilanz.mehrRendite(aktie, null, t(10), 63)!!, 1e-9)
-        // Noch nicht verstrichen
-        assertNull(Analystenbilanz.mehrRendite(aktie, flach, t(300), 252))
-        // Urteil vor Handelsbeginn zaehlt ab dem Schlusskurs desselben Tags
-        assertEquals(gegenFlach, Analystenbilanz.mehrRendite(aktie, flach, t(10) - 10 * 3_600_000L, 63)!!, 1e-9)
+        // Against a more strongly rising index the stock did worse
+        assertTrue(Analystenbilanz.excessReturnOver(aktie, schnell, t(10), 63)!! < 0)
+        // Without index the simple return
+        assertEquals(gegenFlach, Analystenbilanz.excessReturnOver(aktie, null, t(10), 63)!!, 1e-9)
+        // Not yet elapsed
+        assertNull(Analystenbilanz.excessReturnOver(aktie, flach, t(300), 252))
+        // A judgment before market open counts from the closing price of the same day
+        assertEquals(gegenFlach, Analystenbilanz.excessReturnOver(aktie, flach, t(10) - 10 * 3_600_000L, 63)!!, 1e-9)
     }
 
-    @Test fun herde() {
+    @Test fun isHerding() {
         val u = listOf(Urteil("A", t(5), "Buy", "Hold", "up"), Urteil("B", t(6), "Buy", "Hold", "up"), Urteil("C", t(7), "Buy", "Hold", "up"),
             Urteil("D", t(40), "Buy", "Hold", "up"))
-        val b = Analystenbilanz.bewerten(u, kurse(400) { 100.0 + it }, null)
+        val b = Analystenbilanz.assess(u, pricesOf(400) { 100.0 + it }, null)
         assertTrue(b.first { it.urteil.haus == "A" }.herde)
         assertTrue(b.first { it.urteil.haus == "C" }.herde)
         assertFalse(b.first { it.urteil.haus == "D" }.herde)
     }
 
-    // Kurs steigt und faellt in Abschnitten von 300 Tagen; Haus A liegt immer richtig, Haus B immer falsch.
-    private fun wechselkurse(): List<Candle> {
+    // Price rises and falls in sections of 300 days; house A is always right, house B always wrong.
+    private fun exchangeRates(): List<Candle> {
         var k = 100.0
         return (0 until 1520).map { d ->
             if (d > 0) k *= if ((d / 300) % 2 == 0) 1.002 else 0.998
@@ -94,7 +94,7 @@ class Fassung592AnalystenTest {
         }
     }
 
-    private fun wechselurteile(): List<Urteil> = buildList {
+    private fun switchVerdicts(): List<Urteil> = buildList {
         listOf(0, 600, 1200).forEach { d ->
             add(Urteil("A", t(d), "Buy", "Hold", "up", ziel = 1000.0))
             add(Urteil("B", t(d), "Underperform", "Hold", "down"))
@@ -105,61 +105,61 @@ class Fassung592AnalystenTest {
         }
     }
 
-    @Test fun trefferbilanzUndBereinigung() {
-        val kurse = wechselkurse()
-        val index = kurse(1520) { 100.0 }
-        val e = Analystenbilanz.auswerten(wechselurteile(), kurse, index, kurs = 120.0, jetzt = t(1519))
+    @Test fun hitRecordAndCleanup() {
+        val kurse = exchangeRates()
+        val index = pricesOf(1520) { 100.0 }
+        val e = Analystenbilanz.evaluate(switchVerdicts(), kurse, index, kurs = 120.0, jetzt = t(1519))
         val a = e.haeuser.first { it.name == "A" }
         val b = e.haeuser.first { it.name == "B" }
-        // Fuenf Urteile je Haus, alle drei Horizonte verstrichen (ausser beim juengsten: 1200 + 252 < 1519)
+        // Five judgments per house, all three horizons elapsed (except for the latest: 1200 + 252 < 1519)
         assertEquals(5, a.bewertet)
         assertEquals(1.0, a.quote!!, 1e-9)
         assertEquals(0.0, b.quote!!, 1e-9)
         assertEquals(listOf(5 to 5, 5 to 5, 5 to 5), a.treffer)
-        // Schrumpfung zur Mitte: auch fuenf Treffer ergeben keine 100 %
+        // Shrinkage toward the middle: even five hits do not give 100 %
         assertTrue(a.geschrumpft < 1.0 && a.geschrumpft > 0.6)
         assertTrue(b.geschrumpft > 0.0 && b.geschrumpft < 0.4)
         assertTrue(a.gewicht > b.gewicht)
         assertTrue(a.gewicht <= 1.5 && b.gewicht >= 0.5)
-        // Roh heben sich Kaufen (+1) und Untergewichten (-1) auf, bereinigt zaehlt A mehr
+        // Raw, Buy (+1) and Underweight (-1) cancel out, adjusted A counts more
         assertEquals(0.0, e.roh!!, 1e-9)
         assertTrue(e.bereinigt!! > 0.3)
         assertEquals(2, e.aktive)
         assertTrue(e.mitIndex)
-        // Gesamt: Haelfte richtig, das ist Zufall
+        // Total: half right, that is chance
         assertEquals(10, e.gesamt[1].second)
         assertTrue(e.wenigAussagekraft)
-        // Kursziel nur von A
+        // Price target only from A
         assertEquals(1000.0, e.zielRoh!!, 1e-9)
     }
 
-    @Test fun wenigeUndAlteUrteile() {
-        val kurse = kurse(800) { 100.0 + it * 0.1 }
+    @Test fun fewAndOldVerdicts() {
+        val kurse = pricesOf(800) { 100.0 + it * 0.1 }
         val u = listOf(
             Urteil("Neu", t(700), "Buy", "Hold", "up", ziel = 90.0),
             Urteil("Alt", t(100), "Sell", "Hold", "down"),
         )
-        val e = Analystenbilanz.auswerten(u, kurse, null, kurs = 180.0, jetzt = t(799))
+        val e = Analystenbilanz.evaluate(u, kurse, null, kurs = 180.0, jetzt = t(799))
         val neu = e.haeuser.first { it.name == "Neu" }
         val alt = e.haeuser.first { it.name == "Alt" }
-        // Unter der Mindestzahl keine eigene Quote; ein Treffer zieht die geschrumpfte nur wenig ueber 50 %
+        // Below the minimum number no own rate; one hit pulls the shrunk one only slightly above 50 %
         assertNull(neu.quote)
         assertEquals(1, neu.bewertet)
         assertTrue(neu.geschrumpft > 0.5 && neu.geschrumpft < 0.7)
         assertNull(alt.quote)
         assertTrue(alt.geschrumpft < 0.5)
-        // Aelter als ein Jahr: keine aktuelle Haltung
+        // Older than a year: no current stance
         assertNull(alt.stufe)
         assertEquals(1, neu.stufe)
         assertEquals(1, e.aktive)
-        // Kaufen mit Kursziel unter dem Kurs passt nicht zusammen
+        // Buy with a price target below the price does not fit together
         assertTrue(neu.widerspruch)
         assertFalse(e.mitIndex)
-        // Aktuelle Haeuser zuerst
+        // Current houses first
         assertEquals("Neu", e.haeuser.first().name)
     }
 
-    @Test fun verteilung() {
+    @Test fun distributionOf() {
         val v = Analystenbilanz.Verteilung("0m", 6, 18, 14, 3, 3)
         assertEquals(44, v.summe)
         assertEquals((12.0 + 18 - 3 - 6) / 44, v.mittel!!, 1e-9)

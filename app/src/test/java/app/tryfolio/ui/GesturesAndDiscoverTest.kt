@@ -9,17 +9,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Startseite, Entdecken-Seiten und Long/Short-Verteilung.
+// Start page, discover pages and long/short distribution.
 class GesturesAndDiscoverTest {
 
-    // ------------------------------------------------------------ Portfolio, Cash, Profil in einer Reihe
+    // ------------------------------------------------------------ Portfolio, cash, profile in one row
 
     @Test
     fun homePagesFormARowWithoutWrapping() {
         assertEquals(0, HomePage.PORTFOLIO)
         assertEquals(1, HomePage.CASH)
         assertEquals(2, HomePage.PROFILE)
-        // Drei Seiten, das Profil ist die letzte: dahinter geht es nicht weiter
+        // Three pages, the profile is the last: it does not go further
         assertEquals(HomePage.PROFILE + 1, HomePage.COUNT)
     }
 
@@ -31,14 +31,14 @@ class GesturesAndDiscoverTest {
         assertEquals(0, HomePage.headerShiftX(1f, w))
         assertEquals(-500, HomePage.headerShiftX(1.5f, w))
         assertEquals(-1000, HomePage.headerShiftX(2f, w))
-        // Titelfarben: 0 = Portfolio hervorgehoben, 1 = Cash
+        // Title colors: 0 = portfolio highlighted, 1 = cash
         assertEquals(0.3f, HomePage.cashShare(0.3f), 0.001f)
         assertEquals(1f, HomePage.cashShare(1.7f), 0.001f)
     }
 
     @Test
     fun profileCircleGrowsOnTheWayToTheProfile() {
-        // Zwischen Portfolio und Cash bleibt der Kreis klein, von Cash zum Profil folgt er dem Finger
+        // Between portfolio and cash the circle stays small, from cash to profile it follows the finger
         assertEquals(0f, HomePage.avatarProgress(0f), 0f)
         assertEquals(0f, HomePage.avatarProgress(1f), 0f)
         assertEquals(0.5f, HomePage.avatarProgress(1.5f), 1e-6f)
@@ -71,10 +71,10 @@ class GesturesAndDiscoverTest {
         val api = app.tryfolio.market.MarketApi()
         val (daten, handel) = api.parseOptionChain(kette)!!
         assertEquals(listOf(1790985600L, 1791590400L), daten)
-        // Kontrakte ohne Umsatz fallen weg
+        // Contracts without volume are dropped
         assertEquals(4, handel.size)
         val v = api.sumOptionVolumes(listOf(handel))
-        // Der Call mit altem letzten Handel (Umsatz eines frueheren Tages) zaehlt nicht mit
+        // The call with an old last trade (volume of an earlier day) does not count
         assertEquals(7500L, v.calls)
         assertEquals(2500L, v.puts)
         assertEquals(75.0, v.longPct, 0.001)
@@ -89,7 +89,7 @@ class GesturesAndDiscoverTest {
         assertFalse(app.tryfolio.market.hasUsOptions("BTC-EUR"))
     }
 
-    // ------------------------------------------------------------ Entdecken
+    // ------------------------------------------------------------ Discover
 
     private fun quote(symbol: String, price: Double, prev: Double, volume: Double) =
         Quote(symbol = symbol, price = price, prevClose = prev, volume = volume)
@@ -125,7 +125,7 @@ class GesturesAndDiscoverTest {
 
     @Test
     fun popularFollowsTurnoverAndKeepsTwoGermanValues() {
-        // Zu wenige Kurse: feste Auswahl
+        // Too few prices: fixed selection
         assertTrue(popularStocks(emptyMap(), stocks).isNotEmpty())
         val many = (1..30).map { Catalog.Stock("S$it", "Wert $it", "US", "HANDEL") }
         val all = stocks + many

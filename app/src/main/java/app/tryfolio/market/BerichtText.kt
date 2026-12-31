@@ -1,35 +1,35 @@
 package app.tryfolio.market
 
-// Texte aus dem Jahresbericht der SEC (Form 10-K), im Wortlaut der Firma (Englisch): Beschreibung des Geschaeftsmodells
-// (Item 1, erster Absatz), Erklaerung der Segmente, wichtigste Wettbewerber (Abschnitt Competition) und die Ueberschriftsaetze
-// der Risikofaktoren (Item 1A, fett gesetzt am Anfang jedes Risikos). Der Bericht wird zu Zeilen mit Fettmarken umgewandelt,
-// alles Weitere sind reine Funktionen ohne Netz. Fehlt ein Teil im Text, bleibt das Ergebnis dort leer, es entsteht nie ein Platzhalter.
+// Texts from the annual report to the SEC (Form 10-K), in the company's own wording (English): description of the business model
+// (Item 1, first paragraph), explanation of the segments, main competitors (Competition section) and the heading sentences
+// of the risk factors (Item 1A, set in bold at the start of each risk). The report is converted into lines with bold marks,
+// everything else is pure functions without network. If a part is missing in the text, the result stays empty there, a placeholder is never created.
 object BerichtText {
-    // Ergebnis je Firma: Form und Einreichungsdatum (JJJJ-MM-TT) des Berichts, dann die Teile
+    // Result per company: form and filing date (YYYY-MM-DD) of the report, then the parts
     class Firmentext(
         val form: String,
         val eingang: String,
         val geschaeft: List<String> = emptyList(),
-        // Name des Segments laut Jahresbericht und der Satz, der es beschreibt
+        // Name of the segment according to the annual report and the sentence that describes it
         val segmente: List<Pair<String, String>> = emptyList(),
         val risiken: List<String> = emptyList(),
-        // Firmennamen aus dem Abschnitt Competition, nur wenn sie sicher erkennbar sind; sonst ein Satz im Wortlaut
+        // Company names from the Competition section, only if they are clearly recognizable; otherwise a sentence verbatim
         val wettbewerber: List<String> = emptyList(),
         val wettbewerbSatz: String = "",
     ) {
         val leer: Boolean get() = geschaeft.isEmpty() && segmente.isEmpty() && risiken.isEmpty() && wettbewerber.isEmpty() && wettbewerbSatz.isEmpty()
     }
 
-    // ------------------------------------------------------------ Lesen des Berichts aus dem Strom
+    // ------------------------------------------------------------ Reading the report from the stream
 
-    // Harte Obergrenze (entpackt) und Strecke, die nach dem Beginn von "Item 1A. Risk Factors" noch gelesen wird
+    // Hard upper limit (unpacked) and the stretch still read after the start of "Item 1A. Risk Factors"
     const val MAX_BERICHT_BYTES = 6_000_000L
     const val NACH_RISIKO_BYTES = 800_000
     private const val PRUEFSCHRITT = 192 * 1024
 
-    // Liest das Hauptdokument, bis hinter dem Beginn der Risikofaktoren genug da ist oder die Grenze erreicht ist. Geprueft wird nur
-    // das jeweils neue Stueck, nie der ganze Puffer. Der Rest des Stroms wird nicht abgenommen.
-    fun lesenBericht(ein: java.io.InputStream, max: Long = MAX_BERICHT_BYTES, nachRisiko: Int = NACH_RISIKO_BYTES): String {
+    // Reads the main document until there is enough after the start of the risk factors or the limit is reached. Only
+    // the newest chunk is checked each time, never the whole buffer. The rest of the stream is not consumed.
+    fun readReportStream(ein: java.io.InputStream, max: Long = MAX_BERICHT_BYTES, nachRisiko: Int = NACH_RISIKO_BYTES): String {
         var buf = ByteArray(1 shl 20)
         var len = 0
         val puffer = ByteArray(16_384)
@@ -45,9 +45,9 @@ object BerichtText {
             if (!gefunden && len >= naechste) {
                 naechste = len + PRUEFSCHRITT
                 val von = maxOf(0, len - PRUEFSCHRITT - 8_192)
-                val fenster = app.tryfolio.engine.Rohstoffprofil.klartext(buf.decodeToString(von, len))
-                val beginn = app.tryfolio.engine.Rohstoffprofil.risikoBeginn(fenster)
-                // Ein Treffer ganz am Ende des Fensters (etwa im Inhaltsverzeichnis) zaehlt erst, wenn Text dahinter steht
+                val fenster = app.tryfolio.engine.Rohstoffprofil.toPlainText(buf.decodeToString(von, len))
+                val beginn = app.tryfolio.engine.Rohstoffprofil.riskSectionStart(fenster)
+                // A hit at the very end of the window (for instance in the table of contents) counts only when text follows it
                 if (beginn >= 0 && fenster.length - beginn > 600) {
                     gefunden = true
                     ende = minOf(max, len.toLong() + nachRisiko)
@@ -57,7 +57,7 @@ object BerichtText {
         return buf.decodeToString(0, len)
     }
 
-    // ------------------------------------------------------------ HTML zu Zeilen mit Fettmarken
+    // ------------------------------------------------------------ HTML to lines with bold marks
 
     private const val FETT_AN = '\u0001'
     private const val FETT_AUS = '\u0002'
@@ -71,7 +71,7 @@ object BerichtText {
         "ndash" to '-', "mdash" to '-', "rsquo" to '\'', "lsquo" to '\'', "ldquo" to '"', "rdquo" to '"', "bull" to '•', "reg" to '®', "trade" to '™',
     )
 
-    private fun zeichen(c: Char): Char = when (c) {
+    private fun signsOf(c: Char): Char = when (c) {
         ' ', ' ', ' ', ' ', ' ', ' ', '​' -> ' '
         '‘', '’' -> '\''
         '“', '”' -> '"'
@@ -79,8 +79,8 @@ object BerichtText {
         else -> c
     }
 
-    // Eine Zeile je Block; Fettes steht zwischen FETT_AN und FETT_AUS, Zeilenumbrueche im Quelltext zaehlen nicht
-    internal fun zeilen(html: String): List<String> {
+    // One line per block; bold text is between FETT_AN and FETT_AUS, line breaks in the source do not count
+    internal fun linesFor(html: String): List<String> {
         class Offen(val name: String, val fett: Boolean)
         val n = html.length
         val aus = StringBuilder(minOf(n, 4_000_000) / 3 + 16)
@@ -89,21 +89,21 @@ object BerichtText {
         var markeOffen = false
         var skip: String? = null
 
-        fun leer() { if (aus.isNotEmpty() && aus[aus.length - 1] != ' ' && aus[aus.length - 1] != '\n') aus.append(' ') }
-        fun zeileEnde() {
+        fun emptyOne() { if (aus.isNotEmpty() && aus[aus.length - 1] != ' ' && aus[aus.length - 1] != '\n') aus.append(' ') }
+        fun endLine() {
             if (markeOffen) { aus.append(FETT_AUS); markeOffen = false }
             while (aus.isNotEmpty() && aus[aus.length - 1] == ' ') aus.setLength(aus.length - 1)
             if (aus.isNotEmpty() && aus[aus.length - 1] != '\n') aus.append('\n')
         }
         fun text(c0: Char) {
-            val c = zeichen(c0)
-            if (c == '\n' || c == '\r' || c.isWhitespace()) { leer(); return }
+            val c = signsOf(c0)
+            if (c == '\n' || c == '\r' || c.isWhitespace()) { emptyOne(); return }
             if (c < ' ') return
             if (fettTiefe > 0 && !markeOffen) { aus.append(FETT_AN); markeOffen = true }
             else if (fettTiefe == 0 && markeOffen) { aus.append(FETT_AUS); markeOffen = false }
             aus.append(c)
         }
-        fun tag(inhalt: String) {
+        fun dayOf(inhalt: String) {
             if (inhalt.isEmpty()) return
             val c0 = inhalt[0]
             if (c0 == '!' || c0 == '?') return
@@ -120,9 +120,9 @@ object BerichtText {
                 val i = stapel.indexOfLast { it.name == name }
                 if (i >= 0) while (stapel.size > i) { if (stapel.removeAt(stapel.size - 1).fett) fettTiefe-- }
                 if (fettTiefe <= 0) { fettTiefe = 0; if (markeOffen) { aus.append(FETT_AUS); markeOffen = false } }
-                if (name in BLOCK) zeileEnde() else if (name == "td" || name == "th") leer()
+                if (name in BLOCK) endLine() else if (name == "td" || name == "th") emptyOne()
             } else {
-                if (name in BLOCK) zeileEnde()
+                if (name in BLOCK) endLine()
                 if (name in LEERE_TAGS || selbst) return
                 val fett = name == "b" || name == "strong" || (inhalt.contains("font-weight") && FETT_STIL.containsMatchIn(inhalt))
                 stapel += Offen(name, fett)
@@ -142,7 +142,7 @@ object BerichtText {
                     j++
                 }
                 if (j >= n) break
-                tag(html.substring(i + 1, j))
+                dayOf(html.substring(i + 1, j))
                 i = j + 1
                 continue
             }
@@ -165,21 +165,21 @@ object BerichtText {
             text(c)
             i++
         }
-        zeileEnde()
+        endLine()
         return aus.toString().split('\n').map { it.replace(RAUM, " ").trim() }.filter { z -> z.any { it != FETT_AN && it != FETT_AUS && !it.isWhitespace() } }
     }
 
-    // Eine Zeile mit und ohne Fettmarken
+    // A line with and without bold marks
     internal class Z(val roh: String) {
         val klar: String = roh.filter { it != FETT_AN && it != FETT_AUS }.trim()
     }
 
-    // ------------------------------------------------------------ Abschnitte (Items)
+    // ------------------------------------------------------------ Sections (items)
 
     private val KOPF = Regex("^item\\s*(\\d{1,2}[a-c]?)\\s*[.:]?\\s*(.*)$", RegexOption.IGNORE_CASE)
 
-    // Nummer des Items, wenn die Zeile eine Ueberschrift ist (nicht das Inhaltsverzeichnis mit Seitenzahl, nicht ein Verweis im Text)
-    private fun kopfNr(z: Z, naechste: Z?): String? {
+    // Number of the item if the line is a heading (not the table of contents with a page number, not a reference in the text)
+    private fun headingNumber(z: Z, naechste: Z?): String? {
         val m = KOPF.find(z.klar) ?: return null
         val rest = m.groupValues[2].trim().trimStart('-', ':', '.', ' ').trim()
         if (rest.length > 90 || rest.contains(". ")) return null
@@ -190,11 +190,11 @@ object BerichtText {
 
     private class Kopf(val idx: Int, val nr: String)
 
-    private fun koepfe(z: List<Z>): List<Kopf> = z.indices.mapNotNull { i -> kopfNr(z[i], z.getOrNull(i + 1))?.let { Kopf(i, it) } }
+    private fun headings(z: List<Z>): List<Kopf> = z.indices.mapNotNull { i -> headingNumber(z[i], z.getOrNull(i + 1))?.let { Kopf(i, it) } }
 
-    // Zeilen eines Items: von der Ueberschrift bis zur naechsten Ueberschrift eines anderen Items; bei mehreren Treffern (Inhalts-
-    // verzeichnis, Verweise) zaehlt der laengste Abschnitt. Unter 1500 Zeichen ist es keiner.
-    private fun bereich(z: List<Z>, koepfe: List<Kopf>, nr: String): IntRange? {
+    // Lines of an item: from the heading to the next heading of another item; with several hits (table of
+    // contents, references) the longest section counts. Under 1500 characters it is none.
+    private fun rangeOf(z: List<Z>, koepfe: List<Kopf>, nr: String): IntRange? {
         var beste: IntRange? = null
         var laenge = 0
         for ((k, h) in koepfe.withIndex()) {
@@ -207,13 +207,13 @@ object BerichtText {
         return beste?.takeIf { laenge > 1_500 }
     }
 
-    // ------------------------------------------------------------ Saetze
+    // ------------------------------------------------------------ Sentences
 
     private val ABKUERZUNG = Regex("(?:\\b(?:Inc|Corp|Co|Ltd|Mr|Mrs|Ms|Dr|St|No|vs|etc|Jr|Sr)|\\bU\\.S|\\be\\.g|\\bi\\.e|\\bU\\.K|\\bp\\.m|\\ba\\.m)\\.$")
     private val SATZENDE = Regex("(?<=[.!?])\\s+(?=[\"'(]?[\\p{Lu}\\d])")
 
-    // Saetze eines Absatzes; ein Punkt hinter einer Abkuerzung (Inc., U.S.) beendet keinen Satz
-    internal fun saetze(text: String): List<String> {
+    // Sentences of a paragraph; a period after an abbreviation (Inc., U.S.) does not end a sentence
+    internal fun sentencesOf(text: String): List<String> {
         val aus = ArrayList<String>()
         for (t in text.split(SATZENDE)) {
             if (aus.isNotEmpty() && ABKUERZUNG.containsMatchIn(aus.last())) aus[aus.size - 1] = aus.last() + " " + t else aus += t
@@ -221,36 +221,40 @@ object BerichtText {
         return aus.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    // ------------------------------------------------------------ Geschaeftsmodell
+    // ------------------------------------------------------------ Business model
 
     private val VORBEHALT = Regex(
         "(?i)forward-looking|this annual report|this report|annual report on form|all references to|unless the context|table of contents|" +
             "except for historical|as used in this|\"we,\"|\"us,\"|\"our\" refer|fiscal year (?:20|19)\\d\\d (?:is|was|ended)|safe harbor|incorporated by reference",
     )
 
-    // Die ersten Saetze des ersten beschreibenden Absatzes von Item 1 (hoechstens drei, hoechstens etwa 650 Zeichen, nur ganze Saetze)
-    internal fun geschaeftsmodell(z: List<Z>, bereich: IntRange): List<String> {
+    // How the company counts its year says nothing about its business
+    private val CALENDAR = Regex("(?i)fiscal year (?:is|ends|consists)|52- or 53-week|52 or 53 weeks?")
+
+    // The first sentences of the first descriptive paragraph of Item 1 (at most three, at most about 650 characters, whole sentences only)
+    internal fun businessModelText(z: List<Z>, bereich: IntRange): List<String> {
         for (i in bereich) {
             val l = z[i].klar
             if (l.length < 150 || l.length > 5_000) continue
             if (l.first() == '•' || VORBEHALT.containsMatchIn(l.take(200))) continue
-            val s = saetze(l)
+            val s = sentencesOf(l)
             if (s.isEmpty() || s[0].length > 600 || s[0].length < 40) continue
             val aus = ArrayList<String>()
             var summe = 0
             for (x in s) {
+                if (CALENDAR.containsMatchIn(x)) continue
                 if (aus.size >= 3 || (aus.isNotEmpty() && summe + x.length > 650)) break
                 aus += x
                 summe += x.length
             }
-            return aus
+            if (aus.isNotEmpty()) return aus
         }
         return emptyList()
     }
 
-    // ------------------------------------------------------------ Segmente
+    // ------------------------------------------------------------ Segments
 
-    private fun segmentMuster(name: String): Regex? {
+    private fun segmentPattern(name: String): Regex? {
         val w = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (w.isEmpty() || w.joinToString(" ").length < 3) return null
         val teile = w.joinToString("\\s+") { if (it.equals("and", true) || it == "&") "(?:and|&)" else Regex.escape(it) }
@@ -260,27 +264,27 @@ object BerichtText {
         )
     }
 
-    // Der Satz in Item 1, der das Segment beschreibt ("Our X segment includes ..."), je Name aus der Segmentangabe des Berichts
-    internal fun segmentBeschreibungen(z: List<Z>, bereich: IntRange, namen: List<String>): List<Pair<String, String>> {
+    // The sentence in Item 1 that describes the segment ("Our X segment includes ..."), per name from the segment data of the report
+    internal fun segmentDescriptions(z: List<Z>, bereich: IntRange, namen: List<String>): List<Pair<String, String>> {
         val aus = ArrayList<Pair<String, String>>()
         for (name in namen.distinct().take(8)) {
-            val re = segmentMuster(name) ?: continue
+            val re = segmentPattern(name) ?: continue
             for (i in bereich) {
                 val l = z[i].klar
                 val m = re.find(l) ?: continue
-                val s = saetze(l).firstOrNull { it.contains(m.value) } ?: continue
+                val s = sentencesOf(l).firstOrNull { it.contains(m.value) } ?: continue
                 if (s.length in 40..420) { aus += name to s; break }
             }
         }
         return aus
     }
 
-    // ------------------------------------------------------------ Risiken
+    // ------------------------------------------------------------ Risks
 
     private val RISIKO_SCHLUESSEL = Regex("(?i)export|suppl|customer|competi|regulat|tariff|sanction|manufactur|foundr|concentrat|depend|cyber|litigation")
 
-    // Text, der die Zeile in Fett beginnt (Fettlaeufe mit nur Leerraum dazwischen zusammen); null, wenn die Zeile nicht fett beginnt
-    private fun fettAnfang(roh: String): String? {
+    // Text with which the line begins in bold (bold runs with only whitespace between them joined); null if the line does not begin in bold
+    private fun boldLeadIn(roh: String): String? {
         val s = roh.trimStart()
         if (s.isEmpty() || s[0] != FETT_AN) return null
         val sb = StringBuilder()
@@ -299,11 +303,11 @@ object BerichtText {
 
     private val RISIKO_KEIN_TITEL = Regex("(?i)^(item\\s*1a|risks? (related|relating) to|risk factors|summary of)")
 
-    // Alle Ueberschriftsaetze der Risiken in der Reihenfolge des Berichts (fett am Zeilenanfang, Satz mit Punkt am Ende)
-    internal fun risikoUeberschriften(z: List<Z>, bereich: IntRange): List<String> {
+    // All heading sentences of the risks in the order of the report (bold at the start of a line, sentence ending with a period)
+    internal fun riskHeadings(z: List<Z>, bereich: IntRange): List<String> {
         val aus = ArrayList<String>()
         for (i in bereich) {
-            val t = fettAnfang(z[i].roh) ?: continue
+            val t = boldLeadIn(z[i].roh) ?: continue
             if (t.length !in 40..380 || !(t.endsWith(".") || t.endsWith(".\"")) || !t[0].isUpperCase()) continue
             if (t.split(' ').size < 6 || RISIKO_KEIN_TITEL.containsMatchIn(t)) continue
             if (t !in aus) aus += t
@@ -311,23 +315,23 @@ object BerichtText {
         return aus
     }
 
-    // Drei bis fuenf Punkte: bevorzugt die mit Schluesselwoerten (Export, Lieferkette, Kunden, Wettbewerb, Regulierung), sonst die ersten;
-    // in der Reihenfolge des Berichts. Weniger als zwei Ueberschriften ergeben nichts.
-    internal fun risiken(z: List<Z>, bereich: IntRange): List<String> {
-        val alle = risikoUeberschriften(z, bereich)
+    // Three to five points: preferably those with keywords (export, supply chain, customers, competition, regulation), otherwise the first ones;
+    // in the order of the report. Fewer than two headings yield nothing.
+    internal fun riskFactors(z: List<Z>, bereich: IntRange): List<String> {
+        val alle = riskHeadings(z, bereich)
         if (alle.size < 2) return emptyList()
         val wahl = alle.filter { RISIKO_SCHLUESSEL.containsMatchIn(it) }.take(5).toMutableList()
         for (t in alle) { if (wahl.size >= 3) break; if (t !in wahl) wahl += t }
         return alle.filter { it in wahl }
     }
 
-    // ------------------------------------------------------------ Wettbewerb
+    // ------------------------------------------------------------ Competition
 
     private val WETTBEWERB_KOPF = Regex("(?i)^competition(?: and [a-z ]{3,30})?$")
     private val AUFZAEHLUNG = Regex("(?i)\\b(?:such as|including|includes?|like|e\\.g\\.,?)[:\\s]+")
     private val NAME = Regex("^\\p{Lu}[\\p{L}\\p{N}&'.\\-]*(?: \\p{Lu}[\\p{L}\\p{N}&'.\\-]*){0,3}$")
     private const val RECHTSFORM = "Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|Limited|LLC|plc|PLC"
-    // Rechtsform mitten in der Aufzaehlung ("Foo, Inc., Bar Corp., and Baz") faellt weg, damit ihr Punkt die Liste nicht beendet; am Ende eines Eintrags ebenso
+    // A legal form in the middle of the enumeration ("Foo, Inc., Bar Corp., and Baz") is dropped, so that its period does not end the list; likewise at the end of an entry
     private val RECHTSFORM_MITTEN = Regex(",?\\s+(?:$RECHTSFORM)\\b\\.?(?=\\s*,|\\s+and\\b|\\s+or\\b)")
     private val RECHTSFORM_ENDE = Regex("\\s+(?:$RECHTSFORM)\\.?$")
     private val GENERISCH = setOf(
@@ -335,27 +339,27 @@ object BerichtText {
         "with", "and", "or", "but", "a", "an", "all", "any", "both", "such", "several", "various", "new", "existing", "large", "small",
     )
 
-    private fun istName(t: String): Boolean = NAME.matches(t) && t.substringBefore(' ').lowercase().trim('.', ',') !in GENERISCH
+    private fun looksLikeName(t: String): Boolean = NAME.matches(t) && t.substringBefore(' ').lowercase().trim('.', ',') !in GENERISCH
 
-    // Ergebnis der Namenssuche: auffaellig, wenn ein Eintrag gross beginnt, aber kein Name sein kann (zu lang, Sonderzeichen); dann gilt der Satz im Wortlaut
+    // Result of the name search: suspicious if an entry starts with a capital but cannot be a name (too long, special characters); then the sentence applies verbatim
     internal class Namen(val namen: List<String>, val auffaellig: Boolean)
 
-    // Firmennamen aus Aufzaehlungen in Saetzen, die von Wettbewerb sprechen ("such as AMD, Broadcom, Intel, and Qualcomm"). Eine Aufzaehlung zaehlt
-    // nur mit mindestens zwei Namen, sie endet am ersten Eintrag, der kein Name ist (klein geschrieben: "other firms").
-    internal fun wettbewerber(text: String): Namen {
+    // Company names from enumerations in sentences that speak of competition ("such as AMD, Broadcom, Intel, and Qualcomm"). An enumeration counts
+    // only with at least two names, it ends at the first entry that is not a name (lower case: "other firms").
+    internal fun competitorEdges(text: String): Namen {
         val namen = LinkedHashSet<String>()
         var auffaellig = false
-        for (satz in saetze(text)) {
+        for (satz in sentencesOf(text)) {
             if (!satz.contains("compet", ignoreCase = true)) continue
             for (m in AUFZAEHLUNG.findAll(satz)) {
-                // Jedes Stichwort fuer sich (ein "includes" davor darf ein spaeteres "such as" nicht verschlucken); die Aufzaehlung endet am Satzzeichen
+                // Each keyword on its own (an "includes" before it must not swallow a later "such as"); the enumeration ends at the punctuation mark
                 val rest = RECHTSFORM_MITTEN.replace(satz.substring(m.range.last + 1, minOf(satz.length, m.range.last + 262)), "")
                 val ende = rest.indexOfFirst { it == '.' || it == ';' || it == ':' || it == '(' || it == ')' }
                 val liste = if (ende >= 0) rest.substring(0, ende) else rest
                 val teile = liste.split(Regex(",\\s*(?:and\\s+|or\\s+)?|\\s+and\\s+|\\s+or\\s+")).map { RECHTSFORM_ENDE.replace(it.trim().trim(','), "") }.filter { it.isNotEmpty() }
                 val ok = ArrayList<String>()
                 for (t in teile) {
-                    if (istName(t)) ok += t
+                    if (looksLikeName(t)) ok += t
                     else { if (t[0].isUpperCase()) auffaellig = true; break }
                 }
                 if (ok.size >= 2) namen += ok
@@ -364,8 +368,8 @@ object BerichtText {
         return Namen(namen.take(8), auffaellig)
     }
 
-    // Namen der Wettbewerber, sonst der erste Satz mit "compet" im Wortlaut (40 bis 320 Zeichen)
-    internal fun wettbewerb(z: List<Z>, bereich: IntRange): Pair<List<String>, String> {
+    // Names of the competitors, otherwise the first sentence with "compet" verbatim (40 to 320 characters)
+    internal fun competitionStatements(z: List<Z>, bereich: IntRange): Pair<List<String>, String> {
         var start = -1
         for (i in bereich) {
             if (WETTBEWERB_KOPF.matches(z[i].klar) && (z.getOrNull(i + 1)?.klar?.length ?: 0) >= 60) { start = i; break }
@@ -380,40 +384,40 @@ object BerichtText {
             if (sb.length > 6_000) break
         }
         val text = sb.toString()
-        val n = wettbewerber(text)
+        val n = competitorEdges(text)
         if (n.namen.size >= 2 && !n.auffaellig) return n.namen to ""
-        val satz = saetze(text).firstOrNull { it.contains("compet", ignoreCase = true) && it.length in 40..320 }.orEmpty()
+        val satz = sentencesOf(text).firstOrNull { it.contains("compet", ignoreCase = true) && it.length in 40..320 }.orEmpty()
         return emptyList<String>() to satz
     }
 
-    // ------------------------------------------------------------ Risikofaktoren fuer den Vergleich mit dem Vorjahr
+    // ------------------------------------------------------------ Risk factors for comparison with the previous year
 
-    // Alle Ueberschriftsaetze der Risiken (Item 1A) in der Reihenfolge des Berichts. vollstaendig: der Abschnitt endet vor der
-    // naechsten Ueberschrift (Item 1B oder 2); sonst war der Text vorher zu Ende (abgeschnitten) und die Liste ist unvollstaendig.
+    // All heading sentences of the risks (Item 1A) in the order of the report. vollstaendig: the section ends before the
+    // next heading (Item 1B or 2); otherwise the text ended earlier (cut off) and the list is incomplete.
     class Risikoliste(val ueberschriften: List<String>, val vollstaendig: Boolean)
 
-    fun risikoliste(html: String): Risikoliste? {
-        val z = zeilen(html).map { Z(it) }
-        val b = bereich(z, koepfe(z), "1a") ?: return null
-        return Risikoliste(risikoUeberschriften(z, b), b.last + 1 < z.size)
+    fun riskList(html: String): Risikoliste? {
+        val z = linesFor(html).map { Z(it) }
+        val b = rangeOf(z, headings(z), "1a") ?: return null
+        return Risikoliste(riskHeadings(z, b), b.last + 1 < z.size)
     }
 
-    // ------------------------------------------------------------ Alles
+    // ------------------------------------------------------------ Everything
 
-    // Auszug aus dem Hauptdokument eines 10-K (HTML); null bei anderen Formen (20-F und 40-F haben andere Abschnitte) oder ohne Treffer.
-    // segmentNamen: Namen der Segmente aus der XBRL-Auswertung desselben Berichts.
-    fun auszug(html: String, form: String, eingang: String, segmentNamen: List<String> = emptyList()): Firmentext? {
+    // Excerpt from the main document of a 10-K (HTML); null for other forms (20-F and 40-F have different sections) or without a hit.
+    // segmentNamen: names of the segments from the XBRL analysis of the same report.
+    fun excerptOf(html: String, form: String, eingang: String, segmentNamen: List<String> = emptyList()): Firmentext? {
         if (!form.startsWith("10-K")) return null
-        val z = zeilen(html).map { Z(it) }
-        val kopf = koepfe(z)
-        val i1 = bereich(z, kopf, "1")
-        val i1a = bereich(z, kopf, "1a")
-        val wb = i1?.let { wettbewerb(z, it) } ?: (emptyList<String>() to "")
+        val z = linesFor(html).map { Z(it) }
+        val kopf = headings(z)
+        val i1 = rangeOf(z, kopf, "1")
+        val i1a = rangeOf(z, kopf, "1a")
+        val wb = i1?.let { competitionStatements(z, it) } ?: (emptyList<String>() to "")
         val f = Firmentext(
             form = form, eingang = eingang,
-            geschaeft = i1?.let { geschaeftsmodell(z, it) }.orEmpty(),
-            segmente = i1?.let { segmentBeschreibungen(z, it, segmentNamen) }.orEmpty(),
-            risiken = i1a?.let { risiken(z, it) }.orEmpty(),
+            geschaeft = i1?.let { businessModelText(z, it) }.orEmpty(),
+            segmente = i1?.let { segmentDescriptions(z, it, segmentNamen) }.orEmpty(),
+            risiken = i1a?.let { riskFactors(z, it) }.orEmpty(),
             wettbewerber = wb.first, wettbewerbSatz = wb.second,
         )
         return f.takeIf { !it.leer }

@@ -6,15 +6,15 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-// Node-Tests fuer das Finanzwissen: Tarif, Basiszins, Steuerwerte aus der App und Rechtsstand bei vorgestellter Uhr
-// (alterung.test.mjs) sowie ein Rechen-Smoke-Test aller Rechner (rechner.test.mjs). Ohne Node uebersprungen.
+// Node tests for the financial knowledge: tariff, base interest rate, tax values from the app and legal status with the clock set forward
+// (alterung.test.mjs) as well as a calculation smoke test of all calculators (rechner.test.mjs). Skipped without Node.
 class AlterungFinanzwissenTest {
 
     private fun node(): String? = listOf("node", "node.exe").firstOrNull {
         runCatching { ProcessBuilder(it, "--version").redirectErrorStream(true).start().also { p -> p.inputStream.readBytes(); p.waitFor(20, TimeUnit.SECONDS) }.exitValue() == 0 }.getOrDefault(false)
     }
 
-    private fun lauf(name: String) {
+    private fun runOnce(name: String) {
         val knoten = node()
         assumeTrue("node nicht gefunden", knoten != null)
         val datei = listOf(File("src/test/js/$name"), File("app/src/test/js/$name"), File("../app/src/test/js/$name")).first { it.exists() }
@@ -24,7 +24,7 @@ class AlterungFinanzwissenTest {
         assertTrue(ausgabe, p.exitValue() == 0)
     }
 
-    @Test fun jsZeitreise() = lauf("alterung.test.mjs")
+    @Test fun jsTimeTravel() = runOnce("alterung.test.mjs")
 
-    @Test fun jsRechner() = lauf("rechner.test.mjs")
+    @Test fun jsCalculators() = runOnce("rechner.test.mjs")
 }

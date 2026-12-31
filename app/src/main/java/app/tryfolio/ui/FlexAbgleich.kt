@@ -50,16 +50,16 @@ import app.tryfolio.i18n.S
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Kennungen von Token und Abfragenummer des Flex-Berichts in AppState.schluesselSetzen (0.78).
+// Ids of token and query number of the Flex report in AppState.setApiKey (0.78).
 const val FLEX_TOKEN = "flex_token"
 const val FLEX_ABFRAGE = "flex_abfrage"
 
-// Zugang zum Flex-Bericht von Interactive Brokers: Token, Abfragenummer, Abgleich beim Start. Die Anleitung liegt
-// hinter dem Info-Symbol.
+// Access to the Flex report of Interactive Brokers: token, query number, sync at start. The instructions are
+// behind the info icon.
 @Composable
-internal fun FlexZugang(state: AppState, s: Settings) {
+internal fun FlexAccess(state: AppState, s: Settings) {
     val scope = rememberCoroutineScope()
-    var info by rememberBlattOffen("FlexAbgleich:info#1")
+    var info by rememberSheetOpen("FlexAbgleich:info#1")
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { info = true }.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp),
@@ -68,20 +68,20 @@ internal fun FlexZugang(state: AppState, s: Settings) {
             Text(S.flex("name"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         }
         Text(S.flex("zweck"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
-        FlexFeld(s.flexToken, S.flex("token"), verdeckt = true, gueltig = { FlexAbruf.tokenGueltig(it) }) { state.schluesselSetzen(FLEX_TOKEN, it) }
-        FlexFeld(s.flexAbfrage, S.flex("abfrage"), verdeckt = false, gueltig = { FlexAbruf.nummerGueltig(it) }) { state.schluesselSetzen(FLEX_ABFRAGE, it) }
-        SchalterZeile(S.flex("beimStart"), s.flexBeimStart) { an -> scope.launch { state.settings.update { it.copy(flexBeimStart = an) } } }
+        FlexInputField(s.flexToken, S.flex("token"), verdeckt = true, gueltig = { FlexAbruf.isTokenValid(it) }) { state.setApiKey(FLEX_TOKEN, it) }
+        FlexInputField(s.flexAbfrage, S.flex("abfrage"), verdeckt = false, gueltig = { FlexAbruf.isQueryNumberValid(it) }) { state.setApiKey(FLEX_ABFRAGE, it) }
+        LabeledSwitchRow(S.flex("beimStart"), s.flexBeimStart) { an -> scope.launch { state.settings.update { it.copy(flexBeimStart = an) } } }
         if (s.flexToken.isNotBlank() && s.flexAbfrage.isNotBlank()) Text(
             S.flex("jetzt"), style = MaterialTheme.typography.labelMedium, color = LocalSignal.current.link,
-            modifier = Modifier.padding(horizontal = 12.dp).textKlick(8.dp) { state.flex.starten() }.padding(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp).textClick(8.dp) { state.flex.startUp() }.padding(8.dp),
         )
     }
-    if (info) MarktInfoBlatt(S.flex("anleitung.titel"), S.flex("anleitung") + "\n\n" + S.flex("punkte")) { info = false }
+    if (info) MarketInfoSheet(S.flex("anleitung.titel"), S.flex("anleitung") + "\n\n" + S.flex("punkte")) { info = false }
 }
 
-// Eingabefeld, das kurz nach dem Tippen speichert; nur Werte in gueltiger Form.
+// Input field that saves shortly after typing; only values in valid form.
 @Composable
-private fun FlexFeld(gespeichert: String, titel: String, verdeckt: Boolean, gueltig: (String) -> Boolean, speichern: (String) -> Unit) {
+private fun FlexInputField(gespeichert: String, titel: String, verdeckt: Boolean, gueltig: (String) -> Boolean, speichern: (String) -> Unit) {
     var eingabe by remember { mutableStateOf(gespeichert) }
     var zeigen by remember { mutableStateOf(!verdeckt) }
     val ok = eingabe.isBlank() || gueltig(eingabe)
@@ -105,11 +105,11 @@ private fun FlexFeld(gespeichert: String, titel: String, verdeckt: Boolean, guel
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
 }
 
-// Ablauf des Abgleichs ueber allen Seiten: Laden, Meldung, Vorschau mit den Unterschieden und Bestaetigung.
+// Flow of the sync across all pages: loading, message, preview with the differences and confirmation.
 @Composable
-internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
+internal fun FlexSyncDialog(state: AppState, zuZugaengen: () -> Unit) {
     val stand by state.flex.stand.collectAsStateWithLifecycle()
-    val zu = { state.flex.schliessen() }
+    val zu = { state.flex.closeIt() }
     when (val st = stand) {
         FlexLauf.Stand.Ruht -> {}
         FlexLauf.Stand.Laedt -> AlertDialog(
@@ -127,7 +127,7 @@ internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
             dismissButton = { TextButton(onClick = zu) { Text(S.cancel) } },
         )
         FlexLauf.Stand.OhneZugang -> {
-            var info by rememberBlattOffen("FlexAbgleich:info#2")
+            var info by rememberSheetOpen("FlexAbgleich:info#2")
             AlertDialog(
                 onDismissRequest = zu,
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -141,7 +141,7 @@ internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
                 confirmButton = { TextButton(onClick = { zu(); zuZugaengen() }) { Text(S.flex("zugaenge")) } },
                 dismissButton = { TextButton(onClick = zu) { Text(S.cancel) } },
             )
-            if (info) MarktInfoBlatt(S.flex("anleitung.titel"), S.flex("anleitung")) { info = false }
+            if (info) MarketInfoSheet(S.flex("anleitung.titel"), S.flex("anleitung")) { info = false }
         }
         is FlexLauf.Stand.Meldung -> AlertDialog(
             onDismissRequest = zu,
@@ -151,12 +151,12 @@ internal fun FlexAbgleichDialog(state: AppState, zuZugaengen: () -> Unit) {
             text = { Text(st.text) },
             confirmButton = { TextButton(onClick = zu) { Text(S.ok) } },
         )
-        is FlexLauf.Stand.Vorschau -> FlexVorschau(st, onUebernehmen = { state.flex.uebernehmen() }, onZu = zu)
+        is FlexLauf.Stand.Vorschau -> FlexPreview(st, onUebernehmen = { state.flex.takeOver() }, onZu = zu)
     }
 }
 
-// Kernaussage in einem Satz: Zahl der neuen, geaenderten und entfallenden Positionen, sonst der neuen Buchungen.
-internal fun flexKernsatz(p: FlexAbgleich.Plan): String {
+// Key message in one sentence: number of new, changed and removed positions, otherwise of new bookings.
+internal fun flexSummarySentence(p: FlexAbgleich.Plan): String {
     val teile = FlexAbgleich.Art.entries.mapNotNull { a -> p.unterschiede.count { it.art == a }.takeIf { it > 0 }?.let { S.flex("n." + a.name, listOf(it.toString())) } }
     return when {
         teile.isNotEmpty() -> teile.joinToString(", ")
@@ -166,11 +166,11 @@ internal fun flexKernsatz(p: FlexAbgleich.Plan): String {
 }
 
 @Composable
-private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, onZu: () -> Unit) {
+private fun FlexPreview(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, onZu: () -> Unit) {
     val p = v.plan
     val signal = LocalSignal.current
-    val kern = remember(p) { flexKernsatz(p) }
-    // Lange Listen: wenige Zeilen, der Rest hinter "Mehr"
+    val kern = remember(p) { flexSummarySentence(p) }
+    // Long lists: few lines, the rest behind "Mehr" (More)
     var alle by remember(p) { mutableStateOf(false) }
     val sichtbar = if (alle || p.unterschiede.size <= ZEILEN_ZU + 1) p.unterschiede else p.unterschiede.take(ZEILEN_ZU)
     val linie = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -187,7 +187,7 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
                         Text(kern, style = MaterialTheme.typography.titleMedium)
                         if (p.von > 0 && p.bis > 0) Text(S.flex("zeitraum", listOf(Fmt.date(p.von), Fmt.date(p.bis))), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                        // Anteile neu, geaendert, entfaellt als Balken in den Signalfarben
+                        // Shares new, changed, removed as bars in the signal colors
                         if (p.unterschiede.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp).clip(RoundedCornerShape(3.dp))) {
                             FlexAbgleich.Art.entries.forEach { a ->
                                 val n = p.unterschiede.count { it.art == a }
@@ -200,8 +200,8 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
                 }
                 items(sichtbar, key = { it.art.name + it.key }, contentType = { "u" }) { u ->
                     val farbe = when (u.art) { FlexAbgleich.Art.NEU -> signal.up; FlexAbgleich.Art.ENTFAELLT -> signal.down; else -> signal.warn }
-                    Trennlinie(Modifier, thickness = 1.5.dp, color = linie)
-                    FlexZeile(
+                    SeparatorLine(Modifier, thickness = 1.5.dp, color = linie)
+                    FlexRow(
                         u.name.ifBlank { u.key },
                         S.flex("art." + u.art.name) + if (u.art == FlexAbgleich.Art.NEU) "" else ", " + S.flex("vorher", listOf(Fmt.qty(u.vorher))),
                         Fmt.qty(u.nachher), farbe,
@@ -209,27 +209,27 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
                 }
                 if (sichtbar.size < p.unterschiede.size) item(key = "mehr") {
                     Text(S.more + " (" + (p.unterschiede.size - sichtbar.size) + ")", style = MaterialTheme.typography.labelMedium, color = signal.link,
-                        modifier = Modifier.textKlick(8.dp) { alle = true }.padding(vertical = 8.dp))
+                        modifier = Modifier.textClick(8.dp) { alle = true }.padding(vertical = 8.dp))
                 }
                 item(key = "zahlen") {
                     Column {
-                        Trennlinie(Modifier, thickness = 1.5.dp, color = linie)
+                        SeparatorLine(Modifier, thickness = 1.5.dp, color = linie)
                         Spacer(Modifier.height(6.dp))
-                        if (p.buchungen > 0) FlexZeile(S.flex("buchungen"), null, Fmt.num(p.buchungen.toDouble(), 0))
-                        if (p.bekannt > 0) FlexZeile(S.flex("bekannt"), null, Fmt.num(p.bekannt.toDouble(), 0))
-                        if (p.einzahlung > 0) FlexZeile(S.flex("einzahlung"), null, Fmt.euro(p.einzahlung))
-                        p.bargeld?.let { FlexZeile(S.flex("bargeld"), null, Fmt.euro(it)) }
+                        if (p.buchungen > 0) FlexRow(S.flex("buchungen"), null, Fmt.num(p.buchungen.toDouble(), 0))
+                        if (p.bekannt > 0) FlexRow(S.flex("bekannt"), null, Fmt.num(p.bekannt.toDouble(), 0))
+                        if (p.einzahlung > 0) FlexRow(S.flex("einzahlung"), null, Fmt.parseEuroAmount(p.einzahlung))
+                        p.bargeld?.let { FlexRow(S.flex("bargeld"), null, Fmt.parseEuroAmount(it)) }
                     }
                 }
                 item(key = "hinweise") {
                     Column {
                         val fehler = MaterialTheme.colorScheme.error
                         val klein = MaterialTheme.typography.bodySmall
-                        if (p.offen.isNotEmpty()) AufklappText(S.flex("offen", listOf(p.offen.joinToString(", ") { "${it.name} (${Fmt.qty(it.stueck)})" })), Modifier.padding(top = 8.dp), color = fehler, flaeche = MaterialTheme.colorScheme.surfaceContainer)
+                        if (p.offen.isNotEmpty()) ExpandableText(S.flex("offen", listOf(p.offen.joinToString(", ") { "${it.name} (${Fmt.qty(it.stueck)})" })), Modifier.padding(top = 8.dp), color = fehler, flaeche = MaterialTheme.colorScheme.surfaceContainer)
                         if (p.ohnePositionen) Text(S.flex("ohnePositionen"), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
-                        if (p.ohneKauf.isNotEmpty()) Text(S.trImportOhneKauf(p.ohneKauf.joinToString(", ")), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
+                        if (p.ohneKauf.isNotEmpty()) Text(S.trImportWithoutBuy(p.ohneKauf.joinToString(", ")), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
                         if (p.ungelesen > 0) Text(S.flex("ungelesen", listOf(Fmt.num(p.ungelesen.toDouble(), 0))), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
-                        if (p.ohneWechselkurs > 0) Text(S.trImportWechselkurs(p.ohneWechselkurs), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
+                        if (p.ohneWechselkurs > 0) Text(S.trImportExchangeRate(p.ohneWechselkurs), style = klein, color = fehler, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -241,9 +241,9 @@ private fun FlexVorschau(v: FlexLauf.Stand.Vorschau, onUebernehmen: () -> Unit, 
 
 private const val ZEILEN_ZU = 6
 
-// Bezeichnung links (bricht um), Zusatz klein darunter, Wert rechts in einer Zeile.
+// Label on the left (wraps), addition small below, value on the right on one line.
 @Composable
-private fun FlexZeile(name: String, zusatz: String?, wert: String, farbe: Color = MaterialTheme.colorScheme.onSurface) {
+private fun FlexRow(name: String, zusatz: String?, wert: String, farbe: Color = MaterialTheme.colorScheme.onSurface) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyMedium)

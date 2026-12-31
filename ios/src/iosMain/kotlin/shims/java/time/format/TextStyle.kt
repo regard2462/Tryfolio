@@ -11,8 +11,8 @@ enum class TextStyle {
 }
 
 /**
- * Monats-, Wochentags-, AM/PM- und Aera-Namen wie in Java (CLDR-Daten von Java 17 und Android): Deutsch und
- * Englisch aus Tabellen, andere Sprachen ueber NSDateFormatter.
+ * Month, weekday, AM/PM and era names as in Java (CLDR data of Java 17 and Android): German and
+ * English from tables, other languages via NSDateFormatter.
  */
 internal object Namen {
     private val DE_MONATE = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
@@ -31,75 +31,75 @@ internal object Namen {
 
     private val SCHMAL_MONATE = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 
-    /** en_GB kuerzt September seit CLDR 38 zu "Sept" (Java 17, Android 12). */
-    private fun britisch(locale: Locale): Boolean = locale.language == "en" && locale.country == "GB"
+    /** en_GB has abbreviated September to "Sept" since CLDR 38 (Java 17, Android 12). */
+    private fun isBritishLocale(locale: Locale): Boolean = locale.language == "en" && locale.country == "GB"
 
-    private fun grundform(stil: TextStyle) = stil.asNormal()
+    private fun baseStyle(stil: TextStyle) = stil.asNormal()
 
-    /** [monat] 1 bis 12. */
-    fun monat(monat: Int, stil: TextStyle, locale: Locale): String {
+    /** [monat] 1 to 12. */
+    fun monthOf(monat: Int, stil: TextStyle, locale: Locale): String {
         val i = monat - 1
         return when (locale.language) {
-            "de" -> when (grundform(stil)) {
+            "de" -> when (baseStyle(stil)) {
                 TextStyle.FULL -> DE_MONATE[i]
                 TextStyle.SHORT -> if (stil.isStandalone()) DE_MONATE_KURZ_ALLEIN[i] else DE_MONATE_KURZ[i]
                 else -> SCHMAL_MONATE[i]
             }
-            "en", "" -> when (grundform(stil)) {
+            "en", "" -> when (baseStyle(stil)) {
                 TextStyle.FULL -> EN_MONATE[i]
-                TextStyle.SHORT -> if (monat == 9 && britisch(locale)) "Sept" else EN_MONATE_KURZ[i]
+                TextStyle.SHORT -> if (monat == 9 && isBritishLocale(locale)) "Sept" else EN_MONATE_KURZ[i]
                 else -> SCHMAL_MONATE[i]
             }
-            else -> jsMonat(locale.toLanguageTag(), monat, jsStil(stil), stil.isStandalone())
+            else -> jsMonthName(locale.toLanguageTag(), monat, jsStyleName(stil), stil.isStandalone())
         }
     }
 
-    /** [tag] 1 (Montag) bis 7 (Sonntag). */
-    fun wochentag(tag: Int, stil: TextStyle, locale: Locale): String {
+    /** [tag] 1 (Monday) to 7 (Sunday). */
+    fun weekdayLabel(tag: Int, stil: TextStyle, locale: Locale): String {
         val i = tag - 1
         return when (locale.language) {
-            "de" -> when (grundform(stil)) {
+            "de" -> when (baseStyle(stil)) {
                 TextStyle.FULL -> DE_TAGE[i]
                 TextStyle.SHORT -> if (stil.isStandalone()) DE_TAGE_KURZ_ALLEIN[i] else DE_TAGE_KURZ[i]
                 else -> DE_TAGE_SCHMAL[i]
             }
-            "en", "" -> when (grundform(stil)) {
+            "en", "" -> when (baseStyle(stil)) {
                 TextStyle.FULL -> EN_TAGE[i]
                 TextStyle.SHORT -> EN_TAGE_KURZ[i]
                 else -> EN_TAGE_SCHMAL[i]
             }
-            else -> jsWochentag(locale.toLanguageTag(), tag, jsStil(stil), stil.isStandalone())
+            else -> jsWeekdayName(locale.toLanguageTag(), tag, jsStyleName(stil), stil.isStandalone())
         }
     }
 
-    /** [wert] 0 = vormittags, 1 = nachmittags. */
+    /** [wert] 0 = before noon, 1 = after noon. */
     fun ampm(wert: Int, stil: TextStyle, locale: Locale): String = when {
-        grundform(stil) == TextStyle.NARROW -> if (wert == 0) "a" else "p"
+        baseStyle(stil) == TextStyle.NARROW -> if (wert == 0) "a" else "p"
         else -> if (wert == 0) "AM" else "PM"
     }
 
-    /** [wert] 0 = vor Christus, 1 = nach Christus. */
-    fun aera(wert: Int, stil: TextStyle, locale: Locale): String = when (locale.language) {
-        "de" -> when (grundform(stil)) {
+    /** [wert] 0 = before Christ, 1 = anno Domini. */
+    fun eraName(wert: Int, stil: TextStyle, locale: Locale): String = when (locale.language) {
+        "de" -> when (baseStyle(stil)) {
             TextStyle.FULL -> if (wert == 0) "v. Chr." else "n. Chr."
             TextStyle.SHORT -> if (wert == 0) "v. Chr." else "n. Chr."
             else -> if (wert == 0) "v. Chr." else "n. Chr."
         }
-        else -> when (grundform(stil)) {
+        else -> when (baseStyle(stil)) {
             TextStyle.FULL -> if (wert == 0) "Before Christ" else "Anno Domini"
             TextStyle.SHORT -> if (wert == 0) "BC" else "AD"
             else -> if (wert == 0) "B" else "A"
         }
     }
 
-    private fun jsStil(stil: TextStyle): String = when (grundform(stil)) {
+    private fun jsStyleName(stil: TextStyle): String = when (baseStyle(stil)) {
         TextStyle.FULL -> "long"
         TextStyle.SHORT -> "short"
         else -> "narrow"
     }
 }
 
-private fun jsMonat(sprache: String, monat: Int, stil: String, allein: Boolean): String {
+private fun jsMonthName(sprache: String, monat: Int, stil: String, allein: Boolean): String {
     val f = platform.Foundation.NSDateFormatter().apply { locale = platform.Foundation.NSLocale(localeIdentifier = sprache) }
     val namen = when (stil) {
         "long" -> if (allein) f.standaloneMonthSymbols else f.monthSymbols
@@ -109,8 +109,8 @@ private fun jsMonat(sprache: String, monat: Int, stil: String, allein: Boolean):
     return namen.getOrNull(monat - 1) as? String ?: monat.toString()
 }
 
-// tag 1 = Montag wie in java.time; NSDateFormatter beginnt mit Sonntag
-private fun jsWochentag(sprache: String, tag: Int, stil: String, allein: Boolean): String {
+// tag 1 = Monday as in java.time; NSDateFormatter starts with Sunday
+private fun jsWeekdayName(sprache: String, tag: Int, stil: String, allein: Boolean): String {
     val f = platform.Foundation.NSDateFormatter().apply { locale = platform.Foundation.NSLocale(localeIdentifier = sprache) }
     val namen = when (stil) {
         "long" -> if (allein) f.standaloneWeekdaySymbols else f.weekdaySymbols

@@ -1,9 +1,9 @@
 package app.tryfolio.engine
 
-// Ed25519-Signaturen (RFC 8032) fuer die Pruefung des Quellen-Buendels. Uebertragen aus TweetNaCl
-// (gemeinfrei, https://tweetnacl.cr.yp.to): Zahlen mod 2^255-19 in 16 Gliedern zu 16 Bit. Ohne Bibliothek, weil Android
-// Ed25519 erst ab Version 13 kennt. SHA-512 kommt von aussen (sha512), auf Android und Desktop aus der Java-Kryptografie.
-// Geprueft gegen die Testvektoren aus RFC 8032 (Ed25519Test).
+// Ed25519 signatures (RFC 8032) for checking the source bundle. Ported from TweetNaCl
+// (public domain, https://tweetnacl.cr.yp.to): numbers mod 2^255-19 in 16 limbs of 16 bits. Without a library because Android
+// only knows Ed25519 from version 13. SHA-512 comes from outside (sha512), on Android and desktop from Java cryptography.
+// Checked against the test vectors from RFC 8032 (Ed25519Test).
 object Ed25519 {
 
     private fun gf(vararg w: Long) = LongArray(16).also { w.copyInto(it) }
@@ -18,7 +18,7 @@ object Ed25519 {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
     )
 
-    private fun car(o: LongArray) {
+    private fun carryLimbs(o: LongArray) {
         for (i in 0 until 16) {
             o[i] += 1L shl 16
             val c = o[i] shr 16
@@ -27,7 +27,7 @@ object Ed25519 {
         }
     }
 
-    private fun sel(p: LongArray, q: LongArray, b: Int) {
+    private fun selectSwap(p: LongArray, q: LongArray, b: Int) {
         val c = (b - 1).toLong().inv()
         for (i in 0 until 16) {
             val t = c and (p[i] xor q[i])
@@ -39,7 +39,7 @@ object Ed25519 {
     private fun pack25519(o: ByteArray, off: Int, n: LongArray) {
         val m = LongArray(16)
         val t = n.copyOf()
-        car(t); car(t); car(t)
+        carryLimbs(t); carryLimbs(t); carryLimbs(t)
         repeat(2) {
             m[0] = t[0] - 0xffed
             for (i in 1 until 15) {
@@ -49,7 +49,7 @@ object Ed25519 {
             m[15] = t[15] - 0x7fff - ((m[14] shr 16) and 1)
             val b = ((m[15] shr 16) and 1).toInt()
             m[14] = m[14] and 0xffff
-            sel(t, m, 1 - b)
+            selectSwap(t, m, 1 - b)
         }
         for (i in 0 until 16) {
             o[off + 2 * i] = (t[i] and 0xff).toByte()
@@ -57,7 +57,7 @@ object Ed25519 {
         }
     }
 
-    private fun par(a: LongArray): Int = ByteArray(32).also { pack25519(it, 0, a) }[0].toInt() and 1
+    private fun parity(a: LongArray): Int = ByteArray(32).also { pack25519(it, 0, a) }[0].toInt() and 1
 
     private fun add(o: LongArray, a: LongArray, b: LongArray) { for (i in 0 until 16) o[i] = a[i] + b[i] }
     private fun sub(o: LongArray, a: LongArray, b: LongArray) { for (i in 0 until 16) o[i] = a[i] - b[i] }
@@ -67,7 +67,7 @@ object Ed25519 {
         for (i in 0 until 16) for (j in 0 until 16) t[i + j] += a[i] * b[j]
         for (i in 0 until 15) t[i] += 38 * t[i + 16]
         for (i in 0 until 16) o[i] = t[i]
-        car(o); car(o)
+        carryLimbs(o); carryLimbs(o)
     }
 
     private fun inv(o: LongArray, i: LongArray) {
@@ -79,7 +79,7 @@ object Ed25519 {
         c.copyInto(o)
     }
 
-    private fun punktAdd(p: Array<LongArray>, q: Array<LongArray>) {
+    private fun pointAdd(p: Array<LongArray>, q: Array<LongArray>) {
         val a = LongArray(16); val b = LongArray(16); val c = LongArray(16); val d = LongArray(16)
         val t = LongArray(16); val e = LongArray(16); val f = LongArray(16); val g = LongArray(16); val h = LongArray(16)
         sub(a, p[1], p[0]); sub(t, q[1], q[0]); mul(a, a, t)
@@ -90,27 +90,27 @@ object Ed25519 {
         mul(p[0], e, f); mul(p[1], h, g); mul(p[2], g, f); mul(p[3], e, h)
     }
 
-    private fun cswap(p: Array<LongArray>, q: Array<LongArray>, b: Int) { for (i in 0 until 4) sel(p[i], q[i], b) }
+    private fun cswap(p: Array<LongArray>, q: Array<LongArray>, b: Int) { for (i in 0 until 4) selectSwap(p[i], q[i], b) }
 
     private fun pack(r: ByteArray, off: Int, p: Array<LongArray>) {
         val tx = LongArray(16); val ty = LongArray(16); val zi = LongArray(16)
         inv(zi, p[2]); mul(tx, p[0], zi); mul(ty, p[1], zi)
         pack25519(r, off, ty)
-        r[off + 31] = (r[off + 31].toInt() xor (par(tx) shl 7)).toByte()
+        r[off + 31] = (r[off + 31].toInt() xor (parity(tx) shl 7)).toByte()
     }
 
-    // Vielfaches s (32 Byte, little endian) des Punkts q; q wird dabei veraendert.
-    private fun skalar(q: Array<LongArray>, s: ByteArray): Array<LongArray> {
+    // Multiple s (32 bytes, little endian) of the point q; q is modified in the process.
+    private fun scalarMultiply(q: Array<LongArray>, s: ByteArray): Array<LongArray> {
         val p = arrayOf(GF0.copyOf(), GF1.copyOf(), GF1.copyOf(), GF0.copyOf())
         for (i in 255 downTo 0) {
             val b = (s[i / 8].toInt() shr (i and 7)) and 1
-            cswap(p, q, b); punktAdd(q, p); punktAdd(p, p); cswap(p, q, b)
+            cswap(p, q, b); pointAdd(q, p); pointAdd(p, p); cswap(p, q, b)
         }
         return p
     }
 
     private fun scalarbase(s: ByteArray): Array<LongArray> =
-        skalar(arrayOf(X.copyOf(), Y.copyOf(), GF1.copyOf(), LongArray(16).also { mul(it, X, Y) }), s)
+        scalarMultiply(arrayOf(X.copyOf(), Y.copyOf(), GF1.copyOf(), LongArray(16).also { mul(it, X, Y) }), s)
 
     private fun modL(r: ByteArray, off: Int, x: LongArray) {
         for (i in 63 downTo 32) {
@@ -144,23 +144,23 @@ object Ed25519 {
         modL(r, 0, x)
     }
 
-    private fun geklemmt(seed: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray =
+    private fun clampedSecretKey(seed: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray =
         sha512(seed).also {
             it[0] = (it[0].toInt() and 248).toByte()
             it[31] = ((it[31].toInt() and 127) or 64).toByte()
         }
 
-    // Oeffentlicher Schluessel (32 Byte) zum privaten Schluessel seed (32 Byte).
-    fun oeffentlich(seed: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
+    // Public key (32 bytes) for the private key seed (32 bytes).
+    fun publicKeyOf(seed: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
         require(seed.size == 32) { "seed" }
-        return ByteArray(32).also { pack(it, 0, scalarbase(geklemmt(seed, sha512))) }
+        return ByteArray(32).also { pack(it, 0, scalarbase(clampedSecretKey(seed, sha512))) }
     }
 
-    // Signatur (64 Byte) ueber nachricht mit dem privaten Schluessel seed (32 Byte).
-    fun signieren(seed: ByteArray, nachricht: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
+    // Signature (64 bytes) over nachricht with the private key seed (32 bytes).
+    fun signMessage(seed: ByteArray, nachricht: ByteArray, sha512: (ByteArray) -> ByteArray): ByteArray {
         require(seed.size == 32) { "seed" }
-        val d = geklemmt(seed, sha512)
-        val pk = oeffentlich(seed, sha512)
+        val d = clampedSecretKey(seed, sha512)
+        val pk = publicKeyOf(seed, sha512)
         val r = sha512(d.copyOfRange(32, 64) + nachricht)
         reduce(r)
         val sig = ByteArray(64)
@@ -174,7 +174,7 @@ object Ed25519 {
         return sig
     }
 
-    // ------------------------------------------------------------ Pruefen (seit 5.92, fuer das Quellen-Buendel)
+    // ------------------------------------------------------------ Verifying (since 5.92, for the source bundle)
 
     private val D = gf(0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070, 0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203)
     private val I = gf(0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43, 0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83)
@@ -184,7 +184,7 @@ object Ed25519 {
         o[15] = o[15] and 0x7fff
     }
 
-    private fun ungleich(a: LongArray, b: LongArray): Boolean {
+    private fun isUnequal(a: LongArray, b: LongArray): Boolean {
         val c = ByteArray(32); val d = ByteArray(32)
         pack25519(c, 0, a); pack25519(d, 0, b)
         return !c.contentEquals(d)
@@ -199,7 +199,7 @@ object Ed25519 {
         c.copyInto(o)
     }
 
-    // Punkt aus dem gepackten oeffentlichen Schluessel, verneint; false, wenn p auf keinem Punkt der Kurve liegt.
+    // Point from the packed public key, negated; false if p lies on no point of the curve.
     private fun unpackneg(r: Array<LongArray>, p: ByteArray): Boolean {
         val t = LongArray(16); val chk = LongArray(16); val num = LongArray(16); val den = LongArray(16)
         val den2 = LongArray(16); val den4 = LongArray(16); val den6 = LongArray(16)
@@ -211,16 +211,16 @@ object Ed25519 {
         pow2523(t, t)
         mul(t, t, num); mul(t, t, den); mul(t, t, den); mul(r[0], t, den)
         mul(chk, r[0], r[0]); mul(chk, chk, den)
-        if (ungleich(chk, num)) mul(r[0], r[0], I)
+        if (isUnequal(chk, num)) mul(r[0], r[0], I)
         mul(chk, r[0], r[0]); mul(chk, chk, den)
-        if (ungleich(chk, num)) return false
-        if (par(r[0]) == (p[31].toInt() and 0xff) shr 7) sub(r[0], GF0, r[0])
+        if (isUnequal(chk, num)) return false
+        if (parity(r[0]) == (p[31].toInt() and 0xff) shr 7) sub(r[0], GF0, r[0])
         mul(r[3], r[0], r[1])
         return true
     }
 
-    // S (zweite Haelfte der Signatur) muss kleiner als L sein, sonst liesse sich eine gueltige Signatur abwandeln.
-    private fun kleinerAlsL(s: ByteArray, off: Int): Boolean {
+    // S (second half of the signature) must be smaller than L, otherwise a valid signature could be altered.
+    private fun isLessThanL(s: ByteArray, off: Int): Boolean {
         for (i in 31 downTo 0) {
             val a = (s[off + i].toLong() and 0xff)
             if (a < L[i]) return true
@@ -229,15 +229,15 @@ object Ed25519 {
         return false
     }
 
-    // Prueft die Signatur (64 Byte) ueber nachricht gegen den oeffentlichen Schluessel (32 Byte).
-    fun pruefen(oeffentlich: ByteArray, nachricht: ByteArray, signatur: ByteArray, sha512: (ByteArray) -> ByteArray): Boolean {
-        if (oeffentlich.size != 32 || signatur.size != 64 || !kleinerAlsL(signatur, 32)) return false
+    // Checks the signature (64 bytes) over nachricht against the public key (32 bytes).
+    fun verify(oeffentlich: ByteArray, nachricht: ByteArray, signatur: ByteArray, sha512: (ByteArray) -> ByteArray): Boolean {
+        if (oeffentlich.size != 32 || signatur.size != 64 || !isLessThanL(signatur, 32)) return false
         val q = Array(4) { LongArray(16) }
         if (!unpackneg(q, oeffentlich)) return false
         val h = sha512(signatur.copyOfRange(0, 32) + oeffentlich + nachricht)
         reduce(h)
-        val p = skalar(q, h)
-        punktAdd(p, scalarbase(signatur.copyOfRange(32, 64)))
+        val p = scalarMultiply(q, h)
+        pointAdd(p, scalarbase(signatur.copyOfRange(32, 64)))
         val t = ByteArray(32)
         pack(t, 0, p)
         return t.contentEquals(signatur.copyOfRange(0, 32))

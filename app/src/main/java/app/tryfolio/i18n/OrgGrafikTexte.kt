@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Organigramm-Grafik (0.80). Ein Schluessel je Text, Platzhalter {0} fuer Werte.
+// Texts of the org chart graphic (0.80). One key per text, placeholders {0} for values.
 internal object OrgGrafikTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -11,11 +11,11 @@ internal object OrgGrafikTexte {
         return t
     }
 
-    // In der Sprache der App
+    // In the app's language
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "icon" to "Als Grafik",

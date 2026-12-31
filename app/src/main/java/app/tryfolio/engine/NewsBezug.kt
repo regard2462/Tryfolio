@@ -3,13 +3,13 @@ package app.tryfolio.engine
 import app.tryfolio.market.Firmenname
 import app.tryfolio.market.Wichtig
 
-// [0.86] Bezug einer Schlagzeile zur Firma auf der Wertpapierseite: Meldungen, die nur eine Schwesterfirma mit gleichem Namensanfang
-// betreffen (Name plus weiteres Wort einer anderen bekannten Firma), Orts- und Veranstaltungsnamen (Name plus Arena, Garden, Stadion),
-// Kursseiten ohne Nachricht und Werbung fallen weg. Meldungen, in denen die Firma nur am Rand vorkommt (Titel ohne Namen,
-// Sammelmeldung mit mehreren Firmen), rutschen in der Liste nach unten. Alles gilt fuer jede Firma, die Namen kommen aus dem Katalog.
+// [0.86] Relation of a headline to the company on the security page: reports that only concern a sister company with the same name start
+// (name plus another word of another known company), place and event names (name plus Arena, Garden, Stadion),
+// quote pages without news and advertising are dropped. Reports in which the company only appears marginally (title without name,
+// roundup report with several companies) move down in the list. All of this applies to every company, the names come from the catalog.
 object NewsBezug {
 
-    // Zusaetzliche Firmen, die der Katalog nicht immer fuehrt: Namenserweiterungen bekannter Konzerne
+    // Additional companies the catalog does not always list: name extensions of known groups
     private val BEKANNT_ZUSATZ = listOf(
         "Siemens Energy", "Siemens Healthineers", "Siemens Gamesa", "Siemens Mobility", "Siemens Financial Services",
         "Daimler Truck", "Daimler Buses", "Toyota Industries", "Toyota Tsusho", "Toyota Motor Credit", "Bayer CropScience",
@@ -29,18 +29,18 @@ object NewsBezug {
             "neukunden\\w*[^|]{0,60}(?:depot|broker|bank|prämie|bonus|gratis|geschenk)|(?:depot|broker|bank|prämie|bonus|gratis|geschenk)[^|]{0,60}neukunden",
     )
 
-    private fun begriffRegex(b: String) = Regex("(?<![\\p{L}\\d])" + b.trim().split(Regex("\\s+")).joinToString("[\\s-]+") { Regex.escape(it) } + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
+    private fun termRegex(b: String) = Regex("(?<![\\p{L}\\d])" + b.trim().split(Regex("\\s+")).joinToString("[\\s-]+") { Regex.escape(it) } + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
 
-    private fun eigeneNamen(eigene: List<String>) = eigene.filter { !it.startsWith("$") && it.length >= 3 }
+    private fun ownNames(eigene: List<String>) = eigene.filter { !it.startsWith("$") && it.length >= 3 }
 
-    // Namen anderer Firmen, die mit einem der eigenen Namen beginnen und laenger sind (Katalog plus Zusatzliste)
-    fun erweiterungen(eigene: List<String>, bekannt: Iterable<String>): List<String> {
-        val namen = eigeneNamen(eigene)
+    // Names of other companies that begin with one of the own names and are longer (catalog plus additional list)
+    fun nameExtensions(eigene: List<String>, bekannt: Iterable<String>): List<String> {
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return emptyList()
         val eigeneKlein = namen.map { it.lowercase() }.toSet()
         val aus = LinkedHashSet<String>()
         for (roh in bekannt.asSequence() + BEKANNT_ZUSATZ.asSequence()) {
-            val e = Firmenname.bereinigt(roh).trim()
+            val e = Firmenname.cleaned(roh).trim()
             val el = e.lowercase()
             if (el in eigeneKlein) continue
             for (n in namen) {
@@ -51,44 +51,44 @@ object NewsBezug {
         return aus.sortedByDescending { it.length }
     }
 
-    // Ob der Text die Firma nur als Teil einer Schwesterfirma oder eines Ortsnamens nennt, nie allein
-    internal fun nurFremdeVorkommen(text: String, eigene: List<String>, erweiterungen: List<String>): Boolean {
-        val namen = eigeneNamen(eigene)
+    // Whether the text names the company only as part of a sister company or place name, never alone
+    internal fun hasOnlyForeignMentions(text: String, eigene: List<String>, erweiterungen: List<String>): Boolean {
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return false
         var rest = text
-        for (e in erweiterungen) rest = begriffRegex(e).replace(rest, " ")
+        for (e in erweiterungen) rest = termRegex(e).replace(rest, " ")
         var gesamt = 0
         var allein = 0
         for (n in namen) {
-            for (m in begriffRegex(n).findAll(text)) gesamt++
-            for (m in begriffRegex(n).findAll(rest)) {
+            for (m in termRegex(n).findAll(text)) gesamt++
+            for (m in termRegex(n).findAll(rest)) {
                 if (!ORT.containsMatchIn(rest.substring(m.range.last + 1))) allein++
             }
         }
         return gesamt > 0 && allein == 0
     }
 
-    fun kursseite(titel: String): Boolean = KURSSEITE.any { it.containsMatchIn(titel.trim()) }
+    fun isQuotePage(titel: String): Boolean = KURSSEITE.any { it.containsMatchIn(titel.trim()) }
 
-    fun werbung(titel: String): Boolean = WERBUNG.containsMatchIn(titel)
+    fun advertisingDisclaimer(titel: String): Boolean = WERBUNG.containsMatchIn(titel)
 
-    // Meldung ausschliessen: Kursseite, Werbung, nur Schwesterfirma oder Ortsname. erw: erweiterungen(...) einmal je Wert gerechnet.
-    fun ausschliessen(titel: String, text: String, eigene: List<String>, erw: List<String>): Boolean {
-        if (kursseite(titel) || werbung(titel)) return true
-        val namen = eigeneNamen(eigene)
+    // Exclude a report: quote page, advertising, only sister company or place name. erw: erweiterungen(...) computed once per security.
+    fun shouldExclude(titel: String, text: String, eigene: List<String>, erw: List<String>): Boolean {
+        if (isQuotePage(titel) || advertisingDisclaimer(titel)) return true
+        val namen = ownNames(eigene)
         if (namen.isEmpty()) return false
-        val imTitel = namen.any { begriffRegex(it).containsMatchIn(titel) }
-        return nurFremdeVorkommen(if (imTitel) titel else text, eigene, erw)
+        val imTitel = namen.any { termRegex(it).containsMatchIn(titel) }
+        return hasOnlyForeignMentions(if (imTitel) titel else text, eigene, erw)
     }
 
-    // "Nordlicht | Sternwerk | Quellgut: ..." nennt mehrere Firmen in einer Meldung
-    fun sammelmeldung(titel: String): Boolean = Regex("\\s\\|\\s").findAll(titel).count() >= 2
+    // "Nordlicht | Sternwerk | Quellgut: ..." names several companies in one report
+    fun isRoundupHeadline(titel: String): Boolean = Regex("\\s\\|\\s").findAll(titel).count() >= 2
 
-    // 0 = Meldung handelt von der Firma, 1 = Firma kommt nur am Rand vor (Titel ohne Namen, Sammelmeldung)
-    fun rang(titel: String, eigene: List<String>): Int {
-        if (sammelmeldung(titel)) return 1
+    // 0 = report is about the company, 1 = company appears only marginally (title without name, roundup report)
+    fun rankOf(titel: String, eigene: List<String>): Int {
+        if (isRoundupHeadline(titel)) return 1
         val namen = eigene.filter { it.length >= 3 }
         if (namen.isEmpty()) return 0
-        return if (namen.any { Wichtig.trifft(titel, it) }) 0 else 1
+        return if (namen.any { Wichtig.isWordMatch(titel, it) }) 0 else 1
     }
 }

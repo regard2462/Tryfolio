@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Offenlegungstext unter Modellwerten, Einstufungen und der Beispielaufteilung sowie im Fuss von Bild und PDF.
-// Platzhalter {0}, {1} fuer Datum und Uhrzeit; der Test vergleicht beide Sprachen.
+// Disclosure text below model values, classifications and the example allocation as well as in the footer of image and PDF.
+// Placeholders {0}, {1} for date and time; the test compares both languages.
 internal object OffenlegungTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,11 +14,11 @@ internal object OffenlegungTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Ganzer Text: Ersteller, Trennung von Fakt und Modellannahme, Zeitpunkte, Interessenkonflikte.
-    // kursStand: schon formatierter Kursstand, leer ohne Angabe; berechnet: schon formatierter Zeitpunkt der Berechnung.
-    fun ganz(deutsch: Boolean, kursStand: String, berechnet: String): String {
+    // Whole text: creator, separation of fact and model assumption, points in time, conflicts of interest.
+    // kursStand: already formatted price time, empty without a value; berechnet: already formatted time of computation.
+    fun wholeNumber(deutsch: Boolean, kursStand: String, berechnet: String): String {
         val zeit = if (kursStand.isBlank()) text(deutsch, "stand.nurBerechnet", berechnet) else text(deutsch, "stand.beide", kursStand, berechnet)
         return text(deutsch, "basis") + " " + zeit + " " + text(deutsch, "konflikt")
     }

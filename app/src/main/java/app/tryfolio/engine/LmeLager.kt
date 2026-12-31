@@ -5,45 +5,45 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.util.zip.ZipInputStream
 
-// Lagerbestaende der London Metal Exchange. Die LME stellt je Monat eine Excel-Datei mit den taeglichen Schlussbestaenden
-// bereit (ein Blatt "Closing Stock", Texte als inlineStr). Hier wird nur gelesen und gerechnet, Speicherung steht in
+// Stocks of the London Metal Exchange warehouses. The LME provides per month an Excel file with the daily closing stocks
+// (one sheet "Closing Stock", texts as inlineStr). Here it is only read and computed, storage is in
 // market/LmeLagerAbruf.kt.
 object LmeLager {
 
     const val BERICHT = "https://www.lme.com/en/market-data/reports-and-data/warehouse-and-stocks-reports"
 
-    // Monatsdatei rund 57 KB, das Blatt entpackt rund 750 KB
+    // Monthly file about 57 KB, the sheet unpacked about 750 KB
     const val XLSX_MAX = 2_000_000
     const val XML_MAX = 20_000_000
 
-    // Zwoelf Monatsdateien, beginnend beim Vormonat
+    // Twelve monthly files, starting with the previous month
     const val MONATE = 12
 
-    // Tage zwischen 1899-12-30 (Nullpunkt von Excel) und 1970-01-01
+    // Days between 1899-12-30 (Excel's zero point) and 1970-01-01
     private const val EXCEL_ZU_EPOCHE = 25_569L
 
-    // Reihenfolge der Anzeige, der Rest folgt nach Kuerzel
+    // Order of display, the rest follows by symbol
     val REIHENFOLGE = listOf("CA", "AH", "ZS", "NI", "PB", "SN")
 
-    // Monat der Datei: Jahr und Monat (1 bis 12)
+    // Month of the file: year and month (1 to 12)
     data class Monat(val jahr: Int, val monat: Int) {
         val schluessel: String get() = "%04d-%02d".format(jahr, monat)
     }
 
-    // Die letzten n Monate vor dem Monat von heute, neuester zuerst; der erste ist der Vormonat.
-    fun monate(heute: LocalDate, n: Int = MONATE): List<Monat> {
+    // The last n months before today's month, newest first; the first is the previous month.
+    fun monthsOf(heute: LocalDate, n: Int = MONATE): List<Monat> {
         var m = heute.withDayOfMonth(1).minusMonths(1)
         val l = ArrayList<Monat>()
         repeat(n) { l += Monat(m.year, m.monthValue); m = m.minusMonths(1) }
         return l
     }
 
-    // Ein Handelstag: Tag seit 1970-01-01 und Bestand in Tonnen je Kuerzel
+    // One trading day: day since 1970-01-01 and stock in tonnes per symbol
     data class Tag(val tag: Long, val bestand: Map<String, Double>)
 
-    // ------------------------------------------------------------ Lesen der Datei
+    // ------------------------------------------------------------ Reading the file
 
-    private fun blattAusZip(xlsx: ByteArray): String? = runCatching {
+    private fun sheetFromZip(xlsx: ByteArray): String? = runCatching {
         ZipInputStream(ByteArrayInputStream(xlsx)).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
@@ -69,33 +69,33 @@ object LmeLager {
     private val TEXT = Regex("<t\\b[^>]*>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
     private val WERT = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
 
-    private fun spalte(buchstaben: String): Int = buchstaben.fold(0) { a, c -> a * 26 + (c - 'A' + 1) } - 1
+    private fun columnOf(buchstaben: String): Int = buchstaben.fold(0) { a, c -> a * 26 + (c - 'A' + 1) } - 1
 
-    private fun entschluesseln(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+    private fun decrypt(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
 
-    // Zellen einer Zeile: Spaltennummer zu Text (inlineStr) oder Zahl als Text
-    private fun zellen(zeile: String): Map<Int, String> {
+    // Cells of a row: column number to text (inlineStr) or number as text
+    private fun rowCells(zeile: String): Map<Int, String> {
         val m = HashMap<Int, String>()
         for (z in ZELLE.findAll(zeile)) {
             val kopf = z.groupValues[1]
-            val sp = BEZUG.find(kopf)?.groupValues?.get(1)?.let { spalte(it) } ?: continue
+            val sp = BEZUG.find(kopf)?.groupValues?.get(1)?.let { columnOf(it) } ?: continue
             val inhalt = z.groupValues[2]
-            val text = if (ART.find(kopf)?.groupValues?.get(1) == "inlineStr") TEXT.find(inhalt)?.groupValues?.get(1)?.let { entschluesseln(it) }
+            val text = if (ART.find(kopf)?.groupValues?.get(1) == "inlineStr") TEXT.find(inhalt)?.groupValues?.get(1)?.let { decrypt(it) }
             else WERT.find(inhalt)?.groupValues?.get(1)
             if (!text.isNullOrBlank()) m[sp] = text.trim()
         }
         return m
     }
 
-    // Tageszeilen aus dem Text des Blatts. Die Kopfzeile wird gesucht (Zelle BusinessDate), die Metallspalten stehen
-    // darunter unter ihrem Kuerzel aus zwei Grossbuchstaben (Total zaehlt nicht). Zeilen ohne Datum, Leerzeilen und
-    // fehlende Spalten werden uebergangen.
-    fun blattLesen(xml: String): List<Tag> {
+    // Day rows from the text of the sheet. The header row is searched for (cell BusinessDate), the metal columns are
+    // below it under their two-capital-letter symbol (Total does not count). Rows without a date, blank rows and
+    // missing columns are skipped.
+    fun readLeafChunk(xml: String): List<Tag> {
         var datum = -1
         var spalten: Map<Int, String> = emptyMap()
         val tage = ArrayList<Tag>()
-        for (r in ZEILE.findAllSparsam(xml)) {
-            val z = zellen(r.groupValues[1])
+        for (r in ZEILE.findAllSparingly(xml)) {
+            val z = rowCells(r.groupValues[1])
             if (z.isEmpty()) continue
             if (datum < 0) {
                 val d = z.entries.firstOrNull { it.value == "BusinessDate" }?.key ?: continue
@@ -111,21 +111,21 @@ object LmeLager {
         return tage.sortedBy { it.tag }.distinctBy { it.tag }
     }
 
-    // Tageszeilen einer Monatsdatei; leer, wenn sie keine LME-Datei ist.
-    fun lesen(xlsx: ByteArray): List<Tag> = blattAusZip(xlsx)?.let { blattLesen(it) }.orEmpty()
+    // Day rows of a monthly file; empty if it is not an LME file.
+    fun readFrom(xlsx: ByteArray): List<Tag> = sheetFromZip(xlsx)?.let { readLeafChunk(it) }.orEmpty()
 
-    // Tage zweier Quellen zu einer Reihe nach Tag sortiert; bei gleichem Tag gilt der neue Eintrag.
-    fun zusammenfuehren(alt: List<Tag>, neu: List<Tag>): List<Tag> =
+    // Days of two sources into one series sorted by day; for the same day the new entry applies.
+    fun mergeEntries(alt: List<Tag>, neu: List<Tag>): List<Tag> =
         (alt + neu).associateBy { it.tag }.values.sortedBy { it.tag }
 
-    // ------------------------------------------------------------ Gespeicherte Form
+    // ------------------------------------------------------------ Stored form
 
-    // Eine Zeile je Tag: Tag, dann Kuerzel=Tonnen durch Semikolon.
-    fun speichern(tage: List<Tag>): String = tage.joinToString("\n") { t ->
+    // One line per day: day, then symbol=tonnes separated by semicolons.
+    fun persist(tage: List<Tag>): String = tage.joinToString("\n") { t ->
         t.tag.toString() + t.bestand.entries.sortedBy { it.key }.joinToString("") { ";" + it.key + "=" + it.value.toLong() }
     }
 
-    fun laden(text: String): List<Tag> = text.lineSequence().mapNotNull { l ->
+    fun loadFrom(text: String): List<Tag> = text.lineSequence().mapNotNull { l ->
         val f = l.split(';')
         val tag = f.firstOrNull()?.trim()?.toLongOrNull() ?: return@mapNotNull null
         val b = HashMap<String, Double>()
@@ -136,32 +136,32 @@ object LmeLager {
         if (b.isEmpty()) null else Tag(tag, b)
     }.toList()
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    // Ein Metall: Bestand am letzten Tag, Veraenderung gegen den Schluss des Vormonats in Prozent (null ohne Vergleich
-    // oder bei Vormonatsbestand null) und der Verlauf aller geladenen Tage.
+    // One metal: stock on the last day, change against the previous month's close in percent (null without comparison
+    // or with a previous month's stock of zero) and the history of all loaded days.
     class Metall(val kuerzel: String, val tonnen: Double, val aenderung: Double?, val verlauf: List<Pair<Long, Double>>)
 
     class Stand(val tag: Long, val metalle: List<Metall>)
 
-    fun rang(kuerzel: String): Int = REIHENFOLGE.indexOf(kuerzel).let { if (it < 0) REIHENFOLGE.size else it }
+    fun rankOf(kuerzel: String): Int = REIHENFOLGE.indexOf(kuerzel).let { if (it < 0) REIHENFOLGE.size else it }
 
-    private fun monatVon(tag: Long): Long = LocalDate.ofEpochDay(tag).let { it.year * 12L + it.monthValue }
+    private fun monthOfMonthIndex(tag: Long): Long = LocalDate.ofEpochDay(tag).let { it.year * 12L + it.monthValue }
 
-    fun auswerten(tage: List<Tag>): Stand? {
-        val t = zusammenfuehren(emptyList(), tage)
+    fun evaluate(tage: List<Tag>): Stand? {
+        val t = mergeEntries(emptyList(), tage)
         val letzter = t.lastOrNull() ?: return null
-        val mon = monatVon(letzter.tag)
+        val mon = monthOfMonthIndex(letzter.tag)
         val liste = ArrayList<Metall>()
         for (k in t.flatMap { it.bestand.keys }.distinct()) {
             val jetzt = letzter.bestand[k] ?: continue
             val verlauf = t.mapNotNull { x -> x.bestand[k]?.let { x.tag to it } }
-            // Schluss des Vormonats: letzter Wert im Kalendermonat vor dem des Stands
-            val vor = verlauf.lastOrNull { monatVon(it.first) < mon }?.takeIf { monatVon(it.first) == mon - 1 }?.second
+            // Previous month's close: last value in the calendar month before that of the state
+            val vor = verlauf.lastOrNull { monthOfMonthIndex(it.first) < mon }?.takeIf { monthOfMonthIndex(it.first) == mon - 1 }?.second
             val aenderung = vor?.takeIf { it > 0 }?.let { (jetzt / it - 1.0) * 100.0 }
             liste += Metall(k, jetzt, aenderung, verlauf)
         }
         if (liste.isEmpty()) return null
-        return Stand(letzter.tag, liste.sortedWith(compareBy({ rang(it.kuerzel) }, { it.kuerzel })))
+        return Stand(letzter.tag, liste.sortedWith(compareBy({ rankOf(it.kuerzel) }, { it.kuerzel })))
     }
 }

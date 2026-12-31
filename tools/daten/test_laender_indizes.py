@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Tests fuer wipo_innovation.py und damodaran_laender.py mit kleinen, selbst gebauten XLSX-Dateien (keine Netzabrufe).
-# Aufruf im Repo-Ordner: python -I tools/daten/test_laender_indizes.py
+# Tests for wipo_innovation.py and damodaran_laender.py with small, self-built XLSX files (no network fetches).
+# Invocation in the repo folder: python -I tools/daten/test_laender_indizes.py
 import os
 import sys
 import tempfile
@@ -26,7 +26,7 @@ def spalte(i):
 
 
 def xlsx_schreiben(pfad, blaetter):
-    """Schreibt {Blattname: [[Zelle, ...], ...]} als XLSX mit Texten (Zahlen als Text, wie xlsx_lesen sie liefert)."""
+    """Writes {sheet name: [[cell, ...], ...]} as XLSX with texts (numbers as text, as xlsx_lesen delivers them)."""
     with zipfile.ZipFile(pfad, "w") as z:
         z.writestr("[Content_Types].xml", "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>")
         sheets = "".join("<sheet name='%s' sheetId='%d' r:id='rId%d'/>" % (escape(n), i + 1, i + 1) for i, n in enumerate(blaetter))
@@ -111,7 +111,7 @@ class Damodaran(unittest.TestCase):
                  ["Bulgaria", "Eastern Europe", "Baa1", "0.0135839", "0.0629935", "0.0206935"],
                  ["Abu Dhabi", "Middle East", "Aa2", "0.0041", "0.0486", "0.0063"]]
             f = [["Russia", "70.25", "0.0812525", "0.0389525", "0.0255698"]]
-            # genug Zeilen fuer die Mindestzahl: weitere Laender mit gleichem Wert
+            # enough rows for the minimum count: further countries with the same value
             namen = laender_namen.Namen()
             for a in sorted(namen.codes - {"DEU", "BGR", "RUS"})[:160]:
                 nm = next(k for k, v in namen.nach_name.items() if v == a)

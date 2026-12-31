@@ -7,56 +7,56 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Die Wischsperre gilt nur fuer die Seite, auf der die Flaeche liegt, und nur solange sie aktiv ist.
+// The swipe lock applies only to the page the area is on, and only while it is active.
 class WischSperreTest {
     private val angemeldet = ArrayList<WischSperre.Flaeche>()
     private val seiteA = Any()
     private val seiteB = Any()
     private val flaeche = Rect(0f, 200f, 400f, 600f)
 
-    private fun melden(seite: Any?, aktiv: () -> Boolean = { true }, rechteck: Rect? = flaeche) =
-        WischSperre.anmelden(seite, aktiv) { rechteck }.also { angemeldet += it }
+    private fun reportIt(seite: Any?, aktiv: () -> Boolean = { true }, rechteck: Rect? = flaeche) =
+        WischSperre.signIn(seite, aktiv) { rechteck }.also { angemeldet += it }
 
     @After
-    fun aufraeumen() { angemeldet.forEach { WischSperre.abmelden(it) } }
+    fun cleanUp() { angemeldet.forEach { WischSperre.unregister(it) } }
 
     @Test
-    fun sperrtNurInnerhalbDerFlaeche() {
-        melden(seiteA)
-        assertTrue(WischSperre.enthaelt(Offset(100f, 300f), seiteA))
-        assertFalse(WischSperre.enthaelt(Offset(100f, 100f), seiteA))
-        assertFalse(WischSperre.enthaelt(Offset(100f, 700f), seiteA))
+    fun blocksOnlyInsideTheArea() {
+        reportIt(seiteA)
+        assertTrue(WischSperre.containsAny(Offset(100f, 300f), seiteA))
+        assertFalse(WischSperre.containsAny(Offset(100f, 100f), seiteA))
+        assertFalse(WischSperre.containsAny(Offset(100f, 700f), seiteA))
     }
 
     @Test
-    fun seiteDarueberIstNichtGesperrt() {
-        // Globus auf Seite A (Maerkte), darueber liegt Seite B (Aktie): deren Wisch gilt dort wie ueberall
-        melden(seiteA)
-        assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteB))
+    fun pageAboveIsNotBlocked() {
+        // Globe on page A (markets), page B (stock) lies above it: B's swipe works there as everywhere
+        reportIt(seiteA)
+        assertFalse(WischSperre.containsAny(Offset(100f, 300f), seiteB))
     }
 
     @Test
-    fun inaktiveFlaecheSperrtNicht() {
-        // Heatmap ungezoomt
+    fun inactiveAreaDoesNotBlock() {
+        // Heatmap not zoomed
         var gezoomt = false
-        melden(seiteA, { gezoomt })
-        assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteA))
+        reportIt(seiteA, { gezoomt })
+        assertFalse(WischSperre.containsAny(Offset(100f, 300f), seiteA))
         gezoomt = true
-        assertTrue(WischSperre.enthaelt(Offset(100f, 300f), seiteA))
+        assertTrue(WischSperre.containsAny(Offset(100f, 300f), seiteA))
     }
 
     @Test
-    fun abgemeldeteOderUnsichtbareFlaecheSperrtNicht() {
-        val f = melden(seiteA)
-        WischSperre.abmelden(f)
-        assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteA))
-        melden(seiteA, rechteck = null)
-        assertFalse(WischSperre.enthaelt(Offset(100f, 300f), seiteA))
+    fun removedOrInvisibleAreaDoesNotBlock() {
+        val f = reportIt(seiteA)
+        WischSperre.unregister(f)
+        assertFalse(WischSperre.containsAny(Offset(100f, 300f), seiteA))
+        reportIt(seiteA, rechteck = null)
+        assertFalse(WischSperre.containsAny(Offset(100f, 300f), seiteA))
     }
 
     @Test
-    fun ohneStapelGehoertAllesDerselbenSeite() {
-        melden(null)
-        assertTrue(WischSperre.enthaelt(Offset(100f, 300f), null))
+    fun withoutStackAllBelongsToSamePage() {
+        reportIt(null)
+        assertTrue(WischSperre.containsAny(Offset(100f, 300f), null))
     }
 }

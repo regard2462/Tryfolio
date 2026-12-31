@@ -4,13 +4,13 @@ import androidx.compose.ui.platform.UriHandler
 import java.awt.Desktop
 import java.net.URI
 
-// Adressen im Standardbrowser oeffnen; notfalls mit xdg-open (Linux), open (Mac) oder rundll32 (Windows).
+// Open addresses in the default browser; if need be with xdg-open (Linux), open (Mac) or rundll32 (Windows).
 object Browser : UriHandler {
-    // In Tests (tryfolio.browser=aus) oeffnet sich nichts; die Adressen landen nur hier.
+    // In tests (tryfolio.browser=aus) nothing opens; the addresses only end up here.
     private val aus = System.getProperty("tryfolio.browser") == "aus"
     val zuletzt = mutableListOf<String>()
 
-    fun oeffnen(adresse: String): Boolean {
+    fun openResource(adresse: String): Boolean {
         val uri = runCatching { URI(adresse) }.getOrNull() ?: return false
         if (uri.scheme != "http" && uri.scheme != "https") return false
         zuletzt += adresse
@@ -27,6 +27,6 @@ object Browser : UriHandler {
     }
 
     override fun openUri(uri: String) {
-        if (!oeffnen(uri)) throw IllegalStateException("Browser nicht verfuegbar")
+        if (!openResource(uri)) throw IllegalStateException("Browser nicht verfuegbar")
     }
 }

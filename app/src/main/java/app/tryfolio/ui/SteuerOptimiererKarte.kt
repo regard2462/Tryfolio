@@ -26,12 +26,12 @@ import app.tryfolio.i18n.Ausbau085Texte
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Interaktive Karte im Steuerbereich (Deutschland): zeigt je Position im Plus exakt, wie viele
-// Anteile ohne 1 Cent Steuer verkauft werden koennen, um offenen Sparer-Pauschbetrag und Verlusttoepfe zu nutzen.
-// Die Rechnung laeuft im Hintergrund; der Schluessel enthaelt Bestand und Kaufposten, aber keine Kurse, damit Kurs-Ticks
-// keine neue Rechnung anstossen.
+// Interactive card in the tax area (Germany): shows exactly, for each position in profit, how many
+// shares can be sold without 1 cent of tax, to use the remaining saver's allowance and loss pots.
+// The computation runs in the background; the key contains holdings and purchase lots, but no prices, so that price ticks
+// do not trigger a new computation.
 @Composable
-internal fun SteuerOptimiererKarte(
+internal fun TaxOptimizerCard(
     account: Account,
     positionen: List<ValuedPosition>,
     freibetragGesamt: Double,
@@ -43,12 +43,12 @@ internal fun SteuerOptimiererKarte(
     } + "#" + account.tax + "#" + freibetragGesamt + "#" + methode.name
     val ergebnis by produceState<SteuerOptimierer085.Ergebnis?>(null, schluessel) {
         value = withContext(Dispatchers.Default) {
-            runCatching { SteuerOptimierer085.berechnen(account, positionen, freibetragGesamt, methode) }.getOrNull()
+            runCatching { SteuerOptimierer085.calculate(account, positionen, freibetragGesamt, methode) }.getOrNull()
         }
     }
     val erg = ergebnis ?: return
     val signal = LocalSignal.current
-    val geld: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.euro(it) }
+    val geld: (Double) -> String = { if (verdeckt) "•••• " + Fmt.symbol else Fmt.parseEuroAmount(it) }
 
     SectionHeader(Ausbau085Texte.t("steuer.titel"))
     Column(
@@ -69,13 +69,13 @@ internal fun SteuerOptimiererKarte(
             Text(Ausbau085Texte.t("steuer.nichtsOffen"), style = MaterialTheme.typography.bodyMedium)
         } else {
             if (erg.offenerFreibetrag > 1.0) {
-                SteuerZeileKurz(Ausbau085Texte.t("steuer.freibetragOffen"), geld(erg.offenerFreibetrag))
+                ShortTaxRow(Ausbau085Texte.t("steuer.freibetragOffen"), geld(erg.offenerFreibetrag))
             }
             if (erg.offenerAktientopf > 1.0) {
-                SteuerZeileKurz(Ausbau085Texte.t("steuer.topfAktien"), geld(erg.offenerAktientopf))
+                ShortTaxRow(Ausbau085Texte.t("steuer.topfAktien"), geld(erg.offenerAktientopf))
             }
             if (erg.offenerAllgemeinerTopf > 1.0) {
-                SteuerZeileKurz(Ausbau085Texte.t("steuer.topfAllg"), geld(erg.offenerAllgemeinerTopf))
+                ShortTaxRow(Ausbau085Texte.t("steuer.topfAllg"), geld(erg.offenerAllgemeinerTopf))
             }
 
             if (erg.aktientopfOhneAktienWarnung) {
@@ -129,8 +129,8 @@ internal fun SteuerOptimiererKarte(
                                 softWrap = false,
                             )
                         }
-                        SteuerZeileKurz(Ausbau085Texte.t("steuer.verkaufswert"), geld(v.verkaufsWertEur))
-                        SteuerZeileKurz(Ausbau085Texte.t("steuer.gewinnSteuerpflichtig"), geld(v.steuerpflichtigerGewinnEur))
+                        ShortTaxRow(Ausbau085Texte.t("steuer.verkaufswert"), geld(v.verkaufsWertEur))
+                        ShortTaxRow(Ausbau085Texte.t("steuer.gewinnSteuerpflichtig"), geld(v.steuerpflichtigerGewinnEur))
                         if (v.teilfreistellungAktiv) {
                             Text(
                                 Ausbau085Texte.t("steuer.tfsHinweis", Fmt.pct(v.teilfreistellungPct.toDouble(), 0)),
@@ -154,7 +154,7 @@ internal fun SteuerOptimiererKarte(
             for (k in erg.verlustKandidaten.take(4)) {
                 val topf = Ausbau085Texte.t(if (k.inAktientopf) "steuer.topfArtAktie" else "steuer.topfArtAllg")
                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    SteuerZeileKurz(k.name, geld(k.verlustEur))
+                    ShortTaxRow(k.name, geld(k.verlustEur))
                     Text(topf, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -169,9 +169,9 @@ internal fun SteuerOptimiererKarte(
     }
 }
 
-// Bezeichnung links (bricht bei Bedarf um), Wert rechts in einer Zeile
+// Label left (wraps if needed), value right on one line
 @Composable
-private fun SteuerZeileKurz(links: String, rechts: String) {
+private fun ShortTaxRow(links: String, rechts: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(links, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Text(rechts, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)

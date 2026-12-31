@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-# Baut welt/gold.json (und die Kopie in app/src/main/assets/welt): Goldbestand der Zentralbanken je Land in Feinunzen.
+# Builds welt/gold.json (and the copy in app/src/main/assets/welt): gold holdings of the central banks per country in troy ounces.
 #
-# Quelle: Internationaler Waehrungsfonds, International Reserves and Foreign Currency Liquidity (IRFCL), Indikator
-# IRFCLDT1_IRFCL56V_FTO (Gold in Feinunzen), Monatswerte, freier Abruf ohne Schluessel ueber die SDMX-Schnittstelle
+# Source: International Monetary Fund, International Reserves and Foreign Currency Liquidity (IRFCL), indicator
+# IRFCLDT1_IRFCL56V_FTO (gold in troy ounces), monthly values, free retrieval without key via the SDMX interface
 # https://api.imf.org/external/sdmx/2.1/data/IMF.STA,IRFCL/.IRFCLDT1_IRFCL56V_FTO..M?startPeriod=JJJJ-MM
-# (Schluessel LAND.INDIKATOR.SEKTOR.HAEUFIGKEIT). Datensatz: https://data.imf.org/en/datasets/IMF.STA:IRFCL
-# Es melden rund 80 Laender, alle anderen fuehrt der IWF in diesem Datensatz nicht.
+# (key COUNTRY.INDICATOR.SECTOR.FREQUENCY). Dataset: https://data.imf.org/en/datasets/IMF.STA:IRFCL
+# Around 80 countries report, the IMF does not carry any others in this dataset.
 #
-# Aufruf:
-#   python tools/daten/goldreserven.py holen <Ordner>      holt die Monatswerte ab 25 Monaten vor heute nach <Ordner>/irfcl.xml
-#   python tools/daten/goldreserven.py bauen <Ordner>      liest <Ordner>/irfcl.xml und schreibt welt/gold.json (beide Orte)
-#   python tools/daten/goldreserven.py zeigen <Ordner>     Uebersicht, nichts schreiben
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Invocation:
+#   python tools/daten/goldreserven.py holen <Ordner>      fetches the monthly values from 25 months before today into <Ordner>/irfcl.xml
+#   python tools/daten/goldreserven.py bauen <Ordner>      reads <Ordner>/irfcl.xml and writes welt/gold.json (both places)
+#   python tools/daten/goldreserven.py zeigen <Ordner>     overview, write nothing
+# Then: python tools/daten/manifest.py bauen --signieren
 #
-# Regeln: Je Land die Reihe mit dem Sektor S1XS1311, sonst S1X, sonst S1311. Beobachtungen ohne OBS_VALUE (STATUS "-") fehlen.
-# Zusammenfassungen und Nicht-Laender (G163, EZB, Weltbankgruppe, Kosovo ohne ISO-Code) fehlen, ebenso Werte von 0 und jedes
-# Land mit mehr Unzen als die USA (offensichtlich falsche Meldung, etwa Angola mit 592,9 Mio. Unzen). Namen wie in
-# welt/energie.json. Je Land: letzter Monat mit Wert (m), Unzen dort (u), Unzen zwoelf Monate davor (u12, falls vorhanden).
+# Rules: per country the series with sector S1XS1311, otherwise S1X, otherwise S1311. Observations without OBS_VALUE (STATUS "-") are missing.
+# Aggregates and non-countries (G163, ECB, World Bank Group, Kosovo without ISO code) are missing, as are values of 0 and every
+# country with more ounces than the USA (obviously wrong report, for example Angola with 592.9 million ounces). Names as in
+# welt/energie.json. Per country: last month with a value (m), ounces there (u), ounces twelve months before (u12, if available).
 
 import datetime
 import json
@@ -33,7 +33,7 @@ MONATE_ZURUECK = 25
 SEKTOREN = ["S1XS1311", "S1X", "S1311"]
 NICHT_LAENDER = {"G163", "EZB", "ECB", "WBG", "KOS"}
 DATEI = "irfcl.xml"
-# Deutsche Namen, die energie.json nicht kennt
+# German names that energie.json does not know
 DE_NAMEN = {
     "KHM": "Kambodscha", "CYP": "Zypern", "MKD": "Nordmazedonien", "SVN": "Slowenien", "ISL": "Island", "LUX": "Luxemburg",
     "HKG": "Hongkong", "MLT": "Malta", "MDA": "Moldau", "MUS": "Mauritius", "PRY": "Paraguay", "URY": "Uruguay",
@@ -71,7 +71,7 @@ def monat_text(i):
 
 
 def lesen(pfad):
-    # {Land: {Monatsindex: Unzen}} nach der Sektorregel
+    # {country: {month index: ounces}} according to the sector rule
     baum = ET.parse(pfad)
     je_land = {}
     for s in baum.iter():

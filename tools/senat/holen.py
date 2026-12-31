@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Wertpapiergeschaefte von US-Senatorinnen und -Senatoren aus dem Senate-eFD-System (efdsearch.senate.gov).
+"""Securities transactions of US senators from the Senate eFD system (efdsearch.senate.gov).
 
-Laeuft im GitHub-Workflow „Senat“. Die App bekommt mit jeder Fassung einen Schnappschuss (senat.json).
+Runs in the GitHub workflow „Senat“. The app gets a snapshot (senat.json) with every version.
 
-Ablauf wie im Browser: Startseite laden, den Hinweis auf 5 U.S.C. § 13107 bestaetigen (nicht kommerzielle Nutzung),
-die Periodic Transaction Reports der letzten Jahre suchen und jede elektronische Meldung als Tabelle lesen.
-Papiermeldungen sind eingescannte Bilder; sie stehen nur mit Datum in der Datei. Der Abruf meldet sich offen als
-Lernprojekt an. Antwortet eFD mit einem Fehler, endet das Skript mit Code 75.
+Process as in the browser: load the home page, confirm the notice about 5 U.S.C. § 13107 (non-commercial use),
+search the Periodic Transaction Reports of the last years and read every electronic report as a table.
+Paper reports are scanned images; they appear in the file only with their date. The fetch openly identifies itself as a
+learning project. If eFD responds with an error, the script ends with code 75.
 
-Aufruf:  python holen.py --jahre 3 --aus senat.json
-Nur Python-Standardbibliothek.
+Invocation:  python holen.py --jahre 3 --aus senat.json
+Python standard library only.
 """
 import argparse
 import datetime as dt
@@ -77,8 +77,8 @@ class Sitzung:
         m = re.search(r'name="csrfmiddlewaretoken"\s+value="([^"]+)"', s)
         if not m:
             raise RuntimeError("Startseite ohne Formular")
-        # Bestaetigung nach 5 U.S.C. 13107 (keine kommerzielle Nutzung): ein Mensch startet dieses Werkzeug bewusst
-        # und gibt damit diese Erklaerung ab; die Daten gehen nur in die nicht kommerzielle App.
+        # Confirmation under 5 U.S.C. 13107 (no commercial use): a human starts this tool deliberately
+        # and thereby makes this declaration; the data only goes into the non-commercial app.
         self.abruf("/search/home/", {"csrfmiddlewaretoken": m.group(1), "prohibition_agreement": "1"},
                    {"Referer": BASIS + "/search/home/", "Origin": BASIS})
 
@@ -128,7 +128,7 @@ INHABER = {"self": "", "spouse": "SP", "joint": "JT", "child": "DC", "dependent 
 
 
 def tabelle(seite):
-    """Zeilen der Geschaeftstabelle einer elektronischen Meldung."""
+    """Rows of the transaction table of an electronic report."""
     m = re.search(r"<table[^>]*>(.*?)</table>", seite, re.S | re.I)
     if not m:
         return []
@@ -195,7 +195,7 @@ def main():
     except Gesperrt as e:
         print("eFD hat den Abruf abgewiesen:", e)
         sys.exit(75)
-    # Aenderungen ersetzen die urspruengliche Meldung desselben Tages derselben Person
+    # Amendments replace the original report of the same day by the same person
     def grund(m):
         return (m["nachname"].lower(), m["vorname"].lower(), re.sub(r"\s*\(Amendment.*\)", "", m["titel"]))
     aenderungen = {}

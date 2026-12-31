@@ -9,90 +9,90 @@ import java.io.File
 import java.time.LocalDate
 import java.util.zip.ZipFile
 
-// Rueckblick-Test des Aktienfinders (5.92): bewertet Aktien an frueheren Stichtagen nur mit dem, was damals bekannt
-// war. Hier die Stichtag-Logik: Kurse bis zum Stichtag, Jahresabschluesse je Feld mit dem Tag, ab dem sie bekannt
-// waren, Analystenurteile bis zum Stichtag. Daraus entstehen die Eingaben der echten Engine (Aktienfinder.bewerten).
-// Abruf und Ablauf stehen im Werkzeug :desktop:finderRueckblick, die Messung in FinderRueckblickMessung.kt.
+// Review test of the stock finder (5.92): assesses stocks on earlier reference dates only with what was known
+// at the time. Here the reference date logic: prices up to the reference date, annual financial statements per field with the day from which they were
+// known, analyst ratings up to the reference date. From these come the inputs of the real engine (Aktienfinder.bewerten).
+// Fetch and process are in the tool :desktop:finderRueckblick, the measurement in FinderRueckblickMessung.kt.
 object FinderRueckblick {
 
     const val TAG_MS = 86_400_000L
 
-    // Yahoo nennt kein Veroeffentlichungsdatum: ein Jahreswert gilt vorsichtig erst 90 Tage nach dem Periodenende.
+    // Yahoo gives no publication date: as a precaution an annual value counts only 90 days after the period end.
     const val VERZUG_TAGE = 90L
 
-    // Netto-Hochstufungen zaehlen aus den letzten 90 Tagen, eine Abdeckung durch Analysten aus dem letzten Jahr.
+    // net upgrades count from the last 90 days, analyst coverage from the last year.
     const val ANALYSTEN_TAGE = 90L
     const val ABDECKUNG_TAGE = 365L
 
-    // Ein Kurs gilt am Stichtag nur, wenn er hoechstens so alt ist (sonst wird der Wert nicht mehr gehandelt).
+    // a price counts on the reference date only if it is at most this old (otherwise the security is no longer traded).
     const val KURS_ALTER_TAGE = 7L
 
-    // Ein Abschluss gilt hoechstens so lange nach dem Periodenende (danach fehlen neuere Zahlen).
+    // a statement counts at most this long after the period end (after that newer figures are missing).
     const val ABSCHLUSS_ALTER_TAGE = 550L
 
-    // Urteile, die aelter sind, zaehlen fuer die Trefferbilanz der Haeuser nicht mehr (spart Rechenzeit).
+    // ratings older than this no longer count for the firms' hit record (saves computing time).
     const val URTEILE_JAHRE = 5L
 
-    // Schluessel in Wert.rendite und Stichtag.msci/spx fuer die Rendite vom Stichtag bis heute (kaufen und halten).
+    // key in Wert.rendite and Stichtag.msci/spx for the return from the reference date until today (buy and hold).
     const val BIS_HEUTE = -1
 
-    // Bereiche, die sich rueckwirkend pruefen lassen. Insider, Leerverkaeufe und Stimmung fehlen fuer fruehere Jahre.
-    // Kennzahlen des Kurstrends, die der Test einzeln misst (auch die ohne Gewicht)
+    // areas that can be checked retroactively. Insiders, short positions and sentiment are missing for earlier years.
+    // metrics of the price trend that the test measures individually (also those without weight)
     val MESS_KENNZAHLEN = listOf(Aktienfinder.Kennzahl.JAHR, Aktienfinder.Kennzahl.LINIE200, Aktienfinder.Kennzahl.LINIE50, Aktienfinder.Kennzahl.RSI)
 
     val IM_TEST = listOf(Aktienfinder.Bereich.BEWERTUNG, Aktienfinder.Bereich.QUALITAET, Aktienfinder.Bereich.ANALYSTEN, Aktienfinder.Bereich.TREND)
 
-    // Standardgewichte im Test: die nicht pruefbaren Bereiche fallen weg, die Engine rechnet die uebrigen anteilig hoch.
-    fun testGewichte(g: Map<Aktienfinder.Bereich, Double> = Aktienfinder.Bereich.entries.associateWith { it.gewicht.toDouble() }): Map<Aktienfinder.Bereich, Double> =
+    // standard weights in the test: the areas that cannot be checked are dropped, the engine scales up the rest proportionally.
+    fun testWeights(g: Map<Aktienfinder.Bereich, Double> = Aktienfinder.Bereich.entries.associateWith { it.gewicht.toDouble() }): Map<Aktienfinder.Bereich, Double> =
         Aktienfinder.Bereich.entries.associateWith { if (it in IM_TEST) g[it] ?: 0.0 else 0.0 }
 
-    // Gewichte der Standardwertung im Test je Bereichsname, ohne Bereiche mit Gewicht 0 (so schreibt sie die Messung in die Datei).
-    fun aktuelleGewichte(): Map<String, Double> = testGewichte().filterValues { it > 0 }.mapKeys { it.key.name }
+    // weights of the standard score in the test per area name, without areas with weight 0 (this is how the measurement writes them into the file).
+    fun currentWeights(): Map<String, Double> = testWeights().filterValues { it > 0 }.mapKeys { it.key.name }
 
-    fun tag(ms: Long): Long = Math.floorDiv(ms, TAG_MS)
+    fun dayOf(ms: Long): Long = Math.floorDiv(ms, TAG_MS)
 
-    fun tag(datum: String): Long? = runCatching { LocalDate.parse(datum.take(10)).toEpochDay() }.getOrNull()
+    fun dayOf(datum: String): Long? = runCatching { LocalDate.parse(datum.take(10)).toEpochDay() }.getOrNull()
 
-    fun datum(tag: Long): String = LocalDate.ofEpochDay(tag).toString()
+    fun dateOf(tag: Long): String = LocalDate.ofEpochDay(tag).toString()
 
-    // Index der letzten Kerze am Tag tag oder davor, -1 ohne.
-    fun bisTag(kurse: List<Candle>, tag: Long): Int {
+    // index of the last candle on day tag or before, -1 without.
+    fun untilDayOf(kurse: List<Candle>, tag: Long): Int {
         var lo = 0
         var hi = kurse.size
         while (lo < hi) {
             val mid = (lo + hi) ushr 1
-            if (tag(kurse[mid].t) <= tag) lo = mid + 1 else hi = mid
+            if (dayOf(kurse[mid].t) <= tag) lo = mid + 1 else hi = mid
         }
         return lo - 1
     }
 
-    // Kurs am Stichtag (hoechstens KURS_ALTER_TAGE alt), sonst null.
-    fun kursZum(kurse: List<Candle>, tag: Long): Double? {
-        val i = bisTag(kurse, tag)
-        if (i < 0 || tag - tag(kurse[i].t) > KURS_ALTER_TAGE) return null
+    // price on the reference date (at most KURS_ALTER_TAGE days old), otherwise null.
+    fun priceOn(kurse: List<Candle>, tag: Long): Double? {
+        val i = untilDayOf(kurse, tag)
+        if (i < 0 || tag - dayOf(kurse[i].t) > KURS_ALTER_TAGE) return null
         return kurse[i].close.takeIf { it > 0 && it.isFinite() }
     }
 
-    // ------------------------------------------------------------ Abschluesse
+    // ------------------------------------------------------------ Statements
 
     enum class Feld {
         NETTOGEWINN, BILANZSUMME, CASHFLOW, LANGFRIST_SCHULDEN, UMLAUF, KURZFRIST_SCHULDEN, AKTIEN, BRUTTOGEWINN, UMSATZ,
         BETRIEBSKAPITAL, RUECKLAGEN, EBIT, VERBINDLICHKEITEN, EPS, EIGENKAPITAL, SCHULDEN,
     }
 
-    // Ein Wert mit dem Tag (seit 1970), ab dem er bekannt war.
+    // a value with the day (since 1970) from which it was known.
     data class Wert(val bekannt: Long, val wert: Double)
 
-    // Ein Geschaeftsjahr: Periodenende und je Feld der Wert. Je Aktie und Feld ist der Wert auf den heutigen
-    // Aktienstand umgerechnet (Splits), wie die Kurse von Yahoo.
+    // a fiscal year: period end and per field the value. Per share and field the value is converted to today's
+    // share basis (splits), like the Yahoo prices.
     data class Abschluss(val ende: String, val felder: Map<Feld, Wert>)
 
-    // Was am Stichtag bekannt war: bis zu drei Jahre, aelteste zuerst, je Jahr nur die Felder, die bekannt waren.
+    // what was known on the reference date: up to three years, oldest first, per year only the fields that were known.
     data class Stand(val enden: List<String>, val werte: List<Map<Feld, Double>>) {
         val letztes: Map<Feld, Double> get() = werte.last()
         val vorjahr: Map<Feld, Double>? get() = werte.getOrNull(werte.size - 2)
 
-        // Die Jahre fuer Piotroski und Altman (Qualitaet).
+        // the years for Piotroski and Altman (quality).
         val jahre: List<Qualitaet.Jahr> get() = enden.indices.map { i ->
             val m = werte[i]
             Qualitaet.Jahr(
@@ -104,26 +104,26 @@ object FinderRueckblick {
         }
     }
 
-    // Stand zum Stichtag: nur Felder, die bis einschliesslich tag bekannt waren; ein Jahr zaehlt mit Gewinn oder Umsatz.
-    // null ohne Jahr oder wenn das juengste Jahr zu alt ist.
-    fun standZum(abschluesse: List<Abschluss>, tag: Long): Stand? {
+    // state at the reference date: only fields known up to and including tag; a year counts with profit or revenue.
+    // null without a year or if the latest year is too old.
+    fun statementAsOf(abschluesse: List<Abschluss>, tag: Long): Stand? {
         val l = abschluesse.sortedBy { it.ende }.mapNotNull { a ->
-            val ende = tag(a.ende) ?: return@mapNotNull null
+            val ende = dayOf(a.ende) ?: return@mapNotNull null
             if (ende > tag) return@mapNotNull null
             val m = HashMap<Feld, Double>()
             a.felder.forEach { (f, w) -> if (w.bekannt <= tag && w.wert.isFinite()) m[f] = w.wert }
             if (Feld.NETTOGEWINN in m || Feld.UMSATZ in m) a.ende to m else null
         }.takeLast(FinderBilanz.JAHRE)
         if (l.isEmpty()) return null
-        if (tag - tag(l.last().first)!! > ABSCHLUSS_ALTER_TAGE) return null
+        if (tag - dayOf(l.last().first)!! > ABSCHLUSS_ALTER_TAGE) return null
         return Stand(l.map { it.first }, l.map { it.second })
     }
 
-    // Aktienstand-Faktor: Produkt der Splits nach dem Tag (ein Wert von damals mal Faktor = heutige Stueckzahl).
-    fun splitFaktor(splits: List<Splits.Split>, nachTag: Long): Double =
-        splits.filter { tag(it.t) > nachTag && it.verhaeltnis > 0 }.fold(1.0) { f, s -> f * s.verhaeltnis }
+    // share basis factor: product of the splits after the day (a value from then times the factor = today's share count).
+    fun cumulativeSplitFactor(splits: List<Splits.Split>, nachTag: Long): Double =
+        splits.filter { dayOf(it.t) > nachTag && it.verhaeltnis > 0 }.fold(1.0) { f, s -> f * s.verhaeltnis }
 
-    // Felder des Yahoo-Endpunkts ws/fundamentals-timeseries (Jahreswerte) mit ihrem Feld; spaetere sind Ersatz.
+    // fields of the Yahoo endpoint ws/fundamentals-timeseries (annual values) with their field; later ones are fallbacks.
     val YAHOO_FELDER: List<Pair<String, Feld>> = listOf(
         "annualNetIncome" to Feld.NETTOGEWINN, "annualTotalAssets" to Feld.BILANZSUMME, "annualOperatingCashFlow" to Feld.CASHFLOW,
         "annualLongTermDebt" to Feld.LANGFRIST_SCHULDEN, "annualCurrentAssets" to Feld.UMLAUF, "annualCurrentLiabilities" to Feld.KURZFRIST_SCHULDEN,
@@ -133,9 +133,9 @@ object FinderRueckblick {
         "annualDilutedEPS" to Feld.EPS, "annualBasicEPS" to Feld.EPS, "annualStockholdersEquity" to Feld.EIGENKAPITAL, "annualTotalDebt" to Feld.SCHULDEN,
     )
 
-    // Liest die Antwort von ws/fundamentals-timeseries. Yahoo nennt Gewinn je Aktie und Aktienzahl schon auf dem
-    // heutigen Aktienstand. Bekannt gilt ein Wert VERZUG_TAGE nach dem Periodenende.
-    fun ausYahoo(text: String): List<Abschluss> {
+    // Reads the response of ws/fundamentals-timeseries. Yahoo already states EPS and share count on
+    // today's share basis. A value counts as known VERZUG_TAGE days after the period end.
+    fun statementsFromYahoo(text: String): List<Abschluss> {
         val wurzel = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return emptyList()
         val ergebnis = ((wurzel["timeseries"] as? JsonObject)?.get("result") as? JsonArray).orEmpty()
         val roh = HashMap<String, HashMap<String, Double>>()
@@ -150,7 +150,7 @@ object FinderRueckblick {
             }
         }
         return roh.keys.sorted().mapNotNull { d ->
-            val ende = tag(d) ?: return@mapNotNull null
+            val ende = dayOf(d) ?: return@mapNotNull null
             val f = roh.getValue(d)
             val m = HashMap<Feld, Wert>()
             for ((typ, feld) in YAHOO_FELDER) if (feld !in m) f[typ]?.let { m[feld] = Wert(ende + VERZUG_TAGE, it) }
@@ -158,7 +158,7 @@ object FinderRueckblick {
         }
     }
 
-    // Kennzahlen der SEC-Bulkdatei companyfacts (us-gaap, dei) je Feld, spaetere sind Ersatz.
+    // metrics of the SEC bulk file companyfacts (us-gaap, dei) per field, later ones are fallbacks.
     val FAKTEN: Map<Feld, List<String>> = mapOf(
         Feld.NETTOGEWINN to listOf("NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"),
         Feld.BILANZSUMME to listOf("Assets"),
@@ -177,8 +177,8 @@ object FinderRueckblick {
         Feld.SCHULDEN to listOf("LongTermDebt", "LongTermDebtNoncurrent"),
     )
 
-    // [0.86] Dieselben Felder fuer Firmen mit IFRS (Namensraum ifrs-full, Formulare 20-F und 40-F). Gelesen werden nur Zahlen in
-    // US-Dollar: Kurse und Aktienzahlen des Tests sind in Dollar, eine andere Berichtswaehrung ergaebe falsche Verhaeltnisse.
+    // [0.86] the same fields for companies with IFRS (namespace ifrs-full, forms 20-F and 40-F). Only figures in
+    // US dollars are read: the test's prices and share counts are in dollars, another reporting currency would give wrong ratios.
     val FAKTEN_IFRS: Map<Feld, List<String>> = mapOf(
         Feld.NETTOGEWINN to listOf("ProfitLossAttributableToOwnersOfParent", "ProfitLoss"),
         Feld.BILANZSUMME to listOf("Assets"),
@@ -197,26 +197,26 @@ object FinderRueckblick {
         Feld.SCHULDEN to listOf("Borrowings", "LongtermBorrowings"),
     )
 
-    // Fassung der Werte im Rueckblick: der zuerst eingereichte Wert je Periodenende, spaetere Korrekturen bleiben aussen (kein Wissen
-    // aus der Zukunft). Zeitreihen und der Bewertungsverlauf nehmen dagegen den zuletzt berichteten (Historie078.FASSUNG).
+    // version of the values in the review: the value filed first per period end, later corrections are left out (no knowledge
+    // from the future). Time series and the valuation history take the last reported one instead (Historie078.FASSUNG).
     val FASSUNG = XbrlFassung.Regel.ZUERST
 
-    // Ein Eintrag der companyfacts: Periode (start fehlt bei Bestandsgroessen), Wert, Formular und Einreichungstag.
+    // one companyfacts entry: period (start is missing for balance figures), value, form and filing date.
     private data class Fakt(val start: Long?, val ende: Long, val wert: Double, val form: String, val fp: String, val filed: Long, val accn: String)
 
-    private fun jahresFormular(form: String): Boolean = XbrlFassung.jahresFormular(form)
+    private fun isAnnualForm(form: String): Boolean = XbrlFassung.isAnnualForm(form)
 
-    // Liest eine companyfacts-Datei (JSON einer Firma): Name der Firma und Jahresabschluesse. Je Feld und Periodenende
-    // gilt der zuerst eingereichte Wert mit seinem Einreichungstag (filed), spaetere Korrekturen bleiben aussen vor.
-    // Gewinn je Aktie und Aktienzahl werden mit den Splits nach dem Einreichungstag auf den heutigen Stand gebracht.
-    fun ausFakten(text: String, splits: List<Splits.Split> = emptyList()): Pair<String, List<Abschluss>>? {
+    // Reads a companyfacts file (JSON of one company): company name and annual financial statements. Per field and period end
+    // the value filed first applies with its filing date (filed), later corrections are left out.
+    // EPS and share count are brought to today's basis with the splits after the filing date.
+    fun statementsFromFacts(text: String, splits: List<Splits.Split> = emptyList()): Pair<String, List<Abschluss>>? {
         val wurzel = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
         val name = (wurzel["entityName"] as? JsonPrimitive)?.content.orEmpty()
         val facts = wurzel["facts"] as? JsonObject ?: return name to emptyList()
         val gaap = facts["us-gaap"] as? JsonObject
         val ifrs = facts[Rechnungslegung.NAMENSRAUM_IFRS] as? JsonObject
         val dei = facts["dei"] as? JsonObject
-        fun eintraege(quelle: JsonObject?, tagName: String): List<Fakt> {
+        fun listEntries(quelle: JsonObject?, tagName: String): List<Fakt> {
             val units = ((quelle?.get(tagName) as? JsonObject)?.get("units") as? JsonObject) ?: return emptyList()
             val aus = ArrayList<Fakt>()
             for ((einheit, liste) in units) {
@@ -224,47 +224,47 @@ object FinderRueckblick {
                 for (e in (liste as? JsonArray).orEmpty()) {
                     val o = e as? JsonObject ?: continue
                     fun s(k: String) = (o[k] as? JsonPrimitive)?.content
-                    val ende = s("end")?.let { tag(it) } ?: continue
-                    val filed = s("filed")?.let { tag(it) } ?: continue
+                    val ende = s("end")?.let { dayOf(it) } ?: continue
+                    val filed = s("filed")?.let { dayOf(it) } ?: continue
                     val wert = s("val")?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
-                    aus += Fakt(s("start")?.let { tag(it) }, ende, wert, s("form").orEmpty(), s("fp").orEmpty(), filed, s("accn").orEmpty())
+                    aus += Fakt(s("start")?.let { dayOf(it) }, ende, wert, s("form").orEmpty(), s("fp").orEmpty(), filed, s("accn").orEmpty())
                 }
             }
             return aus
         }
-        // Jahreswerte: aus einem Jahresbericht; Zeitraumgroessen ueber etwa ein Jahr
-        fun jahreswerte(tagName: String, quelle: JsonObject? = gaap): Map<Long, Fakt> {
-            val kandidaten = eintraege(quelle, tagName).filter { f ->
-                jahresFormular(f.form) && (f.start == null || (f.ende - f.start) in 300L..400L)
+        // annual values: from an annual report; period figures over about one year
+        fun annualFacts(tagName: String, quelle: JsonObject? = gaap): Map<Long, Fakt> {
+            val kandidaten = listEntries(quelle, tagName).filter { f ->
+                isAnnualForm(f.form) && (f.start == null || (f.ende - f.start) in 300L..400L)
             }
             return XbrlFassung.je(kandidaten, FASSUNG, { it.ende }) { it.filed }
         }
-        // US-GAAP-Begriffe zuerst, danach die IFRS-Begriffe desselben Felds (eine Firma nutzt nur einen der beiden Namensraeume)
+        // US GAAP concepts first, then the IFRS concepts of the same field (a company uses only one of the two namespaces)
         val je = FAKTEN.mapValues { (feld, tags) ->
-            tags.map { jahreswerte(it) } + FAKTEN_IFRS[feld].orEmpty().map { jahreswerte(it, ifrs) }
+            tags.map { annualFacts(it) } + FAKTEN_IFRS[feld].orEmpty().map { annualFacts(it, ifrs) }
         }
-        // Geschaeftsjahre: Perioden mit Gewinn oder Umsatz ueber ein Jahr
+        // fiscal years: periods with profit or revenue over one year
         val enden = (je.getValue(Feld.NETTOGEWINN) + je.getValue(Feld.UMSATZ)).flatMap { it.keys }.toSortedSet()
-        // Aktienzahl vom Deckblatt desselben Berichts, wenn sie zum Periodenende fehlt
-        val deckblatt = eintraege(dei, "EntityCommonStockSharesOutstanding").filter { jahresFormular(it.form) }.groupBy { it.accn }
+        // share count from the cover page of the same report if it is missing at the period end
+        val deckblatt = listEntries(dei, "EntityCommonStockSharesOutstanding").filter { isAnnualForm(it.form) }.groupBy { it.accn }
         val bericht = je.getValue(Feld.NETTOGEWINN).firstNotNullOfOrNull { it.takeIf { m -> m.isNotEmpty() } }.orEmpty()
         val abschluesse = enden.map { ende ->
             val m = HashMap<Feld, Wert>()
             for ((feld, listen) in je) {
                 val f = listen.firstNotNullOfOrNull { it[ende] } ?: continue
                 val faktor = when (feld) {
-                    Feld.EPS -> 1.0 / splitFaktor(splits, f.filed)
-                    Feld.AKTIEN -> splitFaktor(splits, f.filed)
+                    Feld.EPS -> 1.0 / cumulativeSplitFactor(splits, f.filed)
+                    Feld.AKTIEN -> cumulativeSplitFactor(splits, f.filed)
                     else -> 1.0
                 }
                 m[feld] = Wert(f.filed, f.wert * faktor)
             }
             if (Feld.AKTIEN !in m) {
                 bericht[ende]?.let { b -> deckblatt[b.accn]?.maxByOrNull { it.ende } }?.let { f ->
-                    m[Feld.AKTIEN] = Wert(f.filed, f.wert * splitFaktor(splits, f.filed))
+                    m[Feld.AKTIEN] = Wert(f.filed, f.wert * cumulativeSplitFactor(splits, f.filed))
                 }
             }
-            Abschluss(datum(ende), m)
+            Abschluss(dateOf(ende), m)
         }
         return name to abschluesse
     }
@@ -272,27 +272,27 @@ object FinderRueckblick {
     private val NAME_REGEX = Regex("\"entityName\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
     private val CIK_REGEX = Regex("CIK0*(\\d+)\\.json$")
 
-    // Liest aus der Bulkdatei companyfacts.zip die Firmen, die gesucht(cik, name) einem Symbol zuordnet. Vom Rest wird
-    // nur der Anfang gelesen (Name). splits: Splits je Symbol fuer den Aktienstand.
-    fun ausZip(datei: File, gesucht: (Long, String) -> String?, splits: (String) -> List<Splits.Split> = { emptyList() }): Map<String, List<Abschluss>> {
+    // Reads from the bulk file companyfacts.zip the companies that gesucht(cik, name) assigns to a symbol. Of the rest only
+    // the beginning is read (name). splits: splits per symbol for the share basis.
+    fun statementsFromZip(datei: File, gesucht: (Long, String) -> String?, splits: (String) -> List<Splits.Split> = { emptyList() }): Map<String, List<Abschluss>> {
         val aus = HashMap<String, List<Abschluss>>()
         ZipFile(datei).use { zip ->
             for (eintrag in zip.entries()) {
                 if (eintrag.isDirectory) continue
                 val cik = CIK_REGEX.find(eintrag.name)?.groupValues?.get(1)?.toLongOrNull() ?: continue
-                val anfang = zip.getInputStream(eintrag).use { s -> ByteArray(4096).let { b -> String(b, 0, maxOf(0, s.readNBytesSicher(b)), Charsets.UTF_8) } }
+                val anfang = zip.getInputStream(eintrag).use { s -> ByteArray(4096).let { b -> String(b, 0, maxOf(0, s.readNBytesSafely(b)), Charsets.UTF_8) } }
                 val name = NAME_REGEX.find(anfang)?.groupValues?.get(1).orEmpty()
                 val symbol = gesucht(cik, name) ?: continue
                 if (symbol in aus) continue
                 val text = zip.getInputStream(eintrag).use { it.readBytes().toString(Charsets.UTF_8) }
-                ausFakten(text, splits(symbol))?.second?.takeIf { it.isNotEmpty() }?.let { aus[symbol] = it }
+                statementsFromFacts(text, splits(symbol))?.second?.takeIf { it.isNotEmpty() }?.let { aus[symbol] = it }
             }
         }
         return aus
     }
 
-    // Liest bis zu b.size Bytes (readNBytes gibt es auf aelteren Android-Fassungen nicht).
-    private fun java.io.InputStream.readNBytesSicher(b: ByteArray): Int {
+    // reads up to b.size bytes (readNBytes does not exist on older Android versions).
+    private fun java.io.InputStream.readNBytesSafely(b: ByteArray): Int {
         var n = 0
         while (n < b.size) {
             val r = read(b, n, b.size - n)
@@ -302,25 +302,25 @@ object FinderRueckblick {
         return n
     }
 
-    // ------------------------------------------------------------ Mitglieder des S&P 500
+    // ------------------------------------------------------------ Members of the S&P 500
 
-    // Eine Aenderung im Index laut Wikipedia: am Tag tag kam hinzu dazu und ging weg (je null, wenn nur eins geschah).
-    // Die Liste ist laut ihren Pflegern unvollstaendig; sie dient nur als Gegenprobe bei Umbenennungen.
+    // a change in the index per Wikipedia: on day tag, dazu was added and weg removed (each null if only one happened).
+    // According to its maintainers the list is incomplete; it serves only as a cross-check for renames.
     data class Aenderung(val tag: Long, val hinzu: String?, val weg: String?)
 
-    // Ein Abschnitt der Mitgliedschaft (Datei indizes/sp500_mitglieder.json): Kuerzel von damals, im Index ab dem Tag
-    // ab bis vor dem Tag bis (null: heute noch Mitglied).
+    // a period of membership (file indizes/sp500_mitglieder.json): ticker of that time, in the index from day
+    // ab until before day bis (null: still a member today).
     data class Abschnitt(val kuerzel: String, val ab: Long, val bis: Long?) {
-        fun imIndex(tag: Long): Boolean = ab <= tag && (bis == null || tag < bis)
+        fun isInIndex(tag: Long): Boolean = ab <= tag && (bis == null || tag < bis)
     }
 
-    // Die Mitgliederliste: Abschnitte seit beginn und je heutigem Kuerzel der erste Aufnahmetag (auch vor beginn).
+    // the member list: periods since beginn and per current ticker the first day of inclusion (also before beginn).
     data class Mitglieder(val stand: String, val beginn: Long, val abschnitte: List<Abschnitt>, val seit: Map<String, Long>) {
-        fun zum(tag: Long): List<Abschnitt> = abschnitte.filter { it.imIndex(tag) }
+        fun zum(tag: Long): List<Abschnitt> = abschnitte.filter { it.isInIndex(tag) }
     }
 
-    // Liest indizes/sp500_mitglieder.json; null, wenn die Datei unlesbar ist oder keine Abschnitte hat.
-    fun mitgliederLesen(text: String): Mitglieder? = runCatching {
+    // reads indizes/sp500_mitglieder.json; null if the file is unreadable or has no periods.
+    fun parseMembers(text: String): Mitglieder? = runCatching {
         val o = Json.parseToJsonElement(text) as JsonObject
         val a = (o["a"] as JsonArray).mapNotNull { e ->
             val z = e as? JsonArray ?: return@mapNotNull null
@@ -332,77 +332,77 @@ object FinderRueckblick {
         Mitglieder((o["stand"] as? JsonPrimitive)?.content.orEmpty(), a.minOf { it.ab }, a, seit)
     }.getOrNull()?.takeIf { it.abschnitte.isNotEmpty() }
 
-    // Spielraum beim Abgleich des Aufnahmetags und bei der Gegenprobe mit Wikipedia, Tage.
+    // tolerance when matching the inclusion day and in the cross-check with Wikipedia, days.
     const val AUFNAHME_SPIEL = 31L
     const val WIKI_SPIEL = 14L
 
-    // Kuerzel, unter dem Yahoo die Kurse eines Abschnitts fuehrt. Die Liste nennt das Kuerzel des jeweiligen Tages; nach
-    // einer Umbenennung (FB zu META) fuehrt Yahoo die ganze Geschichte unter dem neuen. Ein Abschnitt X geht in Y ueber,
-    // wenn X am Tag endet, an dem Y beginnt, und Wikipedia um diesen Tag weder X als entfernt noch Y als aufgenommen
-    // nennt. Dazu muss eins gelten:
-    // (a) Y ist heute Mitglied, laut Liste schon frueher aufgenommen als Y beginnt, und die Kette X, Vorgaenger von X ...
-    //     reicht genau bis zu diesem Aufnahmetag zurueck;
-    // (b) Y ist heute kein Mitglied, und an dem Tag endet nur X und beginnt nur Y.
-    // Alle anderen Abschnitte behalten ihr Kuerzel. Ob die Kurse unter dem Kuerzel zur Firma von damals gehoeren, prueft
-    // das Werkzeug zusaetzlich am Beginn der Kursreihe.
-    fun yahooJeAbschnitt(m: Mitglieder, wiki: List<Aenderung> = emptyList()): Map<Abschnitt, String> {
+    // Ticker under which Yahoo lists the prices of a period. The list gives the ticker of the respective day; after
+    // a rename (FB to META) Yahoo lists the whole history under the new one. A period X turns into Y
+    // if X ends on the day on which Y begins, and Wikipedia names neither X as removed nor Y as added around this day.
+    // In addition one of these must hold:
+    // (a) Y is a member today, was added according to the list earlier than Y begins, and the chain X, predecessor of X ...
+    //     reaches back exactly to this inclusion day;
+    // (b) Y is not a member today, and on that day only X ends and only Y begins.
+    // All other periods keep their ticker. Whether the prices under the ticker belong to the company of that time is additionally
+    // checked by the tool at the start of the price series.
+    fun yahooTickerPerStint(m: Mitglieder, wiki: List<Aenderung> = emptyList()): Map<Abschnitt, String> {
         val endetAm = m.abschnitte.filter { it.bis != null }.groupBy { it.bis!! }
         val beginntAm = m.abschnitte.groupBy { it.ab }
         val heutige = m.abschnitte.filter { it.bis == null }
         val heutigeKuerzel = heutige.mapTo(HashSet()) { it.kuerzel }
         val nachfolger = HashMap<Abschnitt, Abschnitt>()
-        fun gemeldet(tag: Long, k: String, weg: Boolean) = wiki.any { a ->
-            kotlin.math.abs(a.tag - tag) <= WIKI_SPIEL && yahooKuerzel((if (weg) a.weg else a.hinzu) ?: "") == yahooKuerzel(k)
+        fun markReminded(tag: Long, k: String, weg: Boolean) = wiki.any { a ->
+            kotlin.math.abs(a.tag - tag) <= WIKI_SPIEL && yahooTicker((if (weg) a.weg else a.hinzu) ?: "") == yahooTicker(k)
         }
-        fun uebergang(x: Abschnitt, y: Abschnitt) = x.bis == y.ab && x !in nachfolger && !gemeldet(y.ab, x.kuerzel, true) && !gemeldet(y.ab, y.kuerzel, false)
+        fun isTickerTransition(x: Abschnitt, y: Abschnitt) = x.bis == y.ab && x !in nachfolger && !markReminded(y.ab, x.kuerzel, true) && !markReminded(y.ab, y.kuerzel, false)
 
-        // (a) Ketten zu heutigen Mitgliedern
+        // (a) chains to current members
         for (y in heutige) {
             val ziel = maxOf(m.seit[y.kuerzel] ?: continue, m.beginn)
             if (y.ab <= ziel + AUFNAHME_SPIEL) continue
-            fun kette(n: Abschnitt, tiefe: Int): List<Pair<Abschnitt, Abschnitt>>? {
+            fun chainOf(n: Abschnitt, tiefe: Int): List<Pair<Abschnitt, Abschnitt>>? {
                 if (kotlin.math.abs(n.ab - ziel) <= AUFNAHME_SPIEL) return emptyList()
                 if (tiefe > 6 || n.ab < ziel) return null
                 for (x in endetAm[n.ab].orEmpty()) {
                     if (x.kuerzel in heutigeKuerzel && x.kuerzel != y.kuerzel) continue
-                    if (!uebergang(x, n)) continue
-                    kette(x, tiefe + 1)?.let { return listOf(x to n) + it }
+                    if (!isTickerTransition(x, n)) continue
+                    chainOf(x, tiefe + 1)?.let { return listOf(x to n) + it }
                 }
                 return null
             }
-            kette(y, 0)?.forEach { (x, n) -> nachfolger[x] = n }
+            chainOf(y, 0)?.forEach { (x, n) -> nachfolger[x] = n }
         }
-        // (b) Umbenennungen von Werten, die heute nicht mehr im Index sind
+        // (b) renames of securities that are no longer in the index today
         for ((tag, enden) in endetAm) {
             val x = enden.singleOrNull() ?: continue
             val y = beginntAm[tag]?.singleOrNull() ?: continue
             if (y.bis == null || y in nachfolger.values) continue
-            if (uebergang(x, y)) nachfolger[x] = y
+            if (isTickerTransition(x, y)) nachfolger[x] = y
         }
         return m.abschnitte.associateWith { a ->
             var n = a
             var schritte = 0
             while (schritte++ < 20) n = nachfolger[n] ?: break
-            yahooKuerzel(n.kuerzel)
+            yahooTicker(n.kuerzel)
         }
     }
 
-    // Gehoert die Kursreihe zur Firma des Abschnitts? Sie muss spaetestens AUFNAHME_SPIEL Tage nach dem ersten Stichtag
-    // des Abschnitts (erster) beginnen; beginnt sie spaeter, traegt das Kuerzel heute eine andere Firma.
-    fun kurseFuer(kurse: List<Candle>, erster: Long): Boolean = kurse.size >= 60 && tag(kurse.first().t) <= erster + AUFNAHME_SPIEL
+    // Does the price series belong to the company of the period? It must begin at the latest AUFNAHME_SPIEL days after the first reference date
+    // of the period (erster); if it begins later, the ticker belongs to another company today.
+    fun hasPricesFor(kurse: List<Candle>, erster: Long): Boolean = kurse.size >= 60 && dayOf(kurse.first().t) <= erster + AUFNAHME_SPIEL
 
-    // Zum Stichtag: Zahl der Mitglieder laut Liste und die Yahoo-Kuerzel der Abschnitte, deren Kurse passen (messbar).
-    fun zumStichtag(m: Mitglieder, yahoo: Map<Abschnitt, String>, messbar: (Abschnitt) -> Boolean, tag: Long): Pair<Int, Set<String>> {
+    // per reference date: number of members per list and the Yahoo tickers of the periods whose prices fit (measurable).
+    fun membersOnDate(m: Mitglieder, yahoo: Map<Abschnitt, String>, messbar: (Abschnitt) -> Boolean, tag: Long): Pair<Int, Set<String>> {
         val l = m.zum(tag)
         return l.size to l.filter(messbar).mapNotNullTo(LinkedHashSet()) { yahoo[it] }
     }
 
-    // Kuerzel wie bei Yahoo: BRK.B wird BRK-B.
-    fun yahooKuerzel(s: String): String = s.trim().uppercase().replace('.', '-')
+    // ticker as at Yahoo: BRK.B becomes BRK-B.
+    fun yahooTicker(s: String): String = s.trim().uppercase().replace('.', '-')
 
-    // ------------------------------------------------------------ Eingaben zum Stichtag
+    // ------------------------------------------------------------ Inputs at the reference date
 
-    // Alles, was zu einer Aktie vorliegt (ganze Geschichte). kurse und urteile nach Zeit aufsteigend.
+    // everything available for a stock (whole history). kurse and urteile ascending by time.
     data class Eingaben(
         val symbol: String,
         val name: String,
@@ -413,12 +413,12 @@ object FinderRueckblick {
         val splits: List<Splits.Split> = emptyList(),
     )
 
-    // Ersatz fuer die Durchschnittsnote, die es rueckwirkend nicht gibt: Netto-Hochstufungen der letzten 90 Tage.
-    // Jede Hochstufung mehr als Abstufungen verschiebt die Note um ein Viertel (keine Aenderung = 2,5, unauffaellig).
-    fun noteErsatz(netto: Int): Double = (2.5 - netto.coerceIn(-6, 6) * 0.25).coerceIn(1.0, 5.0)
+    // substitute for the average grade, which does not exist retroactively: net upgrades of the last 90 days.
+    // Each upgrade in excess of downgrades shifts the grade by a quarter (no change = 2.5, inconspicuous).
+    fun fallbackGrade(netto: Int): Double = (2.5 - netto.coerceIn(-6, 6) * 0.25).coerceIn(1.0, 5.0)
 
-    // Erster Index mit zeit nach bis (Urteile aufsteigend).
-    private fun urteileBis(urteile: List<Analystenbilanz.Urteil>, bis: Long): Int {
+    // first index with zeit after bis (ratings ascending).
+    private fun ratingsUntil(urteile: List<Analystenbilanz.Urteil>, bis: Long): Int {
         var lo = 0
         var hi = urteile.size
         while (lo < hi) {
@@ -428,26 +428,26 @@ object FinderRueckblick {
         return lo
     }
 
-    // Eingaben der Engine zum Stichtag tag (Tag seit 1970, Schlusskurs dieses Tages). Nichts nach dem Stichtag fliesst
-    // ein: Kurse bis zum Tag, Abschlussfelder mit bekannt <= tag, Urteile vor Ende des Tages. index: Vergleichsindex fuer
-    // die Trefferbilanz der Analysten. null, wenn der Wert am Stichtag keinen Kurs hat.
-    fun datenZum(e: Eingaben, tag: Long, index: List<Candle>?): Aktienfinder.Daten? {
-        val i = bisTag(e.kurse, tag)
-        if (i < 0 || tag - tag(e.kurse[i].t) > KURS_ALTER_TAGE) return null
+    // Engine inputs for reference date tag (day since 1970, closing price of that day). Nothing after the reference date flows
+    // in: prices up to the day, statement fields with bekannt <= tag, ratings before the end of the day. index: comparison index for
+    // the analysts' hit record. null if the security has no price on the reference date.
+    fun finderDataOn(e: Eingaben, tag: Long, index: List<Candle>?): Aktienfinder.Daten? {
+        val i = untilDayOf(e.kurse, tag)
+        if (i < 0 || tag - dayOf(e.kurse[i].t) > KURS_ALTER_TAGE) return null
         val kurs = e.kurse[i].close.takeIf { it > 0 && it.isFinite() } ?: return null
         val kurse = e.kurse.subList(0, i + 1)
-        // Kurstrend: zwoelf Monate und Abstand zur 200-Tage-Linie in Prozent
-        val jahr = kursZum(kurse, tag - 365)?.let { (kurs / it - 1.0) * 100.0 }
+        // price trend: twelve months and distance to the 200-day line in percent
+        val jahr = priceOn(kurse, tag - 365)?.let { (kurs / it - 1.0) * 100.0 }
         val linie200 = if (kurse.size >= 200) (kurs / (kurse.subList(kurse.size - 200, kurse.size).sumOf { it.close } / 200.0) - 1.0) * 100.0 else null
-        // Ohne Gewicht, aber fuer die Messung: Abstand zur 50-Tage-Linie und RSI aus den Kursen bis zum Stichtag
+        // without weight, but for the measurement: distance to the 50-day line and RSI from the prices up to the reference date
         val linie50 = if (kurse.size >= 50) (kurs / (kurse.subList(kurse.size - 50, kurse.size).sumOf { it.close } / 50.0) - 1.0) * 100.0 else null
         val rsi = if (kurse.size >= 60) Indikatoren.rsi(kurse.takeLast(250).map { it.close }).lastOrNull() else null
         val trendWerte = listOfNotNull(
             linie50?.let { FinderVorlagen.Feld.LINIE50 to it }, rsi?.let { FinderVorlagen.Feld.RSI to it },
         ).toMap()
 
-        // Abschluesse: Bewertung und Qualitaet
-        val stand = standZum(e.abschluesse, tag)
+        // statements: valuation and quality
+        val stand = statementAsOf(e.abschluesse, tag)
         val j = stand?.letztes.orEmpty()
         val eps = j[Feld.EPS]
         val aktien = j[Feld.AKTIEN]?.takeIf { it > 0 }
@@ -456,38 +456,38 @@ object FinderRueckblick {
         val ni = j[Feld.NETTOGEWINN]
         val boersenwert = aktien?.let { it * kurs }
         val buchwert = if (ek != null && aktien != null) ek / aktien else null
-        // Gewinnwachstum des letzten Jahres ersetzt das erwartete (rueckwirkend gibt es keine Schaetzungen)
+        // earnings growth of the last year replaces the expected one (there are no estimates retroactively)
         val epsVorjahr = stand?.vorjahr?.get(Feld.EPS)
         val gewinnErwartet = if (eps != null && eps > 0 && epsVorjahr != null && epsVorjahr > 0) eps * (eps / epsVorjahr) else null
-        val bilanz = if (stand != null && Aktienfinder.mitBilanz(e.branche)) FinderBilanz.werte(stand.jahre, boersenwert, Qualitaet.fassungFinder(e.branche)) else null
+        val bilanz = if (stand != null && Aktienfinder.withFinancials(e.branche)) FinderBilanz.valuesOf(stand.jahre, boersenwert, Qualitaet.finderVariant(e.branche)) else null
 
-        // Analysten: Urteile bis Ende des Stichtags, Kursziele auf den heutigen Aktienstand
+        // analysts: ratings up to the end of the reference date, price targets on today's share basis
         val bisMs = (tag + 1) * TAG_MS
-        val ab = urteileBis(e.urteile, bisMs - URTEILE_JAHRE * 365 * TAG_MS)
-        val urteile = e.urteile.subList(ab, urteileBis(e.urteile, bisMs)).let { l ->
+        val ab = ratingsUntil(e.urteile, bisMs - URTEILE_JAHRE * 365 * TAG_MS)
+        val urteile = e.urteile.subList(ab, ratingsUntil(e.urteile, bisMs)).let { l ->
             if (e.splits.isEmpty()) l else l.map { u ->
-                val f = splitFaktor(e.splits, tag(u.zeit))
+                val f = cumulativeSplitFactor(e.splits, dayOf(u.zeit))
                 if (f == 1.0) u else u.copy(ziel = u.ziel / f, zielVorher = u.zielVorher / f)
             }
         }
         val abgedeckt = urteile.any { bisMs - it.zeit <= ABDECKUNG_TAGE * TAG_MS }
-        val netto = urteile.filter { bisMs - it.zeit <= ANALYSTEN_TAGE * TAG_MS }.sumOf { Analystenbilanz.richtung(it) ?: 0 }
+        val netto = urteile.filter { bisMs - it.zeit <= ANALYSTEN_TAGE * TAG_MS }.sumOf { Analystenbilanz.directionOf(it) ?: 0 }
         val auswertung = if (abgedeckt) {
-            val idx = index?.let { x -> x.subList(0, bisTag(x, tag) + 1) }
-            Analystenbilanz.auswerten(urteile, kurse, idx, kurs, bisMs)
+            val idx = index?.let { x -> x.subList(0, untilDayOf(x, tag) + 1) }
+            Analystenbilanz.evaluate(urteile, kurse, idx, kurs, bisMs)
         } else null
         val kursziel = auswertung?.zielRoh?.takeIf { it > 0 }?.let { (it / kurs - 1.0) * 100.0 }
 
-        fun pos(v: Double?) = v?.takeIf { it > 0 && it.isFinite() }
+        fun positionOrValue(v: Double?) = v?.takeIf { it > 0 && it.isFinite() }
         return Aktienfinder.Daten(
             symbol = e.symbol, name = e.name, land = "US", branche = e.branche,
-            kgv = eps?.takeIf { it > 0 }?.let { pos(kurs / it) },
-            kbv = buchwert?.takeIf { it > 0 }?.let { pos(kurs / it) },
+            kgv = eps?.takeIf { it > 0 }?.let { positionOrValue(kurs / it) },
+            kbv = buchwert?.takeIf { it > 0 }?.let { positionOrValue(kurs / it) },
             gewinn = eps, gewinnErwartet = gewinnErwartet, buchwert = buchwert,
             boersenwert = boersenwert,
-            note = if (abgedeckt) noteErsatz(netto) else null,
+            note = if (abgedeckt) fallbackGrade(netto) else null,
             jahr = jahr, linie200 = linie200, werte = trendWerte,
-            kuv = if (boersenwert != null && umsatz != null && umsatz > 0) pos(boersenwert / umsatz) else null,
+            kuv = if (boersenwert != null && umsatz != null && umsatz > 0) positionOrValue(boersenwert / umsatz) else null,
             marge = if (ni != null && umsatz != null && umsatz > 0) ni / umsatz * 100.0 else null,
             eigenkapitalRendite = if (ni != null && ek != null && ek > 0) ni / ek * 100.0 else null,
             verschuldung = j[Feld.SCHULDEN]?.let { s -> if (ek != null && ek > 0) s / ek else null },
@@ -498,25 +498,25 @@ object FinderRueckblick {
         )
     }
 
-    // Rendite von Schluss am Stichtag bis zum letzten Kurs am Tag tag plus monate Monate. heute: letzter Tag mit Kursen
-    // ueberhaupt; liegt das Ziel danach, ist die Zeit nicht verstrichen (null). Endet die Reihe vorher (Wert nicht mehr
-    // gehandelt), gilt der letzte Kurs.
-    fun rendite(kurse: List<Candle>, tag: Long, monate: Int, heute: Long): Double? {
+    // return from the close on the reference date to the last price on day tag plus monate months. heute: last day with prices
+    // at all; if the target lies after it, the time has not elapsed (null). If the series ends earlier (security no longer
+    // traded), the last price applies.
+    fun yieldOf(kurse: List<Candle>, tag: Long, monate: Int, heute: Long): Double? {
         val ziel = LocalDate.ofEpochDay(tag).plusMonths(monate.toLong()).toEpochDay()
         if (ziel > heute) return null
-        val a = kursZum(kurse, tag) ?: return null
-        val j = bisTag(kurse, ziel)
-        if (j < 0 || tag(kurse[j].t) <= tag) return null
+        val a = priceOn(kurse, tag) ?: return null
+        val j = untilDayOf(kurse, ziel)
+        if (j < 0 || dayOf(kurse[j].t) <= tag) return null
         val b = kurse[j].close.takeIf { it > 0 && it.isFinite() } ?: return null
         return b / a - 1.0
     }
 
-    // Rendite von Schluss am Stichtag bis zum letzten Kurs am Tag heute, ohne Zielmonat (5.93). Endet die Reihe vorher
-    // (Wert nicht mehr gehandelt), gilt der letzte Kurs.
-    fun renditeBis(kurse: List<Candle>, tag: Long, heute: Long): Double? {
-        val a = kursZum(kurse, tag) ?: return null
-        val j = bisTag(kurse, heute)
-        if (j < 0 || tag(kurse[j].t) <= tag) return null
+    // return from the close on the reference date to the last price on day heute, without a target month (5.93). If the series ends earlier
+    // (security no longer traded), the last price applies.
+    fun returnUntil(kurse: List<Candle>, tag: Long, heute: Long): Double? {
+        val a = priceOn(kurse, tag) ?: return null
+        val j = untilDayOf(kurse, heute)
+        if (j < 0 || dayOf(kurse[j].t) <= tag) return null
         val b = kurse[j].close.takeIf { it > 0 && it.isFinite() } ?: return null
         return b / a - 1.0
     }

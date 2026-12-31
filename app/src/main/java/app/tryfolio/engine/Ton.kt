@@ -12,49 +12,49 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// Tonlage der Berichterstattung ueber eine Firma (GDELT 2.0 DOC API, Modus timelinetone, englischsprachige Medien, frei mit
-// Quellenangabe): durchschnittlicher Ton aller Artikel eines Tages, in dem die Firma und ein Begriff aus dem Aktienumfeld
-// vorkommen. GDELT bewertet jeden Artikel auf einer Skala um null (negativ unter null, positiv darueber); Nachrichten
-// liegen im Schnitt unter null, darum zaehlt der Vergleich mit den Monaten davor, nicht der Wert allein.
-// GDELT erlaubt eine Anfrage je fuenf Sekunden (siehe Spannungen.ABSTAND_MS).
+// Tone of the reporting on a company (GDELT 2.0 DOC API, mode timelinetone, English-language media, free with
+// attribution): average tone of all articles of a day in which the company and a term from the stock context
+// appear. GDELT rates each article on a scale around zero (negative below zero, positive above); news
+// is on average below zero, so what counts is the comparison with the months before, not the value alone.
+// GDELT allows one request per five seconds (see Spannungen.ABSTAND_MS).
 object Ton {
     const val GUELTIG_MS = 6 * 3_600_000L
-    // Der Index der DOC API reicht drei Monate zurueck
+    // The index of the DOC API goes back three months
     const val TAGE = 92
-    // Letzte Wochen, die gegen den Rest der Reihe verglichen werden
+    // Last weeks that are compared against the rest of the series
     const val NEU_TAGE = 30
-    // Mindestzahl Tageswerte im neuen Teil und im Teil davor
+    // Minimum number of daily values in the new part and in the part before
     const val MIND_NEU = 15
     const val MIND_DAVOR = 30
-    // Kleinster Abstand der Mittelwerte (Tonpunkte), ab dem eine Aenderung gemeldet wird, und ab dem sie deutlich ist
+    // Smallest distance of the means (tone points) from which a change is reported, and from which it is marked
     const val SCHWELLE = 0.3
     const val DEUTLICH = 0.8
 
-    // Begriffe aus dem Aktienumfeld: ohne sie meldet der Firmenname allein auch Obst, Staedte und Personen
+    // Terms from the stock context: without them the company name alone also reports fruit, cities and people
     private const val UMFELD = "(shares OR stock OR earnings OR \"stock price\" OR CEO OR investors)"
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    // Suchausdruck der Firma in GDELT-Schreibweise aus den Namen der Seite; null bei zu kurzem Namen (unter vier Buchstaben
-    // lehnt GDELT den Ausdruck ab oder findet zu viel)
+    // Search expression of the company in GDELT spelling from the names of the page; null for a name too short (below four letters
+    // GDELT rejects the expression or finds too much)
     fun suche(namen: List<String>): String? {
         for (n in namen) {
-            val w = app.tryfolio.market.FirmaName.woerter(n).filter { it.all { c -> c.isLetterOrDigit() } }
+            val w = app.tryfolio.market.FirmaName.wordList(n).filter { it.all { c -> c.isLetterOrDigit() } }
             val phrase = w.joinToString(" ")
             if (phrase.length >= 4 && w.isNotEmpty()) return "\"$phrase\" $UMFELD"
         }
         return null
     }
 
-    fun adresse(suche: String): String =
+    fun addressFrom(suche: String): String =
         Spannungen.ADRESSE + "?query=" + enc("$suche sourcelang:eng") + "&mode=timelinetone&format=json&timespan=3months"
 
-    // Tageston: Tag (Tage seit 1970) und Ton
+    // Daily tone: day (days since 1970) and tone
     class Tag(val t: Int, val ton: Double)
 
-    // Antwort: {"timeline":[{"series":"Average Tone","data":[{"date":"20261010T000000Z","value":-1.52}, ...]}]}.
-    // Leer ({}) oder die Bitte um Abstand (Text) ergeben null.
-    fun lesen(text: String): List<Tag>? = runCatching {
+    // Response: {"timeline":[{"series":"Average Tone","data":[{"date":"20261010T000000Z","value":-1.52}, ...]}]}.
+    // Empty ({}) or the request to keep a distance (text) yield null.
+    fun readFrom(text: String): List<Tag>? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val daten = ((w["timeline"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
         val aus = ArrayList<Tag>(daten.size)
@@ -72,33 +72,33 @@ object Ton {
 
     enum class Richtung { DEUTLICH_NEGATIVER, NEGATIVER, UNVERAENDERT, POSITIVER, DEUTLICH_POSITIVER }
 
-    // neu: Mittel der letzten NEU_TAGE Tage; davor: Mittel der Tage davor; abstand = neu - davor in Tonpunkten
+    // neu: mean of the last NEU_TAGE days; davor: mean of the days before; abstand = neu - davor in tone points
     @Serializable
     class Wert(val abgerufen: Long, val tage: List<Int>, val ton: List<Double>)
 
     class Ergebnis(val neu: Double, val davor: Double, val abstand: Double, val richtung: Richtung, val bis: Int, val tage: List<Tag>)
 
-    fun wert(tage: List<Tag>, jetzt: Long): Wert = Wert(jetzt, tage.map { it.t }, tage.map { it.ton })
+    fun valueFor(tage: List<Tag>, jetzt: Long): Wert = Wert(jetzt, tage.map { it.t }, tage.map { it.ton })
 
-    fun tage(w: Wert): List<Tag> = if (w.tage.size != w.ton.size) emptyList() else w.tage.indices.map { Tag(w.tage[it], w.ton[it]) }
+    fun daysOf(w: Wert): List<Tag> = if (w.tage.size != w.ton.size) emptyList() else w.tage.indices.map { Tag(w.tage[it], w.ton[it]) }
 
-    private fun mittel(w: List<Double>) = w.average()
+    private fun meanOf(w: List<Double>) = w.average()
 
-    private fun streuung(w: List<Double>, m: Double): Double =
+    private fun dispersionOf(w: List<Double>, m: Double): Double =
         if (w.size < 2) 0.0 else sqrt(w.sumOf { (it - m) * (it - m) } / (w.size - 1))
 
-    // Vergleich der letzten Tage mit den Tagen davor. Eine Aenderung gilt nur, wenn sie ueber der Schwelle liegt und sich
-    // vom Rauschen der Tageswerte abhebt (Abstand mindestens doppelt so gross wie sein Standardfehler).
-    fun bewerten(tage: List<Tag>): Ergebnis? {
+    // Comparison of the last days with the days before. A change only counts if it is above the threshold and
+    // stands out from the noise of the daily values (distance at least twice its standard error).
+    fun assess(tage: List<Tag>): Ergebnis? {
         if (tage.isEmpty()) return null
         val bis = tage.maxOf { it.t }
         val neu = tage.filter { it.t > bis - NEU_TAGE }.map { it.ton }
         val davor = tage.filter { it.t <= bis - NEU_TAGE }.map { it.ton }
         if (neu.size < MIND_NEU || davor.size < MIND_DAVOR) return null
-        val mn = mittel(neu)
-        val md = mittel(davor)
+        val mn = meanOf(neu)
+        val md = meanOf(davor)
         val abstand = mn - md
-        val fehler = sqrt(streuung(neu, mn).let { it * it } / neu.size + streuung(davor, md).let { it * it } / davor.size)
+        val fehler = sqrt(dispersionOf(neu, mn).let { it * it } / neu.size + dispersionOf(davor, md).let { it * it } / davor.size)
         val echt = abs(abstand) >= SCHWELLE && (fehler <= 0.0 || abs(abstand) >= 2.0 * fehler)
         val richtung = when {
             !echt -> Richtung.UNVERAENDERT
@@ -108,9 +108,9 @@ object Ton {
         return Ergebnis(mn, md, abstand, richtung, bis, tage)
     }
 
-    // Wochenmittel fuer die Linie (Tageswerte schwanken zu stark): je sieben Tage ein Punkt (Tag in der Mitte, Mittel), nur
-    // mit mindestens drei Tageswerten in der Woche; die letzte Woche endet am letzten Tag.
-    fun wochen(tage: List<Tag>): List<Pair<Int, Double>> {
+    // Weekly means for the line (daily values fluctuate too much): one point per seven days (day in the middle, mean), only
+    // with at least three daily values in the week; the last week ends on the last day.
+    fun groupByWeek(tage: List<Tag>): List<Pair<Int, Double>> {
         if (tage.isEmpty()) return emptyList()
         val bis = tage.maxOf { it.t }
         val aus = ArrayList<Pair<Int, Double>>()

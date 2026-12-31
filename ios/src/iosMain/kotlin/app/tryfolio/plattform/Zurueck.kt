@@ -11,52 +11,52 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
-// Zurueck auf iOS: die Wischgeste vom linken Rand (MainViewController.kt leitet sie hierher). Wie auf Android kommt
-// der zuletzt angemeldete eingeschaltete Empfaenger zuerst dran.
+// Back on iOS: the swipe gesture from the left edge (MainViewController.kt passes it here). As on Android, the
+// most recently registered enabled receiver gets it first.
 object ZurueckVerteiler {
     internal class Empfaenger(var enabled: Boolean, val aktion: () -> Unit)
 
     private val liste = mutableListOf<Empfaenger>()
 
-    internal fun anmelden(e: Empfaenger) { liste += e }
-    internal fun abmelden(e: Empfaenger) { liste -= e }
+    internal fun signIn(e: Empfaenger) { liste += e }
+    internal fun unregister(e: Empfaenger) { liste -= e }
 
-    // true, wenn jemand das Zurueck genommen hat.
-    fun zurueck(): Boolean {
+    // true if someone has taken the back action.
+    fun navigateBack(): Boolean {
         val e = liste.lastOrNull { it.enabled } ?: return false
         e.aktion()
         return true
     }
 
-    // Gibt es gerade jemanden, der das Zurueck nimmt.
+    // Whether there is currently someone who takes the back action.
     val aktiv: Boolean get() = liste.any { it.enabled }
 }
 
 @Composable
-private fun Anmeldung(enabled: Boolean, aktion: () -> Unit) {
+private fun BackRegistration(enabled: Boolean, aktion: () -> Unit) {
     val a by rememberUpdatedState(aktion)
     val e = remember { ZurueckVerteiler.Empfaenger(enabled) { a() } }
     SideEffect { e.enabled = enabled }
     DisposableEffect(e) {
-        ZurueckVerteiler.anmelden(e)
-        onDispose { ZurueckVerteiler.abmelden(e) }
+        ZurueckVerteiler.signIn(e)
+        onDispose { ZurueckVerteiler.unregister(e) }
     }
 }
 
-// Zurueck mit Vorschau; ohne Fortschritt der Geste laeuft die Seite wie mit dem Pfeil hinaus.
+// Back with preview; without gesture progress the page leaves as with the arrow.
 @Composable
-fun ZurueckGeste(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
+fun BackGesture(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
     val scope = rememberCoroutineScope()
     val back by rememberUpdatedState(onBack)
-    Anmeldung(enabled) { scope.launch { back(emptyFlow()) } }
+    BackRegistration(enabled) { scope.launch { back(emptyFlow()) } }
 }
 
-// Zurueck ohne Vorschau.
+// Back without preview.
 @Composable
-fun ZurueckTaste(enabled: Boolean = true, onBack: () -> Unit) {
-    Anmeldung(enabled, onBack)
+fun BackButtonHandler(enabled: Boolean = true, onBack: () -> Unit) {
+    BackRegistration(enabled, onBack)
 }
 
-// Loest das Zurueck aus wie die Randgeste, fuer einen Pfeil auf Seiten ohne eigenen Rueckweg (Profil).
+// Triggers back like the edge gesture, for an arrow on pages without an own way back (profile).
 @Composable
-fun rememberZurueckAusloesen(): () -> Unit = remember<() -> Unit> { { ZurueckVerteiler.zurueck() } }
+fun rememberBackTrigger(): () -> Unit = remember<() -> Unit> { { ZurueckVerteiler.navigateBack() } }

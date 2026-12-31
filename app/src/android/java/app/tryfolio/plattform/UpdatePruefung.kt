@@ -11,18 +11,18 @@ import androidx.work.WorkerParameters
 import app.tryfolio.TryfolioApp
 import java.util.concurrent.TimeUnit
 
-// Neue Fassung der App auch bei geschlossener App: Android fuehrt die Pruefung etwa einmal am Tag aus,
-// sobald das Geraet online ist. Ob sie faellig ist, entscheidet app.tryfolio.AppState.updatePruefen.
+// New version of the app also with the app closed: Android runs the check about once a day,
+// as soon as the device is online. Whether it is due is decided by app.tryfolio.AppState.checkForUpdate.
 class UpdatePruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        runCatching { app.container.state.updatePruefen() }
+        runCatching { app.container.state.checkForUpdate() }
         return Result.success()
     }
 
     companion object {
-        fun planen(context: Context) {
+        fun scheduleRun(context: Context) {
             val auftrag = PeriodicWorkRequestBuilder<UpdatePruefung>(24, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(2, TimeUnit.HOURS)

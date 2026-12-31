@@ -14,13 +14,13 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
-// Klimawandel-Laenderdaten aus eindeutig freien OFFEN-Quellen (CC BY 4.0, ohne API-Schluessel):
-// 1. World Bank Climate Change Knowledge Portal (CCKP, CMIP6): Erwaermung (tas, p10/median/p90),
-//    zusaetzliche heisse Tage ueber 35 Grad (hd35), heissester Tag (txx) und Niederschlag (pr)
-//    fuer die Szenarien SSP1-2.6, SSP2-4.5, SSP3-7.0 und SSP5-8.5 in 2040-2059 sowie 2080-2099.
-// 2. Weltbank-Indikatoren API v2 (WDI): Kuestenbevoelkerung unter 5 m, Landwirtschaft am BIP,
-//    Wasserstress, CO2 je Kopf, CO2-Intensitaet des BIP, Anteil erneuerbarer Strom, Rohstoffrenten.
-// 3. Eigener, klar gekennzeichneter Expositions-Index aus diesen beiden Quellen (keine BIP-Prognose).
+// Climate change country data from clearly free OPEN sources (CC BY 4.0, without API key):
+// 1. World Bank Climate Change Knowledge Portal (CCKP, CMIP6): warming (tas, p10/median/p90),
+//    additional hot days above 35 degrees (hd35), hottest day (txx) and precipitation (pr)
+//    for the scenarios SSP1-2.6, SSP2-4.5, SSP3-7.0 and SSP5-8.5 in 2040-2059 and 2080-2099.
+// 2. World Bank Indicators API v2 (WDI): coastal population below 5 m, agriculture in GDP,
+//    water stress, CO2 per capita, CO2 intensity of GDP, share of renewable electricity, resource rents.
+// 3. Own, clearly marked exposure index from these two sources (no GDP forecast).
 object KlimaLaenderApi {
 
     const val QUELLE_CCKP_NAME = "Weltbank CCKP / World Bank (CC BY 4.0)"
@@ -33,11 +33,11 @@ object KlimaLaenderApi {
     private const val WB_BASIS = "https://api.worldbank.org/v2/country/all/indicator"
     private const val CACHE_MS = 24L * 3_600_000L
 
-    // Climate TRACE v6 (CC BY 4.0, ohne Schluessel): Emissionen je Land aus Satelliten- und Sensordaten, ein Land und ein Jahr je Abruf
+    // Climate TRACE v6 (CC BY 4.0, without key): emissions per country from satellite and sensor data, one country and one year per fetch
     private const val CT_BASIS = "https://api.climatetrace.org/v6/country/emissions"
     private const val CT_JAHRE_ZURUECK = 3
 
-    // Gepruefte Weltbank-Kennungen (CC BY 4.0, mrnev=1)
+    // Verified World Bank identifiers (CC BY 4.0, mrnev=1)
     const val WB_KUESTE_5M = "EN.POP.EL5M.ZS"
     const val WB_AGRAR_BIP = "NV.AGR.TOTL.ZS"
     const val WB_WASSERSTRESS = "ER.H2O.FWST.ZS"
@@ -124,14 +124,14 @@ object KlimaLaenderApi {
         val moeglicheFaktoren: Int,
     )
 
-    // Emissionen eines Landes in einem Jahr: Millionen Tonnen CO2-Aequivalente (100-Jahre-Wert), Rang unter allen Laendern, Anteil an den Weltemissionen
+    // Emissions of a country in a year: million tonnes of CO2 equivalents (100-year value), rank among all countries, share of world emissions
     data class ClimateTraceLand(
         val iso3: String,
         val jahr: Int,
         val co2eMegatonnen: Double,
         val rang: Int?,
         val weltAnteilProzent: Double?,
-        // Weltsumme desselben Jahres in Mio. t; dient der Probe, ob das Jahr voll ist
+        // World total of the same year in million t; serves to check whether the year is complete
         val weltMegatonnen: Double? = null,
     )
 
@@ -157,10 +157,10 @@ object KlimaLaenderApi {
     private val wbLock = Mutex()
     private val ctCache = ConcurrentHashMap<String, CacheEintrag<ClimateTraceLand>>()
 
-    // ------------------------------------------------------------ URL-Bau
+    // ------------------------------------------------------------ URL construction
 
-    // Elf Unterstrich-Felder gemaess CCKP v1 Spezifikation.
-    fun cckpAdresse(
+    // Eleven underscore fields according to the CCKP v1 specification.
+    fun cckpUrl(
         iso3Liste: String,
         variable: String,
         zeitraum: Zeitraum,
@@ -172,17 +172,17 @@ object KlimaLaenderApi {
         return "$CCKP_BASIS/$spez/$normIso?_format=json"
     }
 
-    fun weltbankAdresse(kennung: String): String =
+    fun worldBankUrl(kennung: String): String =
         "$WB_BASIS/$kennung?format=json&mrnev=1&per_page=400"
 
-    // Ohne countries= liefert die Schnittstelle nur eine Summenzeile "all", deshalb immer mit dem Laenderkuerzel
-    fun climateTraceAdresse(iso3: String, jahr: Int): String =
+    // Without countries= the interface only delivers a total row "all", therefore always with the country code
+    fun climateTraceUrl(iso3: String, jahr: Int): String =
         "$CT_BASIS?since=$jahr&to=$jahr&countries=${iso3.trim().uppercase()}"
 
     // ------------------------------------------------------------ Parser
 
-    // Parst CCKP-Antworten der Form {"metadata":{"status":"success"},"data":{"DEU":{"2040-07":1.34}}}
-    // sowie mehrstufige Antworten {"data":{"tas":{"DEU":{"2040-07":1.34}}}}.
+    // Parses CCKP responses of the form {"metadata":{"status":"success"},"data":{"DEU":{"2040-07":1.34}}}
+    // as well as multi-level responses {"data":{"tas":{"DEU":{"2040-07":1.34}}}}.
     fun parseCckpAnomalie(text: String, variable: String? = null): Map<String, Double> = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonObject ?: return emptyMap()
         val status = (wurzel["metadata"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull
@@ -222,9 +222,9 @@ object KlimaLaenderApi {
         return parseCckpAnomalie(text, variable)[norm]
     }
 
-    // Parst Weltbank-Indikator-API v2: [ {seite}, [ {countryiso3code, date, value}, ... ] ].
-    // Eintraege mit leerem ISO3 oder Wert null werden verworfen.
-    fun parseWeltbankIndikator(text: String): Map<String, WbWert> = runCatching {
+    // Parses World Bank Indicator API v2: [ {seite}, [ {countryiso3code, date, value}, ... ] ].
+    // Entries with empty ISO3 or null value are discarded.
+    fun parseWorldBankIndicator(text: String): Map<String, WbWert> = runCatching {
         val wurzel = json.parseToJsonElement(text) as? JsonArray ?: return emptyMap()
         val liste = wurzel.getOrNull(1) as? JsonArray ?: return emptyMap()
         val aus = LinkedHashMap<String, WbWert>()
@@ -244,26 +244,26 @@ object KlimaLaenderApi {
         aus
     }.getOrDefault(emptyMap())
 
-    private fun zahlOderNull(el: kotlinx.serialization.json.JsonElement?): Double? =
+    private fun numberOrNull(el: kotlinx.serialization.json.JsonElement?): Double? =
         (el as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull?.takeIf { it.isFinite() }
 
-    // Parst die Antwort von Climate TRACE v6: Liste mit je einem Eintrag je Land ({country, rank, emissions{co2e_100yr}, worldEmissions{co2e_100yr}}, Tonnen).
-    // Den Anteil an der Welt gibt die Quelle nicht an, er wird aus beiden Summen gerechnet. Null ohne Eintrag fuer das Land oder ohne positive Menge.
+    // Parses the response of Climate TRACE v6: list with one entry per country ({country, rank, emissions{co2e_100yr}, worldEmissions{co2e_100yr}}, tonnes).
+    // The source does not state the share of the world, it is computed from both totals. Null without an entry for the country or without a positive quantity.
     fun parseClimateTrace(text: String, iso3: String, jahr: Int): ClimateTraceLand? = runCatching {
         val norm = iso3.trim().uppercase()
         val liste = json.parseToJsonElement(text) as? JsonArray ?: return@runCatching null
         val o = liste.firstNotNullOfOrNull { e ->
             (e as? JsonObject)?.takeIf { it["country"]?.jsonPrimitive?.contentOrNull?.trim().equals(norm, ignoreCase = true) }
         } ?: return@runCatching null
-        val co2e = zahlOderNull((o["emissions"] as? JsonObject)?.get("co2e_100yr"))?.takeIf { it > 0.0 } ?: return@runCatching null
-        val welt = zahlOderNull((o["worldEmissions"] as? JsonObject)?.get("co2e_100yr"))?.takeIf { it > 0.0 }
-        val rang = zahlOderNull(o["rank"])?.toInt()?.takeIf { it > 0 }
+        val co2e = numberOrNull((o["emissions"] as? JsonObject)?.get("co2e_100yr"))?.takeIf { it > 0.0 } ?: return@runCatching null
+        val welt = numberOrNull((o["worldEmissions"] as? JsonObject)?.get("co2e_100yr"))?.takeIf { it > 0.0 }
+        val rang = numberOrNull(o["rank"])?.toInt()?.takeIf { it > 0 }
         ClimateTraceLand(norm, jahr, co2e / 1_000_000.0, rang, welt?.let { (co2e / it * 100.0).takeIf { a -> a.isFinite() && a <= 100.0 } }, welt?.div(1_000_000.0))
     }.getOrNull()
 
-    // Climate TRACE summiert, was an Monaten da ist: ein angefangenes Jahr sähe wie ein Jahreswert aus. Gewählt wird das jüngste Jahr, dessen Weltsumme
-    // nicht mehr als fünf Prozent unter der des Vorjahres liegt (ohne Vorjahr oder ohne Weltsumme gilt es als voll). kandidaten: jüngstes Jahr zuerst.
-    fun ctJahrWaehlen(kandidaten: List<ClimateTraceLand>): ClimateTraceLand? = kandidaten.sortedByDescending { it.jahr }.let { l ->
+    // Climate TRACE sums whatever months are there: a started year would look like an annual value. The latest year is chosen whose world total
+    // is not more than five percent below that of the previous year (without previous year or world total it counts as complete). kandidaten: latest year first.
+    fun pickClimateYear(kandidaten: List<ClimateTraceLand>): ClimateTraceLand? = kandidaten.sortedByDescending { it.jahr }.let { l ->
         l.firstOrNull { k ->
             val vor = l.firstOrNull { it.jahr == k.jahr - 1 }
             val w = k.weltMegatonnen
@@ -272,55 +272,55 @@ object KlimaLaenderApi {
         }
     }
 
-    // ------------------------------------------------------------ Expositions-Index (eigene Rechnung)
+    // ------------------------------------------------------------ Exposure index (own calculation)
 
-    private fun skaliere(wert: Double, maxWert: Double): Double =
+    private fun scaleToHundred(wert: Double, maxWert: Double): Double =
         ((wert / maxWert) * 100.0).coerceIn(0.0, 100.0)
 
-    // Eigene, transparente Rechnung aus CCKP + Weltbank (keine Dritt-Rangliste, keine BIP-Prognose).
-    // Fehlende Werte werden nie als 0 gewertet; die Gewichte werden auf die vorhandenen Faktoren normiert.
-    // Physisch (70 %): Erwaermung (25), heisse Tage >35 C (15), Kueste <5 m (10), Agrar am BIP (10), Wasserstress (10).
-    // Uebergang (30 %): CO2-Intensitaet des BIP (15), Rohstoffrenten am BIP (15).
-    fun berechneExpositionsIndex(cckp: CckpLandStand?, wb: WbKlimaProfil?): ExpositionsIndex? {
+    // Own, transparent calculation from CCKP + World Bank (no third-party ranking, no GDP forecast).
+    // Missing values are never counted as 0; the weights are normalized to the available factors.
+    // Physical (70 %): warming (25), hot days >35 C (15), coast <5 m (10), agriculture in GDP (10), water stress (10).
+    // Transition (30 %): CO2 intensity of GDP (15), resource rents in GDP (15).
+    fun computeExposureIndex(cckp: CckpLandStand?, wb: WbKlimaProfil?): ExpositionsIndex? {
         val physischPosten = ArrayList<Pair<Double, Double>>(5)
         val uebergangPosten = ArrayList<Pair<Double, Double>>(2)
 
         cckp?.erwaermungGrad?.median?.takeIf { it.isFinite() }?.let {
-            physischPosten += skaliere(it, 5.0) to 0.25
+            physischPosten += scaleToHundred(it, 5.0) to 0.25
         }
         cckp?.heisseTage35?.takeIf { it.isFinite() }?.let {
-            physischPosten += skaliere(it, 60.0) to 0.15
+            physischPosten += scaleToHundred(it, 60.0) to 0.15
         }
         wb?.kuesteUnter5mPct?.wert?.takeIf { it.isFinite() }?.let {
-            physischPosten += skaliere(it, 30.0) to 0.10
+            physischPosten += scaleToHundred(it, 30.0) to 0.10
         }
         wb?.landwirtschaftBipPct?.wert?.takeIf { it.isFinite() }?.let {
-            physischPosten += skaliere(it, 30.0) to 0.10
+            physischPosten += scaleToHundred(it, 30.0) to 0.10
         }
         wb?.wasserstressPct?.wert?.takeIf { it.isFinite() }?.let {
-            physischPosten += skaliere(it, 100.0) to 0.10
+            physischPosten += scaleToHundred(it, 100.0) to 0.10
         }
 
         wb?.co2IntensitaetBip?.wert?.takeIf { it.isFinite() }?.let {
-            uebergangPosten += skaliere(it, 1.2) to 0.15
+            uebergangPosten += scaleToHundred(it, 1.2) to 0.15
         }
         wb?.rohstoffrentenPct?.wert?.takeIf { it.isFinite() }?.let {
-            uebergangPosten += skaliere(it, 25.0) to 0.15
+            uebergangPosten += scaleToHundred(it, 25.0) to 0.15
         }
 
         val alle = physischPosten + uebergangPosten
         if (alle.size < 2) return null
 
-        fun gewichtetesMittel(posten: List<Pair<Double, Double>>): Double? {
+        fun weightedMean(posten: List<Pair<Double, Double>>): Double? {
             if (posten.isEmpty()) return null
             val gewichtSumme = posten.sumOf { it.second }
             if (gewichtSumme <= 0.0) return null
             return posten.sumOf { it.first * it.second } / gewichtSumme
         }
 
-        val gesamt = gewichtetesMittel(alle) ?: return null
-        val physisch = gewichtetesMittel(physischPosten)
-        val uebergang = gewichtetesMittel(uebergangPosten)
+        val gesamt = weightedMean(alle) ?: return null
+        val physisch = weightedMean(physischPosten)
+        val uebergang = weightedMean(uebergangPosten)
         val stufe = when {
             gesamt < 25.0 -> ExpositionsStufe.NIEDRIG
             gesamt < 50.0 -> ExpositionsStufe.MITTEL
@@ -337,17 +337,17 @@ object KlimaLaenderApi {
         )
     }
 
-    // ------------------------------------------------------------ Abruf mit 24h-Cache
+    // ------------------------------------------------------------ Fetch with 24h cache
 
-    private suspend fun holeText(url: String, maxBytes: Int = 512_000): String? = try {
-        api.anfrage(url, kopf, max = maxBytes).takeIf { it.ok }?.text
+    private suspend fun fetchTextOrNull(url: String, maxBytes: Int = 512_000): String? = try {
+        api.buildRequest(url, kopf, max = maxBytes).takeIf { it.ok }?.text
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
     }
 
-    suspend fun ladeCckpLand(
+    suspend fun loadCckpCountry(
         iso3: String,
         szenario: Szenario = Szenario.SSP245,
         zeitraum: Zeitraum = Zeitraum.MITTE,
@@ -359,12 +359,12 @@ object KlimaLaenderApi {
         cckpCache[cacheId]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
 
         val geladen = coroutineScope {
-            val tasMedJob = async { holeText(cckpAdresse(norm, "tas", zeitraum, szenario, "median")) }
-            val tasP10Job = async { holeText(cckpAdresse(norm, "tas", zeitraum, szenario, "p10")) }
-            val tasP90Job = async { holeText(cckpAdresse(norm, "tas", zeitraum, szenario, "p90")) }
-            val hd35Job = async { holeText(cckpAdresse(norm, "hd35", zeitraum, szenario, "median")) }
-            val txxJob = async { holeText(cckpAdresse(norm, "txx", zeitraum, szenario, "median")) }
-            val prJob = async { holeText(cckpAdresse(norm, "pr", zeitraum, szenario, "median")) }
+            val tasMedJob = async { fetchTextOrNull(cckpUrl(norm, "tas", zeitraum, szenario, "median")) }
+            val tasP10Job = async { fetchTextOrNull(cckpUrl(norm, "tas", zeitraum, szenario, "p10")) }
+            val tasP90Job = async { fetchTextOrNull(cckpUrl(norm, "tas", zeitraum, szenario, "p90")) }
+            val hd35Job = async { fetchTextOrNull(cckpUrl(norm, "hd35", zeitraum, szenario, "median")) }
+            val txxJob = async { fetchTextOrNull(cckpUrl(norm, "txx", zeitraum, szenario, "median")) }
+            val prJob = async { fetchTextOrNull(cckpUrl(norm, "pr", zeitraum, szenario, "median")) }
 
             val tasMed = tasMedJob.await()?.let { parseCckpWertFuerLand(it, norm, "tas") }
             val tasP10 = tasP10Job.await()?.let { parseCckpWertFuerLand(it, norm, "tas") }
@@ -393,14 +393,14 @@ object KlimaLaenderApi {
         }
     }
 
-    private suspend fun ladeWeltbankReihe(kennung: String): Map<String, WbWert> {
+    private suspend fun loadWorldBankSeries(kennung: String): Map<String, WbWert> {
         val jetzt = System.currentTimeMillis()
         wbCache[kennung]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
         return wbLock.withLock {
             val now = System.currentTimeMillis()
             wbCache[kennung]?.takeIf { now - it.zeit < CACHE_MS }?.let { return@withLock it.wert }
-            val text = holeText(weltbankAdresse(kennung), maxBytes = 1_500_000)
-            val gelesen = text?.let(::parseWeltbankIndikator).orEmpty()
+            val text = fetchTextOrNull(worldBankUrl(kennung), maxBytes = 1_500_000)
+            val gelesen = text?.let(::parseWorldBankIndicator).orEmpty()
             if (gelesen.isNotEmpty()) {
                 wbCache[kennung] = CacheEintrag(gelesen, now)
                 gelesen
@@ -410,17 +410,17 @@ object KlimaLaenderApi {
         }
     }
 
-    suspend fun ladeWeltbankProfil(iso3: String): WbKlimaProfil? {
+    suspend fun loadWorldBankProfile(iso3: String): WbKlimaProfil? {
         val norm = iso3.trim().uppercase()
         if (norm.length != 3) return null
         val profil = coroutineScope {
-            val kuesteJob = async { ladeWeltbankReihe(WB_KUESTE_5M)[norm] }
-            val agrarJob = async { ladeWeltbankReihe(WB_AGRAR_BIP)[norm] }
-            val wasserJob = async { ladeWeltbankReihe(WB_WASSERSTRESS)[norm] }
-            val co2KopfJob = async { ladeWeltbankReihe(WB_CO2_KOPF)[norm] }
-            val co2IntJob = async { ladeWeltbankReihe(WB_CO2_INTENSITAET)[norm] }
-            val erneuerbarJob = async { ladeWeltbankReihe(WB_ERNEUERBAR)[norm] }
-            val rentenJob = async { ladeWeltbankReihe(WB_ROHSTOFFRENTEN)[norm] }
+            val kuesteJob = async { loadWorldBankSeries(WB_KUESTE_5M)[norm] }
+            val agrarJob = async { loadWorldBankSeries(WB_AGRAR_BIP)[norm] }
+            val wasserJob = async { loadWorldBankSeries(WB_WASSERSTRESS)[norm] }
+            val co2KopfJob = async { loadWorldBankSeries(WB_CO2_KOPF)[norm] }
+            val co2IntJob = async { loadWorldBankSeries(WB_CO2_INTENSITAET)[norm] }
+            val erneuerbarJob = async { loadWorldBankSeries(WB_ERNEUERBAR)[norm] }
+            val rentenJob = async { loadWorldBankSeries(WB_ROHSTOFFRENTEN)[norm] }
             WbKlimaProfil(
                 iso3 = norm,
                 kuesteUnter5mPct = kuesteJob.await(),
@@ -435,8 +435,8 @@ object KlimaLaenderApi {
         return profil.takeIf { it.vorhanden }
     }
 
-    // Das juengste Jahr mit Daten: Climate TRACE liefert ein volles Jahr mit Verzug, deshalb vom Vorjahr bis zu drei Jahre zurueck
-    suspend fun ladeClimateTrace(iso3: String): ClimateTraceLand? {
+    // The latest year with data: Climate TRACE delivers a full year with a delay, therefore from the previous year up to three years back
+    suspend fun loadClimateTrace(iso3: String): ClimateTraceLand? {
         val norm = iso3.trim().uppercase()
         if (norm.length != 3) return null
         val jetzt = System.currentTimeMillis()
@@ -444,15 +444,15 @@ object KlimaLaenderApi {
         val dieses = java.time.Year.now().value
         val kandidaten = coroutineScope {
             ((dieses - 1) downTo (dieses - CT_JAHRE_ZURUECK)).map { jahr ->
-                async { holeText(climateTraceAdresse(norm, jahr), maxBytes = 64_000)?.let { parseClimateTrace(it, norm, jahr) } }
+                async { fetchTextOrNull(climateTraceUrl(norm, jahr), maxBytes = 64_000)?.let { parseClimateTrace(it, norm, jahr) } }
             }.mapNotNull { it.await() }
         }
-        val land = ctJahrWaehlen(kandidaten)
+        val land = pickClimateYear(kandidaten)
         if (land != null) ctCache[norm] = CacheEintrag(land, System.currentTimeMillis())
         return land ?: ctCache[norm]?.wert
     }
 
-    suspend fun ladeLand(
+    suspend fun loadCountryStats(
         iso3: String,
         szenario: Szenario = Szenario.SSP245,
         zeitraum: Zeitraum = Zeitraum.MITTE,
@@ -460,12 +460,12 @@ object KlimaLaenderApi {
         val norm = iso3.trim().uppercase()
         if (norm.length != 3) return null
         val (cckp, wb, ct) = coroutineScope {
-            val cckpJob = async { ladeCckpLand(norm, szenario, zeitraum) }
-            val wbJob = async { ladeWeltbankProfil(norm) }
-            val ctJob = async { ladeClimateTrace(norm) }
+            val cckpJob = async { loadCckpCountry(norm, szenario, zeitraum) }
+            val wbJob = async { loadWorldBankProfile(norm) }
+            val ctJob = async { loadClimateTrace(norm) }
             Triple(cckpJob.await(), wbJob.await(), ctJob.await())
         }
-        val exposition = berechneExpositionsIndex(cckp, wb)
+        val exposition = computeExposureIndex(cckp, wb)
         val ergebnis = KlimaLandDaten(
             iso3 = norm,
             cckp = cckp,

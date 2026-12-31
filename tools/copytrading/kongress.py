@@ -1,8 +1,8 @@
-# Kongressmitglieder fuer Copytrading: amtierende Abgeordnete und Senatoren, dazu beendete Folgen als Ehemalige,
-# damit die App ab Werk weiss, wer die Kammer verlassen hat. Quelle: unitedstates/congress-legislators (CC0),
-# Dateien legislators-current.json und legislators-historical.json von https://unitedstates.github.io/congress-legislators/
-# Aufruf: python -I kongress.py <ordner mit den beiden Dateien> <ziel copytrading/kongress.json> [stichtag JJJJ-MM-TT]
-# Ergebnis: {"format", "stand", "geprueft", "aktuell", "ehemalig"} im Format von KongressBestand.Bestand
+# Members of Congress for copytrading: sitting representatives and senators, plus ended tenures as former members,
+# so that the app knows by default who has left the chamber. Source: unitedstates/congress-legislators (CC0),
+# files legislators-current.json and legislators-historical.json from https://unitedstates.github.io/congress-legislators/
+# Invocation: python -I kongress.py <folder with the two files> <target copytrading/kongress.json> [reference date YYYY-MM-DD]
+# Result: {"format", "stand", "geprueft", "aktuell", "ehemalig"} in the format of KongressBestand.Bestand
 
 import datetime
 import json
@@ -15,9 +15,9 @@ STICHTAG = sys.argv[3] if len(sys.argv) > 3 else datetime.date.today().isoformat
 sys.stdout.reconfigure(encoding="utf-8")
 
 PARTEI = {"Republican": "R", "Democrat": "D", "Independent": "I", "Libertarian": "L"}
-# Die Kennung wird Teil von Bildadressen, alles andere passt nicht
+# The identifier becomes part of image addresses, anything else does not fit
 KENNUNG = re.compile(r"^[A-Z][0-9]{6}$")
-# Vor diesem Tag gibt es keine mitgelieferten Meldungen (die aeltesten beginnen im Herbst 2023)
+# Before this day there are no bundled filings (the oldest start in autumn 2023)
 FRUEHEST = "2023-07-01"
 
 
@@ -27,7 +27,7 @@ def laden(name):
 
 
 def tage(s):
-    """ISO-Datum als Tagezahl, None bei ungueltigem Datum."""
+    """ISO date as a day number, None for an invalid date."""
     try:
         return datetime.date.fromisoformat(s).toordinal()
     except (TypeError, ValueError):
@@ -35,7 +35,7 @@ def tage(s):
 
 
 def seit_wert(terms, i):
-    """Beginn der laufenden Folge: rueckwaerts bis zur anderen Kammer oder zu einer Luecke ueber 31 Tage."""
+    """Start of the current tenure: backwards up to the other chamber or to a gap of more than 31 days."""
     seit = terms[i]["start"]
     for vorige in reversed(terms[:i]):
         a, e = tage(seit), tage(vorige.get("end"))
@@ -46,7 +46,7 @@ def seit_wert(terms, i):
 
 
 def folgen(terms):
-    """Amtszeiten je Kammer zu Folgen mit hoechstens 31 Tagen Abstand gruppieren."""
+    """Group terms per chamber into tenures with at most 31 days between them."""
     ergebnis, folge = [], []
     for t in terms:
         if t.get("type") not in ("rep", "sen"):
@@ -64,7 +64,7 @@ def folgen(terms):
 
 
 def eintrag(x, t, seit, bis):
-    """Ein Mitglied: Kammer, Staat, Partei und Wahlkreis aus der letzten Amtszeit t der Folge."""
+    """One member: chamber, state, party and district from the last term t of the tenure."""
     name = x.get("name", {})
     e = {"id": x.get("id", {}).get("bioguide", ""), "n": name.get("last", ""), "v": name.get("first", "")}
     if name.get("nickname"):
@@ -80,7 +80,7 @@ def eintrag(x, t, seit, bis):
 
 
 def aufnehmen(x, b, folge):
-    """Beendete Folge als Ehemaligen merken, wenn ihre Zeit noch im Bereich der mitgelieferten Meldungen liegt."""
+    """Remember an ended tenure as a former member if its time still lies within the range of the bundled filings."""
     ende = folge[-1].get("end", "")
     if not ende or ende < FRUEHEST or (b, folge[-1]["type"], folge[0]["start"]) in laufend:
         return
@@ -93,7 +93,7 @@ for x in laden("legislators-current.json"):
     if not KENNUNG.match(b):
         continue
     terms = x.get("terms", [])
-    # Die letzte angefangene Amtszeit; noch nicht eingeschworene Wahlsieger zaehlen nicht
+    # The last term that has begun; election winners not yet sworn in do not count
     i = None
     for j, t in enumerate(terms):
         if t.get("start", "") <= STICHTAG:
@@ -103,7 +103,7 @@ for x in laden("legislators-current.json"):
     m = eintrag(x, terms[i], seit_wert(terms, i), terms[i].get("end", ""))
     aktuell.append(m)
     laufend.add((b, m["k"], m["seit"]))
-    # Beendete Folgen derselben Person, etwa der Wechsel vom Haus in den Senat
+    # Ended tenures of the same person, for example the move from the House to the Senate
     for folge in folgen(terms[:i]):
         aufnehmen(x, b, folge)
 

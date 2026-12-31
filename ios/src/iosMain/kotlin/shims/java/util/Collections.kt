@@ -1,9 +1,9 @@
 package java.util
 
-/* Ersatz fuer java.util.Collections, java.util.Arrays und java.util.Date (nur, was die App braucht, und Verwandtes). */
+/* Substitute for java.util.Collections, java.util.Arrays and java.util.Date (only what the app needs, and related things). */
 
 object Collections {
-    /** Jeder Zugriff unter der gemeinsamen Sperre; Durchlaeufe muss der Aufrufer wie in Java selbst sperren. */
+    /** Every access under the common lock; iterations must be locked by the caller as in Java. */
     fun <T> synchronizedList(list: MutableList<T>): MutableList<T> = GesperrteListe(list)
     fun <K, V> synchronizedMap(m: MutableMap<K, V>): MutableMap<K, V> = GesperrteMap(m)
     fun <T> synchronizedSet(s: MutableSet<T>): MutableSet<T> = GesperrteMenge(s)
@@ -48,16 +48,16 @@ object Collections {
 }
 
 object Arrays {
-    private fun pruefe(n: Int, von: Int, bis: Int) {
+    private fun checkIt(n: Int, von: Int, bis: Int) {
         if (von > bis) throw IllegalArgumentException("fromIndex($von) > toIndex($bis)")
         if (von < 0 || bis > n) throw IndexOutOfBoundsException("Array index out of range: ${if (von < 0) von else bis}")
     }
 
-    /** Index des Schluessels oder -(Einfuegestelle) - 1; das Feld muss aufsteigend sortiert sein. */
+    /** Index of the key or -(insertion point) - 1; the array must be sorted ascending. */
     fun binarySearch(a: LongArray, key: Long): Int = binarySearch(a, 0, a.size, key)
 
     fun binarySearch(a: LongArray, fromIndex: Int, toIndex: Int, key: Long): Int {
-        pruefe(a.size, fromIndex, toIndex)
+        checkIt(a.size, fromIndex, toIndex)
         var lo = fromIndex
         var hi = toIndex - 1
         while (lo <= hi) {
@@ -75,7 +75,7 @@ object Arrays {
     fun binarySearch(a: IntArray, key: Int): Int = binarySearch(a, 0, a.size, key)
 
     fun binarySearch(a: IntArray, fromIndex: Int, toIndex: Int, key: Int): Int {
-        pruefe(a.size, fromIndex, toIndex)
+        checkIt(a.size, fromIndex, toIndex)
         var lo = fromIndex
         var hi = toIndex - 1
         while (lo <= hi) {
@@ -92,9 +92,9 @@ object Arrays {
 
     fun binarySearch(a: DoubleArray, key: Double): Int = binarySearch(a, 0, a.size, key)
 
-    /** Wie Java: NaN gilt als groesser als alles, -0.0 als kleiner als 0.0. */
+    /** Like Java: NaN counts as greater than everything, -0.0 as less than 0.0. */
     fun binarySearch(a: DoubleArray, fromIndex: Int, toIndex: Int, key: Double): Int {
-        pruefe(a.size, fromIndex, toIndex)
+        checkIt(a.size, fromIndex, toIndex)
         var lo = fromIndex
         var hi = toIndex - 1
         while (lo <= hi) {
@@ -159,9 +159,9 @@ object Arrays {
     fun toString(a: DoubleArray?): String = a?.joinToString(", ", "[", "]") ?: "null"
 }
 
-/** Ersatz fuer java.util.Date: Zeitpunkt in Millisekunden seit 1970 (UTC). */
+/** Substitute for java.util.Date: point in time in milliseconds since 1970 (UTC). */
 class Date(var time: Long) : Comparable<Date> {
-    constructor() : this(jsJetztMs().toLong())
+    constructor() : this(jsNowMillis().toLong())
 
     fun before(other: Date): Boolean = time < other.time
     fun after(other: Date): Boolean = time > other.time
@@ -170,15 +170,15 @@ class Date(var time: Long) : Comparable<Date> {
     override fun equals(other: Any?): Boolean = other is Date && other.time == time
     override fun hashCode(): Int = (time xor (time ushr 32)).toInt()
 
-    /** Wie Java: "Thu Oct 15 14:00:00 GMT+02:00 2026" (Zone als Versatz der Standardzone). */
+    /** Like Java: "Thu Oct 15 14:00:00 GMT+02:00 2026" (zone as the offset of the default zone). */
     override fun toString(): String {
         val z = java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault())
         val tag = z.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
         val monat = z.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
-        fun zwei(n: Int) = n.toString().padStart(2, '0')
+        fun parseOffsetPair(n: Int) = n.toString().padStart(2, '0')
         val off = z.offset.totalSeconds
-        val zone = if (off == 0) "GMT" else "GMT" + (if (off < 0) "-" else "+") + zwei(kotlin.math.abs(off) / 3600) + ":" + zwei(kotlin.math.abs(off) / 60 % 60)
-        return "$tag $monat ${zwei(z.dayOfMonth)} ${zwei(z.hour)}:${zwei(z.minute)}:${zwei(z.second)} $zone ${z.year}"
+        val zone = if (off == 0) "GMT" else "GMT" + (if (off < 0) "-" else "+") + parseOffsetPair(kotlin.math.abs(off) / 3600) + ":" + parseOffsetPair(kotlin.math.abs(off) / 60 % 60)
+        return "$tag $monat ${parseOffsetPair(z.dayOfMonth)} ${parseOffsetPair(z.hour)}:${parseOffsetPair(z.minute)}:${parseOffsetPair(z.second)} $zone ${z.year}"
     }
 
     companion object {
@@ -186,68 +186,68 @@ class Date(var time: Long) : Comparable<Date> {
     }
 }
 
-private fun jsJetztMs(): Double = app.tryfolio.ios.jetztMs().toDouble()
+private fun jsNowMillis(): Double = app.tryfolio.ios.nowMillis().toDouble()
 
-private inline fun <R> gesperrt(block: () -> R): R = app.tryfolio.ios.Sperre.mit(block)
+private inline fun <R> isBlocked(block: () -> R): R = app.tryfolio.ios.Sperre.mit(block)
 
 private class GesperrteListe<T>(private val l: MutableList<T>) : MutableList<T> {
-    override val size: Int get() = gesperrt { l.size }
-    override fun contains(element: T): Boolean = gesperrt { l.contains(element) }
-    override fun containsAll(elements: Collection<T>): Boolean = gesperrt { l.containsAll(elements) }
-    override fun get(index: Int): T = gesperrt { l[index] }
-    override fun indexOf(element: T): Int = gesperrt { l.indexOf(element) }
-    override fun isEmpty(): Boolean = gesperrt { l.isEmpty() }
+    override val size: Int get() = isBlocked { l.size }
+    override fun contains(element: T): Boolean = isBlocked { l.contains(element) }
+    override fun containsAll(elements: Collection<T>): Boolean = isBlocked { l.containsAll(elements) }
+    override fun get(index: Int): T = isBlocked { l[index] }
+    override fun indexOf(element: T): Int = isBlocked { l.indexOf(element) }
+    override fun isEmpty(): Boolean = isBlocked { l.isEmpty() }
     override fun iterator(): MutableIterator<T> = l.iterator()
-    override fun lastIndexOf(element: T): Int = gesperrt { l.lastIndexOf(element) }
-    override fun add(element: T): Boolean = gesperrt { l.add(element) }
-    override fun add(index: Int, element: T) = gesperrt { l.add(index, element) }
-    override fun addAll(index: Int, elements: Collection<T>): Boolean = gesperrt { l.addAll(index, elements) }
-    override fun addAll(elements: Collection<T>): Boolean = gesperrt { l.addAll(elements) }
-    override fun clear() = gesperrt { l.clear() }
+    override fun lastIndexOf(element: T): Int = isBlocked { l.lastIndexOf(element) }
+    override fun add(element: T): Boolean = isBlocked { l.add(element) }
+    override fun add(index: Int, element: T) = isBlocked { l.add(index, element) }
+    override fun addAll(index: Int, elements: Collection<T>): Boolean = isBlocked { l.addAll(index, elements) }
+    override fun addAll(elements: Collection<T>): Boolean = isBlocked { l.addAll(elements) }
+    override fun clear() = isBlocked { l.clear() }
     override fun listIterator(): MutableListIterator<T> = l.listIterator()
     override fun listIterator(index: Int): MutableListIterator<T> = l.listIterator(index)
-    override fun remove(element: T): Boolean = gesperrt { l.remove(element) }
-    override fun removeAll(elements: Collection<T>): Boolean = gesperrt { l.removeAll(elements) }
-    override fun removeAt(index: Int): T = gesperrt { l.removeAt(index) }
-    override fun retainAll(elements: Collection<T>): Boolean = gesperrt { l.retainAll(elements) }
-    override fun set(index: Int, element: T): T = gesperrt { l.set(index, element) }
-    override fun subList(fromIndex: Int, toIndex: Int): MutableList<T> = gesperrt { l.subList(fromIndex, toIndex).toMutableList() }
-    override fun equals(other: Any?): Boolean = gesperrt { l == other }
-    override fun hashCode(): Int = gesperrt { l.hashCode() }
-    override fun toString(): String = gesperrt { l.toString() }
+    override fun remove(element: T): Boolean = isBlocked { l.remove(element) }
+    override fun removeAll(elements: Collection<T>): Boolean = isBlocked { l.removeAll(elements) }
+    override fun removeAt(index: Int): T = isBlocked { l.removeAt(index) }
+    override fun retainAll(elements: Collection<T>): Boolean = isBlocked { l.retainAll(elements) }
+    override fun set(index: Int, element: T): T = isBlocked { l.set(index, element) }
+    override fun subList(fromIndex: Int, toIndex: Int): MutableList<T> = isBlocked { l.subList(fromIndex, toIndex).toMutableList() }
+    override fun equals(other: Any?): Boolean = isBlocked { l == other }
+    override fun hashCode(): Int = isBlocked { l.hashCode() }
+    override fun toString(): String = isBlocked { l.toString() }
 }
 
 private class GesperrteMenge<T>(private val s: MutableSet<T>) : MutableSet<T> {
-    override val size: Int get() = gesperrt { s.size }
-    override fun contains(element: T): Boolean = gesperrt { s.contains(element) }
-    override fun containsAll(elements: Collection<T>): Boolean = gesperrt { s.containsAll(elements) }
-    override fun isEmpty(): Boolean = gesperrt { s.isEmpty() }
+    override val size: Int get() = isBlocked { s.size }
+    override fun contains(element: T): Boolean = isBlocked { s.contains(element) }
+    override fun containsAll(elements: Collection<T>): Boolean = isBlocked { s.containsAll(elements) }
+    override fun isEmpty(): Boolean = isBlocked { s.isEmpty() }
     override fun iterator(): MutableIterator<T> = s.iterator()
-    override fun add(element: T): Boolean = gesperrt { s.add(element) }
-    override fun addAll(elements: Collection<T>): Boolean = gesperrt { s.addAll(elements) }
-    override fun clear() = gesperrt { s.clear() }
-    override fun remove(element: T): Boolean = gesperrt { s.remove(element) }
-    override fun removeAll(elements: Collection<T>): Boolean = gesperrt { s.removeAll(elements) }
-    override fun retainAll(elements: Collection<T>): Boolean = gesperrt { s.retainAll(elements) }
-    override fun equals(other: Any?): Boolean = gesperrt { s == other }
-    override fun hashCode(): Int = gesperrt { s.hashCode() }
-    override fun toString(): String = gesperrt { s.toString() }
+    override fun add(element: T): Boolean = isBlocked { s.add(element) }
+    override fun addAll(elements: Collection<T>): Boolean = isBlocked { s.addAll(elements) }
+    override fun clear() = isBlocked { s.clear() }
+    override fun remove(element: T): Boolean = isBlocked { s.remove(element) }
+    override fun removeAll(elements: Collection<T>): Boolean = isBlocked { s.removeAll(elements) }
+    override fun retainAll(elements: Collection<T>): Boolean = isBlocked { s.retainAll(elements) }
+    override fun equals(other: Any?): Boolean = isBlocked { s == other }
+    override fun hashCode(): Int = isBlocked { s.hashCode() }
+    override fun toString(): String = isBlocked { s.toString() }
 }
 
 private class GesperrteMap<K, V>(private val m: MutableMap<K, V>) : MutableMap<K, V> {
-    override val size: Int get() = gesperrt { m.size }
-    override fun containsKey(key: K): Boolean = gesperrt { m.containsKey(key) }
-    override fun containsValue(value: V): Boolean = gesperrt { m.containsValue(value) }
-    override fun get(key: K): V? = gesperrt { m[key] }
-    override fun isEmpty(): Boolean = gesperrt { m.isEmpty() }
+    override val size: Int get() = isBlocked { m.size }
+    override fun containsKey(key: K): Boolean = isBlocked { m.containsKey(key) }
+    override fun containsValue(value: V): Boolean = isBlocked { m.containsValue(value) }
+    override fun get(key: K): V? = isBlocked { m[key] }
+    override fun isEmpty(): Boolean = isBlocked { m.isEmpty() }
     override val entries: MutableSet<MutableMap.MutableEntry<K, V>> get() = m.entries
     override val keys: MutableSet<K> get() = m.keys
     override val values: MutableCollection<V> get() = m.values
-    override fun clear() = gesperrt { m.clear() }
-    override fun put(key: K, value: V): V? = gesperrt { m.put(key, value) }
-    override fun putAll(from: Map<out K, V>) = gesperrt { m.putAll(from) }
-    override fun remove(key: K): V? = gesperrt { m.remove(key) }
-    override fun equals(other: Any?): Boolean = gesperrt { m == other }
-    override fun hashCode(): Int = gesperrt { m.hashCode() }
-    override fun toString(): String = gesperrt { m.toString() }
+    override fun clear() = isBlocked { m.clear() }
+    override fun put(key: K, value: V): V? = isBlocked { m.put(key, value) }
+    override fun putAll(from: Map<out K, V>) = isBlocked { m.putAll(from) }
+    override fun remove(key: K): V? = isBlocked { m.remove(key) }
+    override fun equals(other: Any?): Boolean = isBlocked { m == other }
+    override fun hashCode(): Int = isBlocked { m.hashCode() }
+    override fun toString(): String = isBlocked { m.toString() }
 }

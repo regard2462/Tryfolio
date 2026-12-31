@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests fuer verlauf_bauen.py (python -m unittest tools/sec/test_verlauf_bauen.py): Quartalsenden, Bewegungen, Reihe."""
+"""Tests for verlauf_bauen.py (python -m unittest tools/sec/test_verlauf_bauen.py): quarter ends, moves, series."""
 import os
 import sys
 import unittest
@@ -10,7 +10,7 @@ import verlauf_bauen as vb  # noqa: E402
 
 
 class FesteKurse:
-    """Kurse je Kuerzel als Funktion des Tages (ohne Netz)."""
+    """Prices per ticker as a function of the day (without network)."""
 
     def __init__(self, f):
         self.f = f
@@ -35,13 +35,13 @@ class Hilfen(unittest.TestCase):
         alt = {"pos": [pos("A", 100, 10), pos("B", 50, 5), pos("C", 40, 4)]}
         neu = {"pos": [pos("A", 300, 20), pos("C", 20, 2), pos("D", 70, 7)]}
         b = {x[0]: x for x in vb.bewegungen(neu, alt, None)}
-        self.assertEqual(b["A"][2:], ["mehr", 100.0, 150.0])      # Stueckzahl verdoppelt, 10 Stueck mal 15 Dollar
+        self.assertEqual(b["A"][2:], ["mehr", 100.0, 150.0])      # Share count doubled, 10 shares times 15 dollars
         self.assertEqual(b["B"][2:], ["raus", -100, -50.0])
         self.assertEqual(b["C"][2:], ["weniger", -50.0, -20.0])
         self.assertEqual(b["D"][2:], ["neu", None, 70.0])
 
     def test_reihe_haelt_bestand_bis_zum_naechsten_stichtag(self):
-        # Kurs von X steigt je Tag um 1 Prozent, Y bleibt: erstes Quartal X, zweites Quartal Y
+        # Price of X rises by 1 percent per day, Y stays: first quarter X, second quarter Y
         t0 = vb.tag("2021-12-31")
 
         def kurs(sym, d):
@@ -52,7 +52,7 @@ class Hilfen(unittest.TestCase):
         r = vb.reihe_bauen(q, wahl, k, k, vb.tag("2022-01-28"))
         self.assertEqual(r["t"][0], "2021-12-31")
         self.assertEqual(r["usd"][0], 100.0)
-        # bis zum 14.01. zwei Wochen mit X (14 Tage zu 1 Prozent), danach flach
+        # up to 14.01. two weeks with X (14 days at 1 percent), flat afterwards
         self.assertAlmostEqual(r["usd"][r["t"].index("2022-01-14")], 100 * 1.01 ** 14, places=1)
         self.assertAlmostEqual(r["usd"][-1], 100 * 1.01 ** 14, places=1)
         self.assertEqual(len(r["t"]), len(r["eur"]))

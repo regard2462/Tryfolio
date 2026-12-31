@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte des Werkzeugs „Markt schlagen“, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte. Der Satz eines
-// Bausteins setzt die Kernzahl fort, die gross darueber steht.
+// Texts of the tool „Markt schlagen“, 0.78. One key per text, placeholders {0}, {1} for values. The sentence of a
+// building block continues the core figure that is shown large above it.
 internal object MarktTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,8 +10,8 @@ internal object MarktTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "punkte" to "{0} Prozentpunkte",

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Waehlt aus den offenen Namen (kuerzel_papier.py vorbereiten) die aus, die fuer eine Kuerzelsuche taugen:
-mindestens ein Wort mit drei oder mehr Zeichen, das kein Rechtsform- oder Gattungszusatz und keine reine Zahl ist.
-Aufruf: python -I suchliste.py <offen.json> <suche-cache.json> <offen-suche.json>"""
+"""Selects from the open names (kuerzel_papier.py vorbereiten) those suitable for a ticker search:
+at least one word with three or more characters that is not a legal form or class suffix and not a pure number.
+Invocation: python -I suchliste.py <offen.json> <suche-cache.json> <offen-suche.json>"""
 import json
 import os
 import re

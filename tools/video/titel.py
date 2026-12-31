@@ -1,7 +1,7 @@
-# Titelbild der README in Blender: drei 3D-Telefone mit echten Bildschirmen, Depot vorn in der Mitte,
-# Copytrading und Globus dahinter und zur Mitte gedreht. Telefonmodell wie tools/video/szene.py.
-# Aufruf: blender --background --factory-startup --python titel_blender.py -- <ordner mit depot/copytrading/globus.webp> <ziel.png>
-# Am Ende entsteht <ziel.png>.fertig (der Blender-Starter aus dem Microsoft Store wartet nicht auf das Ende).
+# Title image of the README in Blender: three 3D phones with real screens, portfolio in front in the middle,
+# copytrading and globe behind it and turned toward the middle. Phone model as in tools/video/szene.py.
+# Invocation: blender --background --factory-startup --python titel_blender.py -- <folder with depot/copytrading/globus.webp> <ziel.png>
+# At the end <ziel.png>.fertig is created (the Blender launcher from the Microsoft Store does not wait for the end).
 import math
 import os
 import sys
@@ -61,7 +61,7 @@ def material_bildschirm(datei):
     nt = m.node_tree
     p = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     p.inputs["Base Color"].default_value = (0, 0, 0, 1)
-    # Matter Bildschirm ohne Spiegelung, das Bild selbst leuchtet
+    # Matte screen without reflection, the image itself glows
     p.inputs["Roughness"].default_value = 0.8
     p.inputs["Specular IOR Level" if "Specular IOR Level" in p.inputs else "Specular"].default_value = 0.0
     tex = nt.nodes.new("ShaderNodeTexImage")
@@ -80,7 +80,7 @@ SB, SH = 0.72, 1.60
 
 
 def rundes_rechteck(breite, hoehe, radius, y, segmente=14):
-    # Flaeche mit runden Ecken in der XZ-Ebene, Blick von -Y, mit UV ueber die ganze Flaeche
+    # Surface with rounded corners in the XZ plane, view from -Y, with UV over the whole surface
     punkte = []
     for cx, cz, start in ((breite / 2 - radius, hoehe / 2 - radius, 0), (-breite / 2 + radius, hoehe / 2 - radius, 90),
                           (-breite / 2 + radius, -hoehe / 2 + radius, 180), (breite / 2 - radius, -hoehe / 2 + radius, 270)):
@@ -96,7 +96,7 @@ def rundes_rechteck(breite, hoehe, radius, y, segmente=14):
     netz.update()
     obj = bpy.data.objects.new("Flaeche", netz)
     szene.collection.objects.link(obj)
-    # Blick von -Y: Normale nach vorn drehen
+    # View from -Y: turn the normal to the front
     netz.flip_normals()
     return obj
 
@@ -106,7 +106,7 @@ def telefon(name, datei, x, y, z, drehung, kipp=0.0):
     szene.collection.objects.link(halter)
     halter.location = (x, y, z)
     halter.rotation_euler = (math.radians(kipp), 0, math.radians(drehung))
-    # Gehaeuse: runde Grundflaeche, auf Dicke gezogen, Kanten leicht gebrochen
+    # Housing: rounded base area, extruded to thickness, edges slightly beveled
     k = rundes_rechteck(B, H, 0.118, 0.0, 20)
     dick = k.modifiers.new("Dicke", "SOLIDIFY")
     dick.thickness = T
@@ -119,14 +119,14 @@ def telefon(name, datei, x, y, z, drehung, kipp=0.0):
     for f in k.data.polygons:
         f.use_smooth = True
     k.parent = halter
-    # Hochkant-Kanten staerker runden: eigene runde Glasflaeche vorn, darauf der Bildschirm
+    # Round the upright edges more strongly: own rounded glass surface in front, the screen on top of it
     glas = rundes_rechteck(B - 0.026, H - 0.026, 0.106, -T / 2 - 0.0008)
     glas.data.materials.append(material_glas())
     glas.parent = halter
     schirm = rundes_rechteck(SB, SH, 0.085, -T / 2 - 0.0016)
     schirm.data.materials.append(material_bildschirm(datei))
     schirm.parent = halter
-    # Seitentasten
+    # Side buttons
     for zt, ht in ((0.36, 0.2), (0.1, 0.11)):
         bpy.ops.mesh.primitive_cube_add(size=1, location=(B / 2 + 0.004, 0, zt))
         t = bpy.context.object

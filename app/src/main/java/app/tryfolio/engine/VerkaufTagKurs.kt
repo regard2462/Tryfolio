@@ -5,36 +5,36 @@ import app.tryfolio.data.Lot
 import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 
-// [0.90] Verkaufserloes, realisierter Gewinn, Einzahlungen, Auszahlungen und Dividenden in der Anzeigewaehrung mit dem Wechselkurs
-// des jeweiligen Tages. Die App bucht in Euro; Steuer und FIFO bleiben in Euro. Nur die Anzeige in einer Fremdwaehrung rechnet so:
-//   realisierter Gewinn = Erloes mal Kurs am Verkaufstag minus Kaufwert mal Kurs am Kauftag, je verkauftem Posten.
-// Alle Kurse kommen aus KaufTagKurs.kursFuerKauf (eine Zuordnung zum Handelstag). Fehlt Datum oder Verlauf, gilt der Kurs von heute.
+// [0.90] Sale proceeds, realised gain, deposits, withdrawals and dividends in the display currency with the exchange rate
+// of the respective day. The app books in euros; tax and FIFO stay in euros. Only the display in a foreign currency calculates this way:
+//   realised gain = proceeds times rate on the sale day minus purchase value times rate on the purchase day, per sold lot.
+// All rates come from KaufTagKurs.priceForPurchase (one mapping to the trading day). If date or history is missing, today's rate applies.
 //
-// Alle Werte hier sind Euro-Aequivalente zum Kurs von heute: Anzeigewert geteilt durch den heutigen Kurs. Die Oberflaeche formatiert
-// sie wie bisher mit Fmt.money, das mit dem Kurs von heute zurueckrechnet. So bleiben alle Anzeigewege unveraendert.
+// All values here are euro equivalents at today's rate: display value divided by today's rate. The UI formats
+// them as before with Fmt.money, which converts back with today's rate. So all display paths stay unchanged.
 object VerkaufTagKurs {
 
-    // Ein Verkauf: Erloes und Kaufwert der verkauften Posten (Euro-Aequivalente zum Kurs von heute).
+    // A sale: proceeds and purchase value of the sold lots (euro equivalents at today's rate).
     data class Verkauf(val erloes: Double, val kosten: Double) {
         val realisiert: Double get() = erloes - kosten
     }
 
-    // Einzahlungen, uebernommene Bestaende und Auszahlungen als Euro-Aequivalente zum Kurs von heute.
+    // Deposits, adopted holdings and withdrawals as euro equivalents at today's rate.
     data class Zahlungen(val eingezahlt: Double, val uebernommen: Double, val ausgezahlt: Double)
 
-    // Buchungen des Kontos; die Oberflaeche setzt sie (immer der aktuelle Stand). Ohne Quelle gilt der Kurs von heute.
+    // Transactions of the account; the UI sets them (always the current state). Without a source today's rate applies.
     @Volatile var quelle: () -> List<Transaction> = { emptyList() }
 
     private class Zwischen(val liste: List<Transaction>, val waehrung: String, val heute: Double, val stand: Int, val karte: Map<String, Verkauf>)
     @Volatile private var zwischen: Zwischen? = null
 
-    private fun tol(v: Double) = maxOf(0.02, kotlin.math.abs(v) * 1e-4)
+    private fun tolerance(v: Double) = maxOf(0.02, kotlin.math.abs(v) * 1e-4)
 
-    // Die Verkaeufe der Buchungsliste. Die Posten werden aus den Kaeufen nachgespielt (Reihenfolge der Zeit, Splits, die
-    // Kostenbasis-Methode, die zu den gebuchten Kosten passt). Passt kein Verlauf zu den gebuchten Kosten (Buchungen gekuerzt,
-    // Zusammenfuehrung), hat der Verkauf keinen Eintrag und zaehlt mit dem Kurs von heute.
-    fun rechnen(txs: List<Transaction>, waehrung: String, heute: Double): Map<String, Verkauf> {
-        if (waehrung == "EUR" || waehrung.isEmpty() || !heute.isFinite() || heute <= 0.0 || !KaufTagKurs.hat(waehrung)) return emptyMap()
+    // The sales of the transaction list. The lots are replayed from the buys (order of time, splits, the
+    // cost basis method that matches the booked costs). If no history matches the booked costs (transactions truncated,
+    // merge), the sale has no entry and counts with today's rate.
+    fun calculateIt(txs: List<Transaction>, waehrung: String, heute: Double): Map<String, Verkauf> {
+        if (waehrung == "EUR" || waehrung.isEmpty() || !heute.isFinite() || heute <= 0.0 || !KaufTagKurs.hasEntry(waehrung)) return emptyMap()
         val aus = HashMap<String, Verkauf>()
         val bestand = HashMap<String, List<Lot>>()
         for (t in txs.sortedBy { it.ts }) {
@@ -51,90 +51,90 @@ object VerkaufTagKurs {
                     val gebucht = erloes - t.realized
                     var treffer: Posten.Abgang? = null
                     for (m in KostenbasisMethode.entries) {
-                        val ab = Posten.abgang(lots, t.qty, m)
-                        if (kotlin.math.abs(ab.kosten - gebucht) <= tol(gebucht)) { treffer = ab; break }
+                        val ab = Posten.lotRemoval(lots, t.qty, m)
+                        if (kotlin.math.abs(ab.kosten - gebucht) <= tolerance(gebucht)) { treffer = ab; break }
                     }
-                    val ab = treffer ?: Posten.abgang(lots, t.qty, KostenbasisMethode.FIFO)
+                    val ab = treffer ?: Posten.lotRemoval(lots, t.qty, KostenbasisMethode.FIFO)
                     bestand[k] = ab.rest
-                    if (treffer != null) aus[t.id] = verkauf(t.ts, erloes, treffer.teile, waehrung, heute)
+                    if (treffer != null) aus[t.id] = saleOf(t.ts, erloes, treffer.teile, waehrung, heute)
                 }
             }
         }
         return aus
     }
 
-    // Erloes mit dem Kurs vom Verkaufstag, Kaufwert je Posten mit dem Kurs von dessen Kauftag; Ergebnis als Euro-Aequivalent.
-    fun verkauf(ts: Long, erloes: Double, teile: List<Lot>, waehrung: String, heute: Double): Verkauf {
-        val e = erloes * KaufTagKurs.kursFuerKauf(waehrung, ts, heute)
-        val c = teile.sumOf { it.qty * it.price * KaufTagKurs.kursFuerKauf(waehrung, it.ts, heute) }
+    // Proceeds with the rate of the sale day, purchase value per lot with the rate of its purchase day; result as a euro equivalent.
+    fun saleOf(ts: Long, erloes: Double, teile: List<Lot>, waehrung: String, heute: Double): Verkauf {
+        val e = erloes * KaufTagKurs.priceForPurchase(waehrung, ts, heute)
+        val c = teile.sumOf { it.qty * it.price * KaufTagKurs.priceForPurchase(waehrung, it.ts, heute) }
         return Verkauf(e / heute, c / heute)
     }
 
-    // Vorschau eines Verkaufs jetzt (noch nicht gebucht): Posten laut Kostenbasis, Erloes mit dem Kurs von heute. Null, wenn die
-    // Posten nicht zu den Kosten passen oder die Anzeige in Euro steht.
-    fun vorschau(teile: List<Lot>, erloes: Double, kosten: Double, ts: Long): Verkauf? {
+    // Preview of a sale now (not yet booked): lots according to the cost basis, proceeds with today's rate. Null if the
+    // lots do not match the costs or the display is in euros.
+    fun previewOf(teile: List<Lot>, erloes: Double, kosten: Double, ts: Long): Verkauf? {
         val (w, heute) = KaufTagKurs.anzeige()
-        if (w == "EUR" || !KaufTagKurs.hat(w) || !heute.isFinite() || heute <= 0.0) return null
-        if (teile.isEmpty() || kotlin.math.abs(teile.sumOf { it.qty * it.price } - kosten) > tol(kosten)) return null
-        return verkauf(ts, erloes, teile, w, heute)
+        if (w == "EUR" || !KaufTagKurs.hasEntry(w) || !heute.isFinite() || heute <= 0.0) return null
+        if (teile.isEmpty() || kotlin.math.abs(teile.sumOf { it.qty * it.price } - kosten) > tolerance(kosten)) return null
+        return saleOf(ts, erloes, teile, w, heute)
     }
 
-    // Vorschau eines Verkaufs der Position jetzt: Posten laut Kostenbasis-Methode, Buchung tx aus Trading.sell.
-    fun vorschau(pos: app.tryfolio.data.Position, tx: Transaction, methode: KostenbasisMethode): Verkauf? {
+    // Preview of a sale of the position now: lots according to the cost basis method, transaction tx from Trading.sell.
+    fun previewOf(pos: app.tryfolio.data.Position, tx: Transaction, methode: KostenbasisMethode): Verkauf? {
         val erloes = tx.qty * tx.price
-        val ab = Posten.abgang(Posten.von(pos), tx.qty, methode)
-        return vorschau(ab.teile, erloes, erloes - tx.realized, tx.ts)
+        val ab = Posten.lotRemoval(Posten.von(pos), tx.qty, methode)
+        return previewOf(ab.teile, erloes, erloes - tx.realized, tx.ts)
     }
 
-    private fun karte(): Map<String, Verkauf> {
+    private fun cardOf(): Map<String, Verkauf> {
         val (w, heute) = KaufTagKurs.anzeige()
         if (w == "EUR") return emptyMap()
         val liste = quelle()
         val z = zwischen
         val stand = KaufTagKurs.stand
         if (z != null && z.liste === liste && z.waehrung == w && z.heute == heute && z.stand == stand) return z.karte
-        val k = rechnen(liste, w, heute)
+        val k = calculateIt(liste, w, heute)
         zwischen = Zwischen(liste, w, heute, stand, k)
         return k
     }
 
-    // Realisierter Gewinn einer Buchung (Euro-Aequivalent zum Kurs von heute); ohne Eintrag der gebuchte Wert.
-    fun realisiert(tx: Transaction): Double = karte()[tx.id]?.realisiert ?: tx.realized
+    // Realised gain of a transaction (euro equivalent at today's rate); without an entry the booked value.
+    fun realizedVolatility(tx: Transaction): Double = cardOf()[tx.id]?.realisiert ?: tx.realized
 
-    // Verkaufserloes (Stueck mal Preis) wie realisiert; ohne Eintrag der Euro-Wert.
-    fun erloes(tx: Transaction): Double = karte()[tx.id]?.erloes ?: (tx.qty * tx.price)
+    // Sale proceeds (units times price) like realisiert; without an entry the euro value.
+    fun saleProceeds(tx: Transaction): Double = cardOf()[tx.id]?.erloes ?: (tx.qty * tx.price)
 
-    // Kaufwert der verkauften Posten; ohne Eintrag Erloes minus Gewinn, wie in der Buchung.
-    fun kosten(tx: Transaction): Double? = karte()[tx.id]?.kosten
+    // Purchase value of the sold lots; without an entry proceeds minus gain, as in the transaction.
+    fun saleCostValue(tx: Transaction): Double? = cardOf()[tx.id]?.kosten
 
-    // Unterschied zum gebuchten Euro-Ergebnis (Waehrungseffekt), fuer die Steuer-Uebersicht.
-    fun effekt(tx: Transaction): Double = realisiert(tx) - tx.realized
+    // Difference from the booked euro result (currency effect), for the tax overview.
+    fun fxEffect(tx: Transaction): Double = realizedVolatility(tx) - tx.realized
 
-    // Faktor eines Buchungstags: Kurs am Tag ts durch Kurs von heute. Ein Euro-Betrag mal dieser Faktor ist das Euro-Aequivalent zum
-    // Kurs von heute, das Fmt.money mit dem Kurs von heute zurueckrechnet, so dass die Anzeige den Betrag mal Kurs vom Buchungstag zeigt.
-    // 1 in der Euro-Anzeige, ohne Verlauf oder ohne Datum. Alle Anzeigen gebuchter Betraege nehmen diesen einen Faktor.
-    fun faktorAm(ts: Long): Double {
+    // Factor of a transaction day: rate on day ts divided by today's rate. A euro amount times this factor is the euro equivalent at
+    // today's rate, which Fmt.money converts back with today's rate, so that the display shows the amount times the rate of the transaction day.
+    // 1 in the euro display, without history or without date. All displays of booked amounts use this one factor.
+    fun factorOn(ts: Long): Double {
         val (w, heute) = KaufTagKurs.anzeige()
-        return faktorAm(w, heute, ts)
+        return factorOn(w, heute, ts)
     }
 
-    fun faktorAm(waehrung: String, heute: Double, ts: Long): Double {
-        if (waehrung == "EUR" || !KaufTagKurs.hat(waehrung) || !heute.isFinite() || heute <= 0.0) return 1.0
-        return (KaufTagKurs.kursFuerKauf(waehrung, ts, heute) / heute).takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+    fun factorOn(waehrung: String, heute: Double, ts: Long): Double {
+        if (waehrung == "EUR" || !KaufTagKurs.hasEntry(waehrung) || !heute.isFinite() || heute <= 0.0) return 1.0
+        return (KaufTagKurs.priceForPurchase(waehrung, ts, heute) / heute).takeIf { it.isFinite() && it > 0.0 } ?: 1.0
     }
 
-    // Dividende: Faktor, mit dem der Euro-Betrag zum Kurs vom Gutschrifttag statt von heute angezeigt wird.
-    fun dividendenFaktor(tx: Transaction): Double = faktorAm(tx.ts)
+    // Dividend: factor with which the euro amount is shown at the rate of the credit day instead of today.
+    fun dividendFactor(tx: Transaction): Double = factorOn(tx.ts)
 
-    // Gebuchter Euro-Betrag einer Buchung als Euro-Aequivalent zum Kurs vom Buchungstag.
-    fun betrag(tx: Transaction, euro: Double): Double = euro * faktorAm(tx.ts)
+    // Booked euro amount of a transaction as a euro equivalent at the rate of the transaction day.
+    fun amountFor(tx: Transaction, euro: Double): Double = euro * factorOn(tx.ts)
 
-    // Einzahlungen und Auszahlungen mit dem Kurs vom Buchungstag. Was nicht in den Buchungen steht (gekuerzt, Zusammenfuehrung,
-    // Import ohne Buchungen), zaehlt mit dem Kurs von heute. Passen die Buchungen nicht zu den Summen, gilt alles mit heute.
-    fun zahlungen(txs: List<Transaction>, eingezahlt: Double, uebernommen: Double, ausgezahlt: Double, waehrung: String, heute: Double): Zahlungen {
+    // Deposits and withdrawals with the rate of the transaction day. What is not in the transactions (truncated, merge,
+    // import without transactions) counts with today's rate. If the transactions do not match the totals, everything applies with today.
+    fun expectedPayments(txs: List<Transaction>, eingezahlt: Double, uebernommen: Double, ausgezahlt: Double, waehrung: String, heute: Double): Zahlungen {
         val euro = Zahlungen(eingezahlt, uebernommen, ausgezahlt)
-        if (waehrung == "EUR" || !KaufTagKurs.hat(waehrung) || !heute.isFinite() || heute <= 0.0) return euro
-        fun f(ts: Long) = KaufTagKurs.kursFuerKauf(waehrung, ts, heute) / heute
+        if (waehrung == "EUR" || !KaufTagKurs.hasEntry(waehrung) || !heute.isFinite() || heute <= 0.0) return euro
+        fun f(ts: Long) = KaufTagKurs.priceForPurchase(waehrung, ts, heute) / heute
         var dBuch = 0.0; var dEq = 0.0
         var uBuch = 0.0; var uEq = 0.0
         var aBuch = 0.0; var aEq = 0.0
@@ -145,74 +145,74 @@ object VerkaufTagKurs {
                 t.type == TxType.BUY && t.tag == "TRANSFER_IN" && t.qty > 0.0 && t.price > 0.0 -> { val c = t.qty * t.price; uBuch += c; uEq += c * f(t.ts) }
             }
         }
-        fun teil(gesamt: Double, buch: Double, eq: Double): Double =
-            if (!eq.isFinite() || buch > gesamt + tol(gesamt)) gesamt else eq + (gesamt - buch).coerceAtLeast(0.0)
-        return Zahlungen(teil(eingezahlt, dBuch, dEq), teil(uebernommen, uBuch, uEq), teil(ausgezahlt, aBuch, aEq))
+        fun partOf(gesamt: Double, buch: Double, eq: Double): Double =
+            if (!eq.isFinite() || buch > gesamt + tolerance(gesamt)) gesamt else eq + (gesamt - buch).coerceAtLeast(0.0)
+        return Zahlungen(partOf(eingezahlt, dBuch, dEq), partOf(uebernommen, uBuch, uEq), partOf(ausgezahlt, aBuch, aEq))
     }
 
     private class ZwZahlen(val liste: List<Transaction>, val d: Double, val u: Double, val a: Double, val w: String, val heute: Double, val stand: Int, val z: Zahlungen)
     @Volatile private var zwZahlen: ZwZahlen? = null
 
-    // Wie zahlungen, mit der Anzeigewaehrung von KaufTagKurs; zwischengespeichert fuer dieselbe Liste und denselben Stand.
-    fun zahlungen(txs: List<Transaction>, eingezahlt: Double, uebernommen: Double, ausgezahlt: Double): Zahlungen {
+    // Like zahlungen, with the display currency of KaufTagKurs; cached for the same list and the same state.
+    fun expectedPayments(txs: List<Transaction>, eingezahlt: Double, uebernommen: Double, ausgezahlt: Double): Zahlungen {
         val (w, heute) = KaufTagKurs.anzeige()
         if (w == "EUR") return Zahlungen(eingezahlt, uebernommen, ausgezahlt)
         val s = KaufTagKurs.stand
         val c = zwZahlen
         if (c != null && c.liste === txs && c.d == eingezahlt && c.u == uebernommen && c.a == ausgezahlt && c.w == w && c.heute == heute && c.stand == s) return c.z
-        val z = zahlungen(txs, eingezahlt, uebernommen, ausgezahlt, w, heute)
+        val z = expectedPayments(txs, eingezahlt, uebernommen, ausgezahlt, w, heute)
         zwZahlen = ZwZahlen(txs, eingezahlt, uebernommen, ausgezahlt, w, heute, s, z)
         return z
     }
 
-    fun zahlungen(konto: Account): Zahlungen = zahlungen(konto.transactions, konto.deposited, konto.transferredIn, konto.withdrawn)
+    fun expectedPayments(konto: Account): Zahlungen = expectedPayments(konto.transactions, konto.deposited, konto.transferredIn, konto.withdrawn)
 
-    // Gewinne des Jahres in der Steuer-Uebersicht: gebuchter Euro-Stand der Gewinnzeile, die nur Gewinne summiert (Verluste gehen
-    // in den Verlusttopf), und je Verkauf der Unterschied zwischen dem Gewinn in der Anzeigewaehrung (Kurs des Verkaufstags minus
-    // Kurs der Kauftage) und dem gebuchten. Ein Verkauf mit Gewinn in Euro und Verlust in Dollar zaehlt in Dollar nicht mit, und
-    // umgekehrt. filter waehlt die Verkaeufe, die die Zeile zaehlt (Deutschland: Aktien, andere Laender: alle Verkaeufe).
-    fun gewinneAnzeige(gebucht: Double, txs: List<Transaction>, filter: (Transaction) -> Boolean): Double =
+    // Gains of the year in the tax overview: booked euro state of the gain row, which sums only gains (losses go
+    // into the loss pot), and per sale the difference between the gain in the display currency (rate of the sale day minus
+    // rate of the purchase days) and the booked one. A sale with a gain in euros and a loss in dollars does not count in dollars, and
+    // vice versa. filter selects the sales the row counts (Germany: stocks, other countries: all sales).
+    fun displayGains(gebucht: Double, txs: List<Transaction>, filter: (Transaction) -> Boolean): Double =
         gebucht + txs.filter { it.type == TxType.SELL && it.derivative == null && filter(it) }
-            .sumOf { maxOf(realisiert(it), 0.0) - maxOf(it.realized, 0.0) }
+            .sumOf { maxOf(realizedVolatility(it), 0.0) - maxOf(it.realized, 0.0) }
 
-    // Verlusttopf in der Anzeigewaehrung: gebuchter Euro-Stand, dazu je Verkauf des Jahres der Unterschied zwischen dem Ergebnis in der
-    // Anzeigewaehrung und dem gebuchten. Die Verkaeufe laufen in Zeitfolge durch denselben Topf wie in Tax: ein Verlust fuellt ihn, ein
-    // Gewinn leert ihn bis null. Der Anfangsstand (Vortrag aus frueheren Jahren) folgt aus dem gebuchten Stand. In Euro gleich.
-    fun topfAnzeige(gebucht: Double, txs: List<Transaction>, filter: (Transaction) -> Boolean): Double {
+    // Loss pot in the display currency: booked euro state, plus per sale of the year the difference between the result in the
+    // display currency and the booked one. The sales run in time order through the same pot as in Tax: a loss fills it, a
+    // gain empties it down to zero. The opening state (carry-forward from earlier years) follows from the booked state. Same in euros.
+    fun displayLossPot(gebucht: Double, txs: List<Transaction>, filter: (Transaction) -> Boolean): Double {
         val s = txs.filter { it.type == TxType.SELL && it.derivative == null && filter(it) }.sortedBy { it.ts }
-        if (s.isEmpty() || s.all { realisiert(it) == it.realized }) return gebucht
-        fun lauf(p0: Double, w: (Transaction) -> Double): Double {
+        if (s.isEmpty() || s.all { realizedVolatility(it) == it.realized }) return gebucht
+        fun runOnce(p0: Double, w: (Transaction) -> Double): Double {
             var p = p0
             for (t in s) { val v = w(t); p = if (v < 0.0) p - v else p - minOf(p, v) }
             return p
         }
-        val p0 = maxOf(0.0, gebucht - lauf(0.0) { it.realized })
-        return maxOf(0.0, gebucht + lauf(p0) { realisiert(it) } - lauf(p0) { it.realized })
+        val p0 = maxOf(0.0, gebucht - runOnce(0.0) { it.realized })
+        return maxOf(0.0, gebucht + runOnce(p0) { realizedVolatility(it) } - runOnce(p0) { it.realized })
     }
 
-    // Deutschland: Topf der Aktien (Aktienverkaeufe des Jahres) und der uebrigen Verkaeufe.
-    fun aktientopfAnzeige(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
-        topfAnzeige(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) == app.tryfolio.data.AssetType.STOCK }
+    // Germany: pot of the stocks (stock sales of the year) and of the other sales.
+    fun displayStockPot(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
+        displayLossPot(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) == app.tryfolio.data.AssetType.STOCK }
 
-    fun sonstigertopfAnzeige(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
-        topfAnzeige(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) != app.tryfolio.data.AssetType.STOCK }
+    fun displayOtherPot(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
+        displayLossPot(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) != app.tryfolio.data.AssetType.STOCK }
 
-    // Deutschland: nur Aktien des Jahres.
-    fun aktiengewinneAnzeige(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
-        gewinneAnzeige(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) == app.tryfolio.data.AssetType.STOCK }
+    // Germany: only stocks of the year.
+    fun displayStockGains(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double =
+        displayGains(gebucht, txs) { imJahr(it.ts) && app.tryfolio.market.Symbols.typeOf(it.symbol) == app.tryfolio.data.AssetType.STOCK }
 
-    // Ertraege des Jahres (Dividenden, Zinsen): gebuchter Stand mal der mit dem Brutto gewichtete mittlere Faktor der Gutschrifttage.
-    fun ertraegeAnzeige(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double {
+    // Income of the year (dividends, interest): booked state times the mean factor of the credit days weighted by gross amount.
+    fun displayIncome(gebucht: Double, txs: List<Transaction>, imJahr: (Long) -> Boolean): Double {
         var brutto = 0.0; var gewichtet = 0.0
         for (t in txs) {
             if ((t.type != TxType.DIVIDEND && t.type != TxType.INTEREST) || !imJahr(t.ts)) continue
             val b = t.amount + t.tax
             if (b <= 0.0 || !b.isFinite()) continue
-            brutto += b; gewichtet += b * faktorAm(t.ts)
+            brutto += b; gewichtet += b * factorOn(t.ts)
         }
         return if (brutto > 0.0) gebucht * (gewichtet / brutto) else gebucht
     }
 
-    // Einbehaltene Steuern der Buchungen des Jahres, jede mit dem Kurs ihres Tages.
-    fun steuernAnzeige(txs: List<Transaction>, imJahr: (Long) -> Boolean): Double = txs.filter { imJahr(it.ts) }.sumOf { it.tax * faktorAm(it.ts) }
+    // Withheld taxes of the year's transactions, each with the rate of its day.
+    fun displayTaxes(txs: List<Transaction>, imJahr: (Long) -> Boolean): Double = txs.filter { imJahr(it.ts) }.sumOf { it.tax * factorOn(it.ts) }
 }

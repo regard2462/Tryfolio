@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Bereinigt offensichtliche OCR-Fehler in den gelesenen Namen. Grundlage ist ein Wortschatz aus den vorhandenen
-Zuordnungen (Namen im selben Maklerstil) und den Namen aller Papiermeldungen selbst. Ein unbekanntes Wort wird nur
-ersetzt, wenn ein bekanntes Wort sehr nahe liegt: typische Verwechslungen (I/L/1, O/0, U fuer LI, RN fuer M ...)
-kosten wenig, echte Buchstabentausche viel. Ein sauber gelesenes Wort aus Grossbuchstaben (etwa AUTONATION) bleibt,
-wenn es nur ueber einen echten Tausch zu einem anderen Wort passt. Nachbarwoerter, die in bekannten Namen zusammen
-vorkommen, entscheiden zwischen gleich nahen Kandidaten. Zusammengewachsene lange Woerter werden getrennt, wenn
-beide Teile bekannt sind. Woerter mit Ziffern und Kuerzel hinter „ - “ bleiben unveraendert.
-Aufruf: python -I namen.py <meldungen.json> <cache-ordner> <zuordnung.json> <namen-hand.json> <ziel.json> [<hand.json>]
-Mit hand.json werden Namen mit unbekannten Woertern zusaetzlich an gepruefte Namen (Handpruefung) und haeufig
-sauber gelesene Namen angeglichen, wenn genau ein solcher Name sehr aehnlich ist (siehe angleichen).
-Schreibt {"<id>/<seite>/<zeile>": bereinigter Name}; je Zeile wird unter den OCR-Lesarten (Spaltenstreifen,
-Zellenblaetter) die mit den meisten bekannten Woertern gewaehlt."""
+"""Cleans up obvious OCR errors in the read names. The basis is a vocabulary from the existing
+mappings (names in the same broker style) and the names of all paper filings themselves. An unknown word is only
+replaced if a known word is very close: typical confusions (I/L/1, O/0, U for LI, RN for M ...)
+cost little, real letter swaps a lot. A cleanly read word in capitals (such as AUTONATION) stays
+if it only matches another word via a real swap. Neighboring words that occur together in known names
+decide between equally close candidates. Long words that have grown together are split if
+both parts are known. Words with digits and tickers after „ - “ remain unchanged.
+Invocation: python -I namen.py <meldungen.json> <cache-ordner> <zuordnung.json> <namen-hand.json> <ziel.json> [<hand.json>]
+With hand.json, names with unknown words are additionally aligned to checked names (manual check) and frequently
+cleanly read names, if exactly one such name is very similar (see angleichen).
+Writes {"<id>/<seite>/<zeile>": cleaned name}; per row, among the OCR readings (column strips,
+cell sheets), the one with the most known words is chosen."""
 import collections
 import difflib
 import json
@@ -40,8 +40,8 @@ WORT = re.compile(r"[A-Z0-9&'\-" + UNBEKANNT + "]+")
 
 
 def kosten(a, b, streng=False):
-    """Gewichteter Abstand zweier Woerter (Grossbuchstaben). Ein Zeichen am Wortanfang zu viel (Rahmenrest) kostet
-    0,5, Satzzeichen zu viel 0,3, ein unlesbares Zeichen passt zu jedem Buchstaben."""
+    """Weighted distance of two words (capital letters). One character too many at the start of a word (frame remnant) costs
+    0.5, punctuation too many 0.3, an unreadable character matches any letter."""
     n, m = len(a), len(b)
     INF = 99.0
     d = [[INF] * (m + 1) for _ in range(n + 1)]
@@ -93,7 +93,7 @@ def kern_teile(tok):
 
 
 def sauber(kern):
-    """Wort ohne Anzeichen eines Lesefehlers: nur Grossbuchstaben (oder nur Kleinbuchstaben nach dem ersten)."""
+    """Word without signs of a reading error: only capitals (or only lowercase after the first)."""
     return bool(re.fullmatch(r"[A-Z][A-Z&'\-]*", kern) or re.fullmatch(r"[A-Z][a-z&'\-]+", kern))
 
 
@@ -106,16 +106,16 @@ class Wortschatz:
         self.anzahl.update(fremd)
         self.anzahl.update(eigen)
         self.paare = paare
-        # Die Zuordnungen stammen teils selbst aus gescannten Meldungen: Woerter, die dort mindestens zweimal
-        # vorkommen, gelten als sicher (bekannt); einmalige sind nur Kandidaten (schwach).
+        # The mappings partly come from scanned filings themselves: words that occur at least twice there
+        # count as certain (bekannt); single ones are only candidates (schwach).
         self.bekannt = set(w for w in fremd if len(w) >= 2 and fremd[w] >= 2)
         self.schwach = set(w for w in fremd if len(w) >= 2 and fremd[w] < 2)
         self.fremd_anzahl = dict(fremd)
         nach_laenge = collections.defaultdict(list)
         for w in self.bekannt | self.schwach:
             nach_laenge[len(w)].append(w)
-        # eigene Woerter gelten als bekannt, wenn sie oft gleich gelesen werden und kein Wort der Zuordnungen
-        # (oder ein viel haeufigeres eigenes) ganz nahe liegt
+        # own words count as known if they are often read the same way and no word of the mappings
+        # (or a much more frequent own one) is very close
         for w, k in sorted(eigen.items(), key=lambda kv: -kv[1]):
             if w in self.bekannt or w in self.schwach or k < 4 or not re.fullmatch(r"[A-Z&'\-]+", w):
                 continue
@@ -163,7 +163,7 @@ class Wortschatz:
 
     def _bester(self, w, vor, nach, streng):
         if w in self.schwach:
-            # einmal in den Zuordnungen: nur durch ein sicheres, haeufigeres Wort in Verwechslungsnaehe ersetzen
+            # once in the mappings: replace only by a certain, more frequent word within confusion range
             kand = [(c, x) for c, x in self.kandidaten(w, 0.4, True)
                     if x in self.bekannt and self.fremd_anzahl.get(x, 0) >= 2 * self.fremd_anzahl.get(w, 0)]
             return min(kand)[1] if len(kand) == 1 else None
@@ -190,21 +190,21 @@ class Wortschatz:
         return wert[0][2]
 
     def name(self, roh):
-        # Umlaute und Akzente der deutschen OCR-Sprache zurueck in Grundbuchstaben
+        # Umlauts and accents of the German OCR language back to base letters
         n = unicodedata.normalize("NFKD", roh.replace("ß", "SS"))
         n = "".join(ch for ch in n if not unicodedata.combining(ch))
-        # typische Fremdzeichen der OCR: Punkte und Striche in ASCII, alles andere als unlesbares Zeichen
+        # typical foreign characters of the OCR: dots and strokes to ASCII, everything else as an unreadable character
         n = n.translate(FREMD)
         n = "".join(ch if ord(ch) < 128 else UNBEKANNT for ch in n)
         n = re.sub(r"\s+", " ", n.strip())
         n = re.sub(r"^[\[\]|!Il1i:;.,'`]\s+(?=\S{3,})", "", n)
-        # CLASS-Zusatz in seinen Lesarten
+        # CLASS suffix in its readings
         n = re.sub(r"(?i)\b\S{0,3}[AU" + UNBEKANNT + r"][S5$]{2}\s?([ABC])$", r"CLASS \1", n)
         n = re.sub(r"(?i)(CMN|INC\.?|CORP\.?)\s+(?!CMN)\S{1,3}\s+[AU" + UNBEKANNT + r"]?[S5$G]{2}\s?([ABC])$",
                    r"\1 CLASS \2", n)
         n = re.sub(r"(?i)\bCLASS([ABC])\b", r"CLASS \1", n)
         n = re.sub(r"(?i)\bCLAS ([ABC])$", r"CLASS \1", n)
-        # „INC“ mit verlesenem I („'NC“, „(NC“, „[NC“, „$NC“) und „NC“ vor den Maklerzusaetzen
+        # „INC“ with misread I („'NC“, „(NC“, „[NC“, „$NC“) and „NC“ before the broker suffixes
         n = re.sub(r"(?<=\S)\s[(\[{'$)|!]NC\b\.?", " INC", n)
         n = re.sub(r"(?<=\s)[Il1|]\s+NC\b", "INC", n)
         n = re.sub(r"(?<=\s)NC\.?(?=\s+(CMN|COM|CLASS|AVIN|CL)\b)", "INC", n)
@@ -258,7 +258,7 @@ class Wortschatz:
 
 
 def guete(ws, name):
-    """Wertung einer Lesart: bekannte Woerter zaehlen positiv, unbekannte und fremde Zeichen negativ."""
+    """Score of a reading: known words count positive, unknown ones and foreign characters negative."""
     p = 0.0
     for w in woerter(name):
         if w in ws.bekannt or w in ws.schwach or any(ch.isdigit() for ch in w):
@@ -270,8 +270,8 @@ def guete(ws, name):
 
 
 def anderes_wort(ws, b, h):
-    """True, wenn die Angleichung von b an h ein echtes Wort der Zuordnungen durch ein anderes ersetzt (MSCI zu
-    MKS) oder die Aktienklasse aendert (CL A zu CL C); solche Lesarten bleiben, wie sie sind."""
+    """True if aligning b to h replaces a real word of the mappings by another one (MSCI to
+    MKS) or changes the share class (CL A to CL C); such readings stay as they are."""
     wb, wh = [w.upper() for w in woerter(b)], [w.upper() for w in woerter(h)]
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, wb, wh).get_opcodes():
         if op == "equal":
@@ -281,11 +281,11 @@ def anderes_wort(ws, b, h):
             continue
         if any(w in ("A", "B", "C") for w in alt) and any(w in ("A", "B", "C") for w in neu):
             return True
-        # ein gelesenes „&“ ist fast nie ein Lesefehler, ein „A“ an seiner Stelle oft (SS&C, nicht SSAC)
+        # a read „&“ is almost never a reading error, an „A“ in its place often is (SS&C, not SSAC)
         if any("&" in w and len(w) <= 5 for w in alt) and "&" not in "".join(neu):
             return True
-        # echtes Wort: in den Zuordnungen oder in mindestens zwei Zeilen gelesen (einmalige Lesungen sind meist
-        # OCR-Fehler und duerfen angeglichen werden)
+        # real word: in the mappings or read in at least two rows (one-off readings are mostly
+        # OCR errors and may be aligned)
         if any(len(w) >= 3 and w.isalpha() and ws.anzahl.get(w, 0) >= 2 for w in alt):
             k = kosten("".join(alt), "".join(neu))
             if k >= 2.5 and k >= 0.5 * len("".join(neu)):
@@ -298,14 +298,14 @@ def _normname(n):
 
 
 def _ziffern(n):
-    """Reine Zahlwoerter eines Namens (Ziffern in gemischten Woertern sind oft Lesefehler)."""
+    """Pure number words of a name (digits in mixed words are often reading errors)."""
     return [w for w in _normname(n).split() if w.isdigit()]
 
 
 def angleichen(aus, ziele, ws):
-    """Namen mit unbekannten Woertern an einen Zielnamen angleichen, wenn: gleiche Zahlwoerter, alle bekannten
-    Woerter und alle Einzelbuchstaben des Namens kommen im Ziel vor, Aehnlichkeit (difflib) ab 0,85 und der
-    zweitbeste Zielname liegt mindestens 0,05 darunter."""
+    """Align names with unknown words to a target name if: same number words, all known
+    words and all single letters of the name occur in the target, similarity (difflib) 0.85 or more and the
+    second best target name is at least 0.05 below."""
     ziel_info = []
     for t in ziele:
         nt = _normname(t)
@@ -364,7 +364,7 @@ def main():
                         fremd[w] += 1
                 for a, b in zip(ws, ws[1:]):
                     paare[(a, b)] += 1
-    # Fachwoerter der Maklertabellen
+    # Technical terms of the broker tables
     for w in ("CMN", "CLASS", "LINKED", "BASKET", "INDICES", "HYBRID", "PERPETUAL", "USD", "FLEX", "EURO", "EXP",
               "CALL", "PUT", "INDEX", "ADR", "SPONSORED", "REIT", "VOTING", "DELAWARE", "THE", "OF", "AND", "TO",
               "COMMON", "STOCK", "PLC", "INC", "CORP", "CORPORATION", "COMPANY", "INCORPORATED", "HOLDINGS", "LTD",
@@ -404,7 +404,7 @@ def main():
             continue
         werte = [(guete(ws, sauber_von[n]), -i, sauber_von[n]) for i, n in enumerate(kand)]
         gewaehlt[schl] = max(werte)[2]
-    # ganze Namen: seltene Lesart nahe an einer haeufigen, gleiche Ziffern
+    # whole names: rare reading close to a frequent one, same digits
     zaehl = collections.Counter(gewaehlt.values())
     haeufig = sorted((n for n, k in zaehl.items() if k >= 3), key=lambda n: -zaehl[n])
     haeufig = [h for h in haeufig if all(w in ws.bekannt or any(ch.isdigit() for ch in w) for w in woerter(h))]
@@ -440,12 +440,12 @@ def main():
         angeglichen = angleichen(aus, ziele, ws)
         print("an gepruefte oder haeufige Namen angeglichen:", angeglichen)
     json.dump(aus, open(sys.argv[5], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
-    # Protokoll der Angleichungen ganzer Namen (gewaehlte Lesart -> Ergebnis) zur Durchsicht
+    # Log of the alignments of whole names (chosen reading -> result) for review
     protokoll = {schl: [gewaehlt[schl], n] for schl, n in aus.items() if n != gewaehlt[schl]}
     json.dump(protokoll, open(os.path.splitext(sys.argv[5])[0] + "-angeglichen.json", "w", encoding="utf-8"),
               ensure_ascii=False, indent=0)
-    # Anteil bekannter Woerter je Name (Woerter ab zwei Zeichen; Woerter mit Ziffern zaehlen als bekannt);
-    # zusammen.py legt Namen unter 0,6 zur Pruefung vor
+    # Share of known words per name (words of two characters or more; words with digits count as known);
+    # zusammen.py presents names below 0.6 for checking
     anteil = {}
     for schl, n in aus.items():
         ws_n = [w for w in woerter(n) if len(w) >= 2]

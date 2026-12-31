@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Baut assets/lernen/ipo.json aus den Tabellen von Jay R. Ritter (University of Florida, IPO Data).
+"""Builds assets/lernen/ipo.json from the tables of Jay R. Ritter (University of Florida, IPO Data).
 
-Eingaben (PDF, von https://site.warrington.ufl.edu/ritter/ipo-data/ geladen):
-  IPOs-Underpricing.pdf               Tabelle 1a: Anzahl, mittlere Rendite am ersten Tag, Anteil mit Verlust am ersten Tag
-  IPOs-long-run-returns-on-IPOs.pdf   Tabelle 19: Anzahl, erster Tag, ein Jahr, drei Jahre (ab erstem Schluss, gegen den Markt)
-Ausgabe je Jahr: n, t1 (Mittel erster Tag, %), neg (Anteil unter Ausgabepreis am ersten Tag, %), j1 (Mittel ein Jahr, %),
-j3 (Mittel drei Jahre, %), m3 (drei Jahre minus Markt, %); fehlende Werte fehlen.
+Inputs (PDF, downloaded from https://site.warrington.ufl.edu/ritter/ipo-data/):
+  IPOs-Underpricing.pdf               Table 1a: count, mean first-day return, share with a loss on the first day
+  IPOs-long-run-returns-on-IPOs.pdf   Table 19: count, first day, one year, three years (from first close, against the market)
+Output per year: n, t1 (mean first day, %), neg (share below offer price on the first day, %), j1 (mean one year, %),
+j3 (mean three years, %), m3 (three years minus market, %); missing values are absent.
 
-Aufruf: python -I ipo_ritter.py <Underpricing.pdf> <long-run.pdf> <ziel.json>
+Invocation: python -I ipo_ritter.py <Underpricing.pdf> <long-run.pdf> <ziel.json>
 """
 import json
 import re

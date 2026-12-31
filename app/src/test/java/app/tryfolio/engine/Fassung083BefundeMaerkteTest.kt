@@ -9,7 +9,7 @@ import app.tryfolio.engine.Wirkungskette.ZeilenArt
 import app.tryfolio.market.MarketApi
 import app.tryfolio.market.NasdaqKalender.Wirtschaftstermin
 import app.tryfolio.market.YahooBranche
-import app.tryfolio.ui.weltRaumFarbIndex
+import app.tryfolio.ui.worldRegionColorIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -17,15 +17,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0.83] Gezielte Pruefungen fuer die B3-Befunde 6 bis 12 (Maerkte, Branchen, Laender).
+// [0.83] targeted checks for the B3 findings 6 to 12 (markets, industries, countries).
 class Fassung083BefundeMaerkteTest {
 
     private val tag = LocalDate.of(2026, 11, 6)
 
-    private fun termin(land: String, name: String, ist: String, erw: String, vor: String? = null) =
+    private fun dateOfEvent(land: String, name: String, ist: String, erw: String, vor: String? = null) =
         Wirtschaftstermin(tag.toEpochDay(), 8 * 60 + 30, land, name, ist, erw, vor)
 
-    private fun kerzen(tg: LocalDate, davor: Double, danach: Double): List<Candle> {
+    private fun candlesFor(tg: LocalDate, davor: Double, danach: Double): List<Candle> {
         val ms = tg.toEpochDay() * 86_400_000L + 14 * 3_600_000L
         return listOf(
             Candle(ms - 2 * 86_400_000L, davor, davor, davor, davor),
@@ -34,37 +34,37 @@ class Fassung083BefundeMaerkteTest {
         )
     }
 
-    private fun kurse(v: Map<String, Pair<Double, Double>>) = v.mapValues { (_, p) -> kerzen(tag, p.first, p.second) }
+    private fun pricesOf(v: Map<String, Pair<Double, Double>>) = v.mapValues { (_, p) -> candlesFor(tag, p.first, p.second) }
 
-    // Befund 6a: Gemischte Euro-Meldungen (z. B. Frankreich + Deutschland) zeigen "Euro Zone" statt "France"
+    // finding 6a: mixed euro news (e.g. France + Germany) show "Euro Zone" instead of "France"
     @Test
-    fun wirkungsketteAnzeigeLandBeiGemischtemEuroraum() {
-        val gemischt = Wirkungskette.aussage(
+    fun impactChainDisplayCountryForMixedEuroArea() {
+        val gemischt = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.EURO,
             listOf(
-                termin("France", "French GDP", "0.5%", "0.2%"),
-                termin("Germany", "HCOB Germany Composite PMI", "52.0", "50.5"),
+                dateOfEvent("France", "French GDP", "0.5%", "0.2%"),
+                dateOfEvent("Germany", "HCOB Germany Composite PMI", "52.0", "50.5"),
             ),
         )!!
         assertEquals("France", gemischt.kopf!!.land)
-        assertEquals("Euro Zone", Wirkungskette.anzeigeLand(gemischt))
+        assertEquals("Euro Zone", Wirkungskette.statementCountry(gemischt))
 
-        val nurDe = Wirkungskette.aussage(
+        val nurDe = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.EURO,
-            listOf(termin("Germany", "HCOB Germany Composite PMI", "52.0", "50.5")),
+            listOf(dateOfEvent("Germany", "HCOB Germany Composite PMI", "52.0", "50.5")),
         )!!
-        assertEquals("Germany", Wirkungskette.anzeigeLand(nurDe))
+        assertEquals("Germany", Wirkungskette.statementCountry(nurDe))
     }
 
-    // Befund 6b: Kein Urteil.PASST bei deutlichem absolutem Gegenlauf der Sektoren oder breiten Indizes
+    // finding 6b: no Urteil.PASST on clear absolute counter-movement of the sectors or broad indices
     @Test
-    fun wirkungsketteKeinPasstBeiAbsolutemGegenlauf() {
-        val stark = Wirkungskette.aussage(
+    fun impactChainNoFitOnAbsoluteCounterMove() {
+        val stark = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.US,
-            listOf(termin("United States", "Nonfarm Payrolls", "165K", "65K", "60K")),
+            listOf(dateOfEvent("United States", "Nonfarm Payrolls", "165K", "65K", "60K")),
         )!!
-        // S&P 500 faellt -2,5 %, gestuetzte Sektoren fallen ebenfalls deutlich (-1,5 % / -1,6 %), sind aber relativ zum S&P 500 besser
-        val k = kurse(
+        // S&P 500 falls -2.5 %, supported sectors also fall clearly (-1.5 % / -1.6 %), but are better relative to the S&P 500
+        val k = pricesOf(
             mapOf(
                 "^TNX" to (4.80 to 4.86),
                 "DX-Y.NYB" to (101.0 to 101.4),
@@ -79,15 +79,15 @@ class Fassung083BefundeMaerkteTest {
                 "XLI" to (100.0 to 98.4),
             ),
         )
-        val r = Wirkungskette.reaktion(stark, k)
+        val r = Wirkungskette.marketReaction(stark, k)
         assertEquals(Urteil.GEMISCHT, r.urteil)
 
-        // Rein positive Kette (niedrige Inflation): breite Indizes fallen deutlich -> kein PASST
-        val inflationNiedrig = Wirkungskette.aussage(
+        // purely positive chain (low inflation): broad indices fall clearly -> no PASST
+        val inflationNiedrig = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.US,
-            listOf(termin("United States", "Core CPI", "0.1%", "0.3%", "0.3%")),
+            listOf(dateOfEvent("United States", "Core CPI", "0.1%", "0.3%", "0.3%")),
         )!!
-        val kFall = kurse(
+        val kFall = pricesOf(
             mapOf(
                 "^TNX" to (4.80 to 4.72),
                 "DX-Y.NYB" to (101.0 to 100.5),
@@ -96,62 +96,62 @@ class Fassung083BefundeMaerkteTest {
                 "^RUT" to (100.0 to 98.8),
             ),
         )
-        assertEquals(Urteil.GEMISCHT, Wirkungskette.reaktion(inflationNiedrig, kFall).urteil)
+        assertEquals(Urteil.GEMISCHT, Wirkungskette.marketReaction(inflationNiedrig, kFall).urteil)
     }
 
-    // Befund 6c: ^RUT erscheint nicht doppelt als Index "Russell 2000" und Sektor "Small Caps"
+    // finding 6c: ^RUT does not appear twice as index "Russell 2000" and sector "Small Caps"
     @Test
-    fun wirkungsketteKeineRutDoppelung() {
-        val stark = Wirkungskette.aussage(
+    fun impactChainNoRutDuplication() {
+        val stark = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.US,
-            listOf(termin("United States", "Nonfarm Payrolls", "165K", "65K", "60K")),
+            listOf(dateOfEvent("United States", "Nonfarm Payrolls", "165K", "65K", "60K")),
         )!!
-        val k = kurse(
+        val k = pricesOf(
             mapOf(
                 "^GSPC" to (100.0 to 100.5),
                 "^NDX" to (100.0 to 100.2),
                 "^RUT" to (100.0 to 99.5),
             ),
         )
-        val r = Wirkungskette.reaktion(stark, k)
+        val r = Wirkungskette.marketReaction(stark, k)
         assertTrue(r.zeilen.any { it.art == ZeilenArt.SEKTOR && it.schluessel == "KLEINWERTE" })
         assertFalse(r.zeilen.any { it.art == ZeilenArt.INDEX && it.schluessel == "^RUT" })
 
-        // Bei einer Kette ohne KLEINWERTE (z. B. SCHWACH) bleibt ^RUT als Index sichtbar
-        val schwach = Wirkungskette.aussage(
+        // in a chain without KLEINWERTE (e.g. SCHWACH) ^RUT stays visible as an index
+        val schwach = Wirkungskette.statementOf(
             tag.toEpochDay(), Region.US,
-            listOf(termin("United States", "Nonfarm Payrolls", "20K", "65K", "60K")),
+            listOf(dateOfEvent("United States", "Nonfarm Payrolls", "20K", "65K", "60K")),
         )!!
-        val rSchwach = Wirkungskette.reaktion(schwach, k)
+        val rSchwach = Wirkungskette.marketReaction(schwach, k)
         assertFalse(rSchwach.zeilen.any { it.art == ZeilenArt.SEKTOR && it.schluessel == "KLEINWERTE" })
         assertTrue(rSchwach.zeilen.any { it.art == ZeilenArt.INDEX && it.schluessel == "^RUT" })
     }
 
-    // Befund 8: Reddit-Ausschlussliste enthaelt DTE und AM
+    // finding 8: Reddit exclusion list contains DTE and AM
     @Test
-    fun apeKeinWertEnthaeltDteUndAm() {
+    fun noApeStockContainsDteAndAm() {
         val liste = MarketApi().APE_KEIN_WERT
         assertTrue("DTE" in liste)
         assertTrue("AM" in liste)
     }
 
-    // Befund 10: Stabile Farbzuordnung nach Wirtschaftsraum-Code statt Listenindex
+    // finding 10: stable color assignment by economic area code instead of list index
     @Test
-    fun weltRaumFarbIndexIstStabil() {
-        val usa = weltRaumFarbIndex("USA", fallback = 0)
-        val ind = weltRaumFarbIndex("IND", fallback = 0)
+    fun worldRegionColorIndexIsStable() {
+        val usa = worldRegionColorIndex("USA", fallback = 0)
+        val ind = worldRegionColorIndex("IND", fallback = 0)
         assertNotEquals(usa, ind)
-        assertEquals(usa, weltRaumFarbIndex("USA", fallback = 4))
-        assertEquals(ind, weltRaumFarbIndex("IND", fallback = 4))
-        assertEquals(weltRaumFarbIndex("CHN", fallback = 9), weltRaumFarbIndex("CHN", fallback = 1))
+        assertEquals(usa, worldRegionColorIndex("USA", fallback = 4))
+        assertEquals(ind, worldRegionColorIndex("IND", fallback = 4))
+        assertEquals(worldRegionColorIndex("CHN", fallback = 9), worldRegionColorIndex("CHN", fallback = 1))
     }
 
-    // Befund 11: Doppelte Fondsklassen mit abgeschnittenem oder ausgeschriebenem Anteilsklassen-Anhang werden dedupliziert
+    // finding 11: duplicate fund classes with truncated or spelled-out share class suffix are deduplicated
     @Test
-    fun yahooBrancheDedupliziertFondsklassen() {
-        assertEquals("Fidelity Advisor OTC Fund", YahooBranche.fondsBasisName("Fidelity Advisor OTC Fund - Cla"))
-        assertEquals("Fidelity Advisor OTC Fund", YahooBranche.fondsBasisName("Fidelity Advisor OTC Fund - Class I"))
-        assertEquals("Vanguard Tech Index Fund", YahooBranche.fondsBasisName("Vanguard Tech Index Fund Admiral Shares"))
+    fun yahooIndustryDeduplicatesFundClasses() {
+        assertEquals("Fidelity Advisor OTC Fund", YahooBranche.fundBaseName("Fidelity Advisor OTC Fund - Cla"))
+        assertEquals("Fidelity Advisor OTC Fund", YahooBranche.fundBaseName("Fidelity Advisor OTC Fund - Class I"))
+        assertEquals("Vanguard Tech Index Fund", YahooBranche.fundBaseName("Vanguard Tech Index Fund Admiral Shares"))
 
         val body = """{"data":{"name":"Technology","topCompanies":[{"symbol":"AAPL","name":"Apple Inc.","marketWeight":{"raw":0.20}}],
             "industries":[],"topETFs":[],"topMutualFunds":[
@@ -160,31 +160,31 @@ class Fassung083BefundeMaerkteTest {
                 {"symbol":"FOCIX","name":"Fidelity Advisor OTC Fund - Class I"},
                 {"symbol":"FSPTX","name":"Fidelity Select Technology Portfolio"}
             ]}}"""
-        val blatt = YahooBranche.lesen(body)!!
+        val blatt = YahooBranche.readFrom(body)!!
         assertEquals(listOf("Fidelity Advisor OTC Fund", "Fidelity Select Technology Portfolio"), blatt.fonds.map { it.name })
         assertEquals(listOf("FOCPX", "FSPTX"), blatt.fonds.map { it.symbol })
     }
 
-    // Befund 12: Niedrige politische Stabilitaet (WGI PV < 50, z. B. USA = 34) senkt Sicherheit unter 100, solange sie nicht
-    // schon in der Regierungsfuehrung steht (dort zaehlt PV mit, ab drei WGI-Werten)
+    // finding 12: low political stability (WGI PV < 50, e.g. USA = 34) lowers safety below 100, unless it
+    // is already in the governance (PV counts there, from three WGI values on)
     @Test
-    fun globusGesamtSicherheitBeruecksichtigtPolitischeStabilitaet() {
+    fun globeOverallSafetyIncludesPoliticalStability() {
         val d = Imf.Datensatz(0L, mapOf(Imf.BIP_KOPF_KKP to mapOf("USA" to mapOf(2026 to 85000.0))), 3)
         val zusatzUsa = GlobusGesamt.Zusatz(
             wgi = mapOf("PV" to 34.0),
             sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0),
         )
-        val siUsa = GlobusGesamt.bereiche(d, "USA", 2026, zusatzUsa).first { it.bereich == Bereich.SICHERHEIT }
+        val siUsa = GlobusGesamt.countryCategories(d, "USA", 2026, zusatzUsa).first { it.bereich == Bereich.SICHERHEIT }
         assertEquals(92.0, siUsa.punkte, 1e-9)
         assertTrue(siUsa.zutaten.any { it.art == Art.WGI && it.kennung == "PV" })
-        assertEquals(8, GlobusGesamt.abzugVon(siUsa.zutaten.first { it.art == Art.WGI }))
+        assertEquals(8, GlobusGesamt.deductionOf(siUsa.zutaten.first { it.art == Art.WGI }))
 
-        // Oberhalb des Medians (z. B. PV = 60) bleibt Sicherheit bei 100 ohne Abzuege
+        // above the median (e.g. PV = 60) safety stays at 100 without deductions
         val zusatzStabil = GlobusGesamt.Zusatz(
             wgi = mapOf("PV" to 60.0, "GE" to 80.0, "RL" to 85.0),
             sicherheit = GlobusGesamt.Sicherheit(0, 0, 0, 0),
         )
-        val siStabil = GlobusGesamt.bereiche(d, "USA", 2026, zusatzStabil).first { it.bereich == Bereich.SICHERHEIT }
+        val siStabil = GlobusGesamt.countryCategories(d, "USA", 2026, zusatzStabil).first { it.bereich == Bereich.SICHERHEIT }
         assertEquals(100.0, siStabil.punkte, 1e-9)
         assertEquals(listOf(Art.KEINE_ABZUEGE), siStabil.zutaten.map { it.art })
     }

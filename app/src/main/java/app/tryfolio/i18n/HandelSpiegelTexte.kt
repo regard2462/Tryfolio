@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Hinweis im Handelsabschnitt des Laenderblatts, wenn die Zahlen aus den Importen der Partnerlaender stammen.
+// Note in the trade section of the country sheet when the figures come from the imports of the partner countries.
 internal object HandelSpiegelTexte {
 
     private const val DE = "Gespiegelt aus Partnerdaten. Das Land meldet selbst nichts. Die Abnehmer zeigen den Anteil an den Importen aller meldenden Länder aus diesem Land. Die Güter stammen aus den Importen der acht größten Abnehmer."
@@ -10,5 +10,5 @@ internal object HandelSpiegelTexte {
 
     fun text(deutsch: Boolean): String = if (deutsch) DE else EN
 
-    fun hinweis(): String = text(I18n.lang == Lang.DE)
+    fun noteFor(): String = text(I18n.lang == Lang.DE)
 }

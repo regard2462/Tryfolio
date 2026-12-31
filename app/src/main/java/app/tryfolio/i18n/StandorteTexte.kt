@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Abschnitts „Standorte“ auf der Wertpapierseite und der Ansicht auf dem Globus.
-// Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the section „Standorte“ on the security page and of the view on the globe.
+// One key per text, placeholders {0}, {1} for values.
 internal object StandorteTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ internal object StandorteTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Standorte",

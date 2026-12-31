@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
-// 1T-Chart (30.11.2026): Quellen nie im Wechsel mischen, wenn ihr Niveau abweicht oder eine viel dichter ist; Splitter am Rand
-// (einzelner Kurs, zwei Kurse der Vorboerse nach langer Pause) bleiben weg. Reihen aus echten Abrufen (Novo Nordisk, 30.11.2026).
+// 1T chart (30.11.2026): never mix sources alternately if their level differs or one is much denser; slivers at the edge
+// (single price, two pre-market prices after a long pause) stay out. Series from real fetches (Novo Nordisk, 30.11.2026).
 class Tageschart1TQuellenTest {
 
     private val min = 60_000L
@@ -52,143 +52,143 @@ class Tageschart1TQuellenTest {
         731 to 280.6499938964844,
     )
 
-    private fun reihe(daten: List<Pair<Int, Double>>, teiler: Double = 1.0) =
+    private fun seriesOf(daten: List<Pair<Int, Double>>, teiler: Double = 1.0) =
         daten.map { (m, v) -> c(tag0 + m * min, v / teiler) }
 
-    // ---------------------------------------------------------------- echte Reihen
+    // ---------------------------------------------------------------- real series
 
     @Test
-    fun novoFrankfurtAlsHauptreiheKopenhagenDichtFuehrt() {
-        val frankfurt = Series(reihe(NOV_F_EUR), tag0 + 7 * h, tag0 + 21 * h)
-        val kopenhagen = Series(reihe(NOVO_B_DKK, 7.4732), tag0 + 8 * h, tag0 + 16 * h)
-        val gemischt = Zweitnotiz.mische(frankfurt, kopenhagen, zone).candles
-        // Kopenhagen (zwei Minuten Abstand) fuehrt, es gibt keinen Wechsel mit den wenigen Frankfurter Kursen mitten im Tag
+    fun novoFrankfurtMainSeriesDenseCopenhagenLeads() {
+        val frankfurt = Series(seriesOf(NOV_F_EUR), tag0 + 7 * h, tag0 + 21 * h)
+        val kopenhagen = Series(seriesOf(NOVO_B_DKK, 7.4732), tag0 + 8 * h, tag0 + 16 * h)
+        val gemischt = Zweitnotiz.interpolateBounds(frankfurt, kopenhagen, zone).candles
+        // Copenhagen (two minutes apart) leads, there is no switching with the few Frankfurt prices in the middle of the day
         val kopenhagenZeiten = kopenhagen.candles.map { it.t }.toSet()
         val mitten = gemischt.filter { it.t >= kopenhagen.candles.first().t && it.t <= kopenhagen.candles.last().t }
         assertTrue(mitten.all { it.t in kopenhagenZeiten })
         assertEquals(kopenhagen.candles.size, mitten.size)
-        // Der einzelne Frankfurter Kurs von 8:00 Uhr (eine Stunde vor Kopenhagen) steht davor, als Splitter faellt er aus der Anzeige
+        // The single Frankfurt price from 8:00 (one hour before Copenhagen) stands before it, as a sliver it drops out of the display
         assertEquals(tag0 + 7 * h, gemischt.first().t)
-        val anzeige = Ticks.ohneSplitter(gemischt)
+        val anzeige = Ticks.withoutFragments(gemischt)
         assertEquals(kopenhagen.candles.first().t, anzeige.first().t)
         assertEquals(kopenhagen.candles.size, anzeige.size)
-        // Die Achse beginnt beim ersten gezeigten Kurs und nicht eine Stunde davor
+        // The axis starts at the first price shown and not one hour before
         val achse = dayAxis(Range.D1, tag0 + 7 * h, tag0 + 21 * h, anzeige, 0L)!!
         assertEquals(kopenhagen.candles.first().t, achse.first)
     }
 
     @Test
-    fun novoKopenhagenAlsHauptreiheBleibtKopenhagen() {
-        val kopenhagen = Series(reihe(NOVO_B_DKK, 7.4732), tag0 + 8 * h, tag0 + 16 * h)
-        val frankfurt = Series(reihe(NOV_F_EUR), tag0 + 7 * h, tag0 + 21 * h)
-        val gemischt = Zweitnotiz.mische(kopenhagen, frankfurt, zone).candles
+    fun novoCopenhagenAsMainSeriesStays() {
+        val kopenhagen = Series(seriesOf(NOVO_B_DKK, 7.4732), tag0 + 8 * h, tag0 + 16 * h)
+        val frankfurt = Series(seriesOf(NOV_F_EUR), tag0 + 7 * h, tag0 + 21 * h)
+        val gemischt = Zweitnotiz.interpolateBounds(kopenhagen, frankfurt, zone).candles
         val kopenhagenZeiten = kopenhagen.candles.map { it.t }.toSet()
         assertEquals(kopenhagen.candles.size, gemischt.count { it.t in kopenhagenZeiten })
-        // Nur der Frankfurter Kurs vor der Eroeffnung kommt dazu
+        // Only the Frankfurt price before the open is added
         assertEquals(1, gemischt.size - kopenhagen.candles.size)
-        assertEquals(kopenhagen.candles.size, Ticks.ohneSplitter(gemischt).size)
+        assertEquals(kopenhagen.candles.size, Ticks.withoutFragments(gemischt).size)
     }
 
-    // ---------------------------------------------------------------- erfundene Reihen
+    // ---------------------------------------------------------------- invented series
 
-    // Dichte Heimatreihe 9:00 bis 17:00 mit einer Mittagspause (12:00 bis 14:00), Zweitreihe an einem deutschen Platz im Abstand von 10 Minuten
-    private fun heimat() = Series((0..90).map { c(tag0 + 9 * h + it * 2 * min, 100.0 + (it % 4) * 0.1) } +
+    // Dense home series 9:00 to 17:00 with a lunch break (12:00 to 14:00), second series on a German venue at intervals of 10 minutes
+    private fun isHomeListing() = Series((0..90).map { c(tag0 + 9 * h + it * 2 * min, 100.0 + (it % 4) * 0.1) } +
         (0..90).map { c(tag0 + 14 * h + it * 2 * min, 100.2 + (it % 4) * 0.1) }, tag0 + 8 * h, tag0 + 21 * h)
 
-    private fun zweit(faktor: Double) = Series((0..78).map { c(tag0 + 8 * h + it * 10 * min, (100.0 + (it % 3) * 0.1) * faktor) }, tag0 + 7 * h, tag0 + 21 * h)
+    private fun secondListing(faktor: Double) = Series((0..78).map { c(tag0 + 8 * h + it * 10 * min, (100.0 + (it % 3) * 0.1) * faktor) }, tag0 + 7 * h, tag0 + 21 * h)
 
     @Test
-    fun niveauEinProzentDarunterWirdGefuellt() {
-        val hs = heimat()
-        val m = Zweitnotiz.mische(hs, zweit(1.005), zone).candles
-        // Die Mittagsluecke (12:02 bis 14:00) ist mit Kursen der Zweitreihe gefuellt, es gibt keinen Abschnitt ueber 45 Minuten
+    fun levelOnePercentBelowIsFilled() {
+        val hs = isHomeListing()
+        val m = Zweitnotiz.interpolateBounds(hs, secondListing(1.005), zone).candles
+        // The lunch gap (12:02 to 14:00) is filled with prices of the second series, there is no section over 45 minutes
         assertTrue(m.size > hs.candles.size)
         assertTrue(m.zipWithNext().all { (a, b) -> b.t - a.t <= Ticks.LUECKE_MS })
     }
 
     @Test
-    fun niveauUeberEinProzentGiltNichtAlsGleich() {
-        val hs = heimat()
-        // 1,5 % und 5 % Unterschied bei zeitgleichen Kursen: die Zweitreihe bleibt ganz weg, kein Wechsel zwischen zwei Niveaus
-        assertSame(hs, Zweitnotiz.mische(hs, zweit(1.015), zone))
-        assertSame(hs, Zweitnotiz.mische(hs, zweit(1.05), zone))
-        assertSame(hs, Zweitnotiz.mische(hs, zweit(0.95), zone))
+    fun levelOverOnePercentIsNotEqual() {
+        val hs = isHomeListing()
+        // 1.5 % and 5 % difference at simultaneous prices: the second series stays out entirely, no switching between two levels
+        assertSame(hs, Zweitnotiz.interpolateBounds(hs, secondListing(1.015), zone))
+        assertSame(hs, Zweitnotiz.interpolateBounds(hs, secondListing(1.05), zone))
+        assertSame(hs, Zweitnotiz.interpolateBounds(hs, secondListing(0.95), zone))
     }
 
     @Test
-    fun niveauWirdUeberZeitgleicheKurseGemessen() {
-        val hs = heimat()
-        val (r1, n1) = Zweitnotiz.niveau(hs.candles, zweit(1.0).candles)
+    fun levelIsMeasuredOnSimultaneousPrices() {
+        val hs = isHomeListing()
+        val (r1, n1) = Zweitnotiz.priceLevelRatio(hs.candles, secondListing(1.0).candles)
         assertTrue(n1 > 20)
         assertEquals(1.0, r1, 0.003)
-        val (r5, _) = Zweitnotiz.niveau(hs.candles, zweit(1.05).candles)
+        val (r5, _) = Zweitnotiz.priceLevelRatio(hs.candles, secondListing(1.05).candles)
         assertEquals(1.05, r5, 0.003)
-        // Ohne zeitgleiche Kurse (Zweitreihe nur in der Luecke) gibt es kein Mass
+        // Without simultaneous prices (second series only in the gap) there is no measure
         val nurLuecke = (0..5).map { c(tag0 + 12 * h + 20 * min + it * 10 * min, 100.0) }
-        assertEquals(0, Zweitnotiz.niveau(hs.candles, nurLuecke).second)
+        assertEquals(0, Zweitnotiz.priceLevelRatio(hs.candles, nurLuecke).second)
     }
 
     @Test
-    fun luecke_ohneZeitgleicheKurseMitFremdemNiveauBleibtOffen() {
-        // Zweitreihe nur in der Mittagspause, 5 % ueber dem Nachbarn: der Rand der Luecke passt nicht, nichts wird gefuellt
-        val hs = heimat()
+    fun gap_withoutSimultaneousPricesForeignLevelStaysOpen() {
+        // Second series only in the lunch break, 5 % above the neighbour: the edge of the gap does not fit, nothing is filled
+        val hs = isHomeListing()
         val nurLuecke = Series((0..9).map { c(tag0 + 12 * h + 10 * min + it * 10 * min, 105.0) }, tag0 + 7 * h, tag0 + 21 * h)
-        assertSame(hs, Zweitnotiz.mische(hs, nurLuecke, zone))
+        assertSame(hs, Zweitnotiz.interpolateBounds(hs, nurLuecke, zone))
         val passend = Series((0..9).map { c(tag0 + 12 * h + 10 * min + it * 10 * min, 100.3) }, tag0 + 7 * h, tag0 + 21 * h)
-        assertEquals(hs.candles.size + 10, Zweitnotiz.mische(hs, passend, zone).candles.size)
+        assertEquals(hs.candles.size + 10, Zweitnotiz.interpolateBounds(hs, passend, zone).candles.size)
     }
 
     @Test
-    fun dichtereReiheFuehrt() {
-        // Hauptreihe mit zehn Kursen ueber den Tag, Fuellreihe im Abstand von zwei Minuten: die dichte Reihe zaehlt mitten im Tag allein
+    fun denserSeriesLeads() {
+        // Main series with ten prices over the day, filler series at two-minute intervals: the dense series counts alone in the middle of the day
         val duenn = Series((0..9).map { c(tag0 + 8 * h + it * 50 * min, 100.0) }, tag0 + 7 * h, tag0 + 21 * h)
         val dicht = Series((0..120).map { c(tag0 + 9 * h + it * 2 * min, 100.0) }, tag0 + 8 * h, tag0 + 16 * h)
-        assertTrue(Zweitnotiz.dichter(dicht.candles, duenn.candles))
-        assertTrue(!Zweitnotiz.dichter(duenn.candles, dicht.candles))
-        val m = Zweitnotiz.mische(duenn, dicht, zone).candles
+        assertTrue(Zweitnotiz.isDenser(dicht.candles, duenn.candles))
+        assertTrue(!Zweitnotiz.isDenser(duenn.candles, dicht.candles))
+        val m = Zweitnotiz.interpolateBounds(duenn, dicht, zone).candles
         val dichtZeiten = dicht.candles.map { it.t }.toSet()
         val mitten = m.filter { it.t >= dicht.candles.first().t && it.t <= dicht.candles.last().t }
         assertTrue(mitten.all { it.t in dichtZeiten })
     }
 
     @Test
-    fun einzelnerErsterKursUndVorboerseNachLangerPauseSindSplitter() {
+    fun singleFirstPriceAndPreMarketAfterPauseAreSlivers() {
         val haupt = (0..60).map { c(tag0 + 14 * h + 30 * min + it * 2 * min, 30.0 + (it % 5) * 0.05) }
-        // einzelner Kurs, eine Stunde vor dem Rest
+        // single price, one hour before the rest
         val einer = listOf(c(tag0 + 12 * h, 29.8)) + haupt
-        assertEquals(haupt, Ticks.ohneSplitter(einer))
-        // zwei Kurse der Vorboerse und 108 Minuten Pause (COPJ, 27.11.2026)
+        assertEquals(haupt, Ticks.withoutFragments(einer))
+        // two pre-market prices and 108 minutes pause (COPJ, 27.11.2026)
         val zwei = listOf(c(tag0 + 12 * h + 14 * min, 28.1), c(tag0 + 12 * h + 42 * min, 28.3)) + haupt
-        assertEquals(haupt, Ticks.ohneSplitter(zwei))
-        // einzelner Kurs mitten im Tag zwischen zwei dichten Abschnitten
+        assertEquals(haupt, Ticks.withoutFragments(zwei))
+        // single price in the middle of the day between two dense sections
         val mitte = haupt.take(30) + c(haupt[29].t + 2 * h, 30.4) + haupt.drop(30).map { it.copy(t = it.t + 4 * h) }
-        assertEquals(mitte.size - 1, Ticks.ohneSplitter(mitte).size)
+        assertEquals(mitte.size - 1, Ticks.withoutFragments(mitte).size)
     }
 
     @Test
-    fun splitterBleibenWoNichtsBesseresDaIst() {
+    fun sliversStayWhereNothingBetterExists() {
         val haupt = (0..40).map { c(tag0 + it * 2 * min, 30.0) }
-        // der letzte Abschnitt bleibt, auch als einzelner Nachzuegler (laufender Kurs)
+        // the last section stays, even as a single straggler (current price)
         val nachzuegler = haupt + c(haupt.last().t + 2 * h, 30.5)
-        assertSame(nachzuegler, Ticks.ohneSplitter(nachzuegler))
-        // ein dichter Abschnitt und ein Abschnitt von vier Kursen: nichts faellt weg
+        assertSame(nachzuegler, Ticks.withoutFragments(nachzuegler))
+        // one dense section and a section of four prices: nothing is dropped
         val vier = (0..3).map { c(tag0 - 5 * h + it * 2 * min, 29.0) } + haupt
-        assertSame(vier, Ticks.ohneSplitter(vier))
-        // ein Abschnitt in vergleichbarer Groesse bleibt
+        assertSame(vier, Ticks.withoutFragments(vier))
+        // a section of comparable size stays
         val gleich = (0..2).map { c(tag0 - 5 * h + it * 2 * min, 29.0) } + (0..4).map { c(tag0 + it * 2 * min, 30.0) }
-        assertSame(gleich, Ticks.ohneSplitter(gleich))
-        // zwei kleine Abschnitte, kein groesserer daneben: nichts faellt weg
+        assertSame(gleich, Ticks.withoutFragments(gleich))
+        // two small sections, no larger one next to them: nothing is dropped
         val zweiAbschnitte = listOf(c(0L, 1.0), c(2 * min, 1.0), c(5 * h, 1.0))
-        assertSame(zweiAbschnitte, Ticks.ohneSplitter(zweiAbschnitte))
-        assertEquals(emptyList<Candle>(), Ticks.ohneSplitter(emptyList()))
+        assertSame(zweiAbschnitte, Ticks.withoutFragments(zweiAbschnitte))
+        assertEquals(emptyList<Candle>(), Ticks.withoutFragments(emptyList()))
     }
 
     @Test
-    fun achseBeginntNachEntfernenDesSplittersBeimHauptabschnitt() {
+    fun axisStartsAtMainSectionAfterRemovingSliver() {
         val haupt = (0..60).map { c(tag0 + 14 * h + 30 * min + it * 2 * min, 30.0) }
         val zwei = listOf(c(tag0 + 12 * h + 14 * min, 28.1), c(tag0 + 12 * h + 42 * min, 28.3)) + haupt
         val vorher = dayAxis(Range.D1, tag0 + 9 * h, tag0 + 25 * h, zwei, 0L)!!
-        val nachher = dayAxis(Range.D1, tag0 + 9 * h, tag0 + 25 * h, Ticks.ohneSplitter(zwei), 0L)!!
+        val nachher = dayAxis(Range.D1, tag0 + 9 * h, tag0 + 25 * h, Ticks.withoutFragments(zwei), 0L)!!
         assertEquals(zwei.first().t, vorher.first)
         assertEquals(haupt.first().t, nachher.first)
     }

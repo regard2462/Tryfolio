@@ -1,24 +1,24 @@
 /* ============================================================
-   rechner.js - die Finanzmathematik hinter den Werkzeugen.
-   Bewusst ohne Rundungstricks: was hier steht, ist nachrechenbar.
+   rechner.js - the financial mathematics behind the tools.
+   Deliberately without rounding tricks: what is written here can be recalculated.
    ============================================================ */
 (function () {
   'use strict';
   var R = {};
   window.R = R;
 
-  /* ---------- Zins und Zeit ---------- */
+  /* ---------- Interest and time ---------- */
   R.endwert = function (barwert, zinsProzent, jahre) {
     return barwert * Math.pow(1 + zinsProzent / 100, jahre);
   };
   R.barwert = function (endwert, zinsProzent, jahre) {
     return endwert / Math.pow(1 + zinsProzent / 100, jahre);
   };
-  /** Monatszins zu einem effektiven Jahreszins: (1 + p)^(1/12) - 1, nicht p / 12. Zwoelf Monate ergeben genau den Jahreszins. */
+  /** Monthly rate for an effective annual rate: (1 + p)^(1/12) - 1, not p / 12. Twelve months give exactly the annual rate. */
   R.monatszins = function (zinsProzent) {
     return Math.pow(1 + zinsProzent / 100, 1 / 12) - 1;
   };
-  /** Sparplan: monatliche Rate, nachschuessig oder vorschuessig. Der Zins ist ein effektiver Jahreszins. */
+  /** Savings plan: monthly instalment, paid in arrears or in advance. The interest rate is an effective annual rate. */
   R.sparplan = function (start, monatlich, zinsProzent, jahre, vorschuessig) {
     var i = R.monatszins(zinsProzent), n = Math.round(jahre * 12), v = start || 0;
     for (var k = 0; k < n; k++) {
@@ -37,7 +37,7 @@
     }
     return { kurve: kurve, einzahlung: einzahlung, endwert: v, eingezahlt: ein };
   };
-  /** notwendige monatliche Rate fuer ein Ziel */
+  /** monthly instalment required for a goal */
   R.rateFuerZiel = function (ziel, start, zinsProzent, jahre) {
     var i = R.monatszins(zinsProzent), n = Math.round(jahre * 12);
     var ausStart = (start || 0) * Math.pow(1 + i, n);
@@ -55,7 +55,7 @@
     return ((1 + nominalProzent / 100) / (1 + inflationProzent / 100) - 1) * 100;
   };
 
-  /* ---------- Barwert / IRR ---------- */
+  /* ---------- Present value / IRR ---------- */
   R.npv = function (zahlungen, zinsProzent) {
     var i = zinsProzent / 100;
     return zahlungen.reduce(function (s, z, t) { return s + z / Math.pow(1 + i, t); }, 0);
@@ -71,7 +71,7 @@
     return (lo + hi) / 2 * 100;
   };
 
-  /* ---------- Kredit / Annuitaet ---------- */
+  /* ---------- Loan / annuity ---------- */
   R.annuitaet = function (darlehen, zinsProzent, tilgungProzent) {
     return darlehen * (zinsProzent + tilgungProzent) / 100 / 12;
   };
@@ -92,7 +92,7 @@
     }
     return { rate: rate, plan: plan, zinsSumme: zinsSumme, tilgSumme: tilgSumme, restschuld: Math.max(0, rest) };
   };
-  /** Laufzeit in Jahren mit jaehrlicher Sondertilgung am Jahresende (monatlich gerechnet). */
+  /** Term in years with an annual extra repayment at year end (computed monthly). */
   R.laufzeitMitSonder = function (darlehen, zinsProzent, tilgungProzent, sondertilgung) {
     if (!sondertilgung) return R.laufzeitJahre(darlehen, zinsProzent, tilgungProzent);
     var rate = R.annuitaet(darlehen, zinsProzent, tilgungProzent);
@@ -115,7 +115,7 @@
     return Math.log(rate / (rate - darlehen * i)) / Math.log(1 + i) / 12;
   };
 
-  /* ---------- Anleihen ---------- */
+  /* ---------- Bonds ---------- */
   R.anleiheKurs = function (nennwert, kuponProzent, renditeProzent, jahre, zahlungenProJahr) {
     var f = zahlungenProJahr || 1;
     var c = nennwert * kuponProzent / 100 / f, y = renditeProzent / 100 / f, n = Math.round(jahre * f);
@@ -125,7 +125,7 @@
   };
   R.anleiheRendite = function (kurs, nennwert, kuponProzent, jahre, zahlungenProJahr) {
     var lo = -50, hi = 200;
-    // Ohne Kurs, Laufzeit oder Nennwert gibt es keine Rendite. Liegt der Kurs ausserhalb dessen, was zwischen -50 % und 200 % moeglich ist, bliebe die Bisektion an der Grenze haengen und lieferte still -50 oder 200.
+    // Without price, term or face value there is no yield. If the price lies outside what is possible between -50 % and 200 %, the bisection would get stuck at the limit and silently return -50 or 200.
     if (!(kurs > 0) || !(nennwert > 0) || !(jahre > 0)) return NaN;
     if (kurs > R.anleiheKurs(nennwert, kuponProzent, lo, jahre, zahlungenProJahr) || kurs < R.anleiheKurs(nennwert, kuponProzent, hi, jahre, zahlungenProJahr)) return NaN;
     for (var k = 0; k < 200; k++) {
@@ -148,9 +148,9 @@
     return { kurs: kurs, macaulay: mac, modified: mac / (1 + y) };
   };
 
-  /* ---------- Optionen (Black-Scholes) ---------- */
+  /* ---------- Options (Black-Scholes) ---------- */
   function NV(x) {
-    // Normalverteilungsfunktion ueber die Fehlerfunktion, Naeherung Abramowitz-Stegun 7.1.26
+    // Normal distribution function via the error function, approximation Abramowitz-Stegun 7.1.26
     var a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
     var vz = x < 0 ? -1 : 1; x = Math.abs(x) / Math.sqrt(2);
     var t = 1 / (1 + p * x);
@@ -177,11 +177,11 @@
     return { preis: preis, call: call, put: put, d1: d1, d2: d2, delta: delta, gamma: gamma, vega: vega, theta: theta, rho: rho, innerer: Math.max(0, art === 'put' ? X - S : S - X) };
   };
 
-  /* ---------- Uhr und Jahreswerte ---------- */
-  /** Heutiges Datum; Tests ersetzen die Uhr. */
+  /* ---------- Clock and annual values ---------- */
+  /** Today's date; tests replace the clock. */
   R.heute = function () { return new Date(); };
   R.jahr = function () { return R.heute().getFullYear(); };
-  /** Volle Monate zwischen einem Datum (JJJJ-MM oder JJJJ-MM-TT) und heute; 0 bei unlesbarem Datum oder Datum in der Zukunft. */
+  /** Full months between a date (JJJJ-MM or JJJJ-MM-TT) and today; 0 for an unreadable date or a date in the future. */
   R.monateSeit = function (iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
     if (!m) return 0;
@@ -190,31 +190,31 @@
     var n = (h.getFullYear() - parseInt(m[1], 10)) * 12 + (h.getMonth() + 1 - parseInt(m[2], 10)) - (h.getDate() < tag ? 1 : 0);
     return Math.max(0, n);
   };
-  /** Rechtsstand einer Lektion ueberholt? Ab dem 1. Januar des Folgejahres koennen Jahreswerte neu festgesetzt sein. */
+  /** Legal status of a lesson outdated? From 1 January of the following year annual values may have been set anew. */
   R.rechtsstandAlt = function (iso) {
     var m = String(iso || '').match(/^(\d{4})-\d{2}(?:-\d{2})?$/);
     return !!m && R.jahr() > parseInt(m[1], 10);
   };
 
-  /* ---------- Jahrestabelle der Steuerwerte ----------
-     Eine Tabelle je Feld: Jahr -> Wert. Eingebaut sind die Werte bei Veroeffentlichung; beim Start mischt R.laden die Datei
-     data/steuerwerte.json ein, die die App aus ihrem Datenbuendel liefert (dieselbe Datei wie fuer die Depot-Steuer).
-     Fehlt einem Jahr ein Feld, gilt der Wert des juengsten Jahres davor, das das Feld hat; das Ergebnis heisst dann geschaetzt. */
+  /* ---------- Annual table of tax values ----------
+     One table per field: year -> value. Built in are the values at release; at start R.laden mixes in the file
+     data/steuerwerte.json, which the app delivers from its data bundle (the same file as for the portfolio tax).
+     If a year lacks a field, the value of the latest earlier year that has the field applies; the result is then called estimated. */
   R.WERTE = {
     abgeltung: { 2023: 25, 2024: 25, 2025: 25, 2026: 25 },
     soli: { 2023: 5.5, 2024: 5.5, 2025: 5.5, 2026: 5.5 },
     pauschbetrag: { 2023: 1000, 2024: 1000, 2025: 1000, 2026: 1000 },
     pauschbetragPaar: { 2023: 2000, 2024: 2000, 2025: 2000, 2026: 2000 },
-    /** Basiszins nach §18 InvStG je Jahr in Prozent (vom BMF jedes Jahr im Januar festgesetzt). */
+    /** Base interest rate under §18 InvStG per year in percent (set by the BMF every year in January). */
     basiszins: { 2023: 2.55, 2024: 2.29, 2025: 2.53, 2026: 3.20 },
     grundfreibetrag: { 2026: 12348 },
-    /** Freigrenze des Solidaritaetszuschlags auf die Einkommensteuer (Einzel- und Zusammenveranlagung) */
+    /** Exemption limit of the solidarity surcharge on income tax (individual and joint assessment) */
     soliFreigrenze: { 2026: 20350 },
     soliFreigrenzePaar: { 2026: 40700 }
   };
   R.BASISZINS = R.WERTE.basiszins;
 
-  /** Eintrag einer Tabelle fuers Jahr: der juengste bekannte bis dahin, vor dem aeltesten der aelteste. */
+  /** Entry of a table for the year: the latest known up to then, before the oldest the oldest. */
   function juengster(tabelle, jahr) {
     var js = Object.keys(tabelle).map(Number).filter(function (x) { return isFinite(x); }).sort(function (a, b) { return a - b; });
     if (!js.length) return null;
@@ -222,39 +222,39 @@
     var nimm = j.length ? j[j.length - 1] : js[0];
     return { wert: tabelle[nimm], jahr: nimm, geschaetzt: nimm !== jahr };
   }
-  /** Wert eines Feldes fuers Jahr: {wert, jahr (aus dem der Wert stammt), geschaetzt}. */
+  /** Value of a field for the year: {wert, jahr (from which the value comes), geschaetzt}. */
   R.wertFuer = function (feld, jahr) {
     return juengster(R.WERTE[feld] || {}, jahr) || { wert: NaN, jahr: jahr, geschaetzt: true };
   };
-  /** Basiszins fuers Jahr: der juengste bekannte bis dahin. geschaetzt, wenn das Jahr keinen eigenen Wert hat. */
+  /** Base interest rate for the year: the latest known up to then. geschaetzt if the year has no value of its own. */
   R.basiszinsFuer = function (jahr) { return R.wertFuer('basiszins', jahr); };
-  /** Sparer-Pauschbetrag fuers Jahr: einzeln und zusammen veranlagt. */
+  /** Saver's allowance for the year: individually and jointly assessed. */
   R.pauschbetragFuer = function (jahr) {
     var e = R.wertFuer('pauschbetrag', jahr), p = R.wertFuer('pauschbetragPaar', jahr);
     return { einzeln: e.wert, paar: p.wert, jahr: e.jahr, geschaetzt: e.geschaetzt || p.geschaetzt };
   };
-  /** Soli-Freigrenze fuers Jahr: einzeln und zusammen veranlagt. */
+  /** Soli exemption limit for the year: individually and jointly assessed. */
   R.soliFreigrenzeFuer = function (jahr) {
     var e = R.wertFuer('soliFreigrenze', jahr), p = R.wertFuer('soliFreigrenzePaar', jahr);
     return { einzeln: e.wert, paar: p.wert, jahr: e.jahr, geschaetzt: e.geschaetzt || p.geschaetzt };
   };
 
-  /* ---------- Deutsche Steuer auf Kapitalertraege ---------- */
-  /** Saetze und Pauschbetrag des laufenden Jahres (oder des juengsten bekannten). */
+  /* ---------- German tax on capital income ---------- */
+  /** Rates and allowance of the current year (or of the latest known one). */
   R.STEUER = {
     teilfrei: { aktienfonds: 30, mischfonds: 15, immobilien: 60, immobilienAusland: 80, keiner: 0 }
   };
   ['abgeltung', 'soli', 'pauschbetrag', 'pauschbetragPaar'].forEach(function (f) {
     Object.defineProperty(R.STEUER, f, { enumerable: true, get: function () { return R.wertFuer(f, R.jahr()).wert; } });
   });
-  /** Steuer auf einen Kapitalertrag. kirche in Prozent (0, 8 oder 9). */
+  /** Tax on a capital income. kirche in percent (0, 8 or 9). */
   R.kapSteuer = function (ertrag, opt) {
     opt = opt || {};
     var teilfrei = opt.teilfreistellung || 0;
     var kirche = opt.kirche || 0;
     var frei = opt.pauschbetrag === undefined ? 0 : opt.pauschbetrag;
     var stpfl = Math.max(0, ertrag * (1 - teilfrei / 100) - frei);
-    // Kirchensteuer mindert die Bemessungsgrundlage (§32d Abs. 1 EStG)
+    // Church tax reduces the assessment base (§32d para. 1 EStG)
     var a = R.STEUER.abgeltung / 100;
     var satz = kirche ? (a / (1 + a * kirche / 100)) : a;
     var abg = stpfl * satz;
@@ -262,22 +262,22 @@
     var ks = abg * kirche / 100;
     return { steuerpflichtig: stpfl, abgeltung: abg, soli: soli, kirche: ks, gesamt: abg + soli + ks, netto: ertrag - (abg + soli + ks) };
   };
-  /** Vorabpauschale nach §18 InvStG */
+  /** Advance lump-sum tax (Vorabpauschale) under §18 InvStG */
   R.vorabpauschale = function (wertAnfang, wertEnde, basiszinsProzent, ausschuettung, teilfreistellung, monateImBesitz) {
-    // Bei negativem Basiszins (wie 2021 und 2022) gibt es keinen Basisertrag und damit keine Vorabpauschale
+    // With a negative base interest rate (as in 2021 and 2022) there is no base return and therefore no Vorabpauschale
     var basisertrag = Math.max(0, wertAnfang * (basiszinsProzent / 100) * 0.7);
     var wertsteigerung = Math.max(0, wertEnde - wertAnfang + (ausschuettung || 0));
     var vorab = Math.max(0, Math.min(basisertrag, wertsteigerung) - (ausschuettung || 0));
-    // 0 Monate im Besitz heisst: keine Vorabpauschale, nicht ein volles Jahr; ohne Angabe gilt das volle Jahr
+    // 0 months held means: no Vorabpauschale, not a full year; without a value the full year applies
     if (typeof monateImBesitz === 'number' && isFinite(monateImBesitz) && monateImBesitz < 12) vorab *= Math.max(0, monateImBesitz) / 12;
     var stpfl = vorab * (1 - (teilfreistellung || 0) / 100);
     return { basisertrag: basisertrag, vorabpauschale: vorab, steuerpflichtig: stpfl };
   };
 
-  /* ---------- Einkommensteuer Deutschland (Tarif) ----------
-     Ein Tarif ist eine Liste von Zonen nach §32a Abs. 1 EStG. Eine Zone gilt bis bis (einschliesslich; die letzte hat keine
-     Grenze), ihre Steuer ist (a * y + b) * y + c + satz * x - abzug mit y = (x - ab) / 10.000, auf volle Euro abgerundet.
-     Felder ohne Angabe sind 0. So passt jeder Tarif hinein, auch einer mit weiteren Stufen. */
+  /* ---------- Income tax Germany (tariff) ----------
+     A tariff is a list of zones under §32a para. 1 EStG. A zone applies up to bis (inclusive; the last one has no
+     limit), its tax is (a * y + b) * y + c + satz * x - abzug with y = (x - ab) / 10,000, rounded down to full euros.
+     Fields without a value are 0. This way every tariff fits, including one with further brackets. */
   R.TARIFE = {
     2026: {
       jahr: 2026,
@@ -291,12 +291,12 @@
       ]
     }
   };
-  /** Tarif fuers Jahr: der juengste bekannte bis dahin. geschaetzt, wenn das Jahr keinen eigenen Eintrag hat. */
+  /** Tariff for the year: the latest known up to then. geschaetzt if the year has no entry of its own. */
   R.tarifFuer = function (jahr) {
     var t = juengster(R.TARIFE, jahr);
     return { tarif: t.wert, jahr: t.jahr, geschaetzt: t.geschaetzt };
   };
-  /** Tarif des laufenden Jahres (oder des juengsten bekannten, siehe tarifFuer). */
+  /** Tariff of the current year (or of the latest known one, see tarifFuer). */
   Object.defineProperty(R, 'TARIF', { get: function () { return R.tarifFuer(R.jahr()).tarif; } });
   function zoneSteuer(z, x) {
     var s = 0;
@@ -314,7 +314,7 @@
     for (var i = 0; i < zonen.length - 1; i++) if (x <= zonen[i].bis) return zoneSteuer(zonen[i], x);
     return zoneSteuer(zonen[zonen.length - 1], x);
   };
-  /** Ist eine Zonenliste brauchbar? Aufsteigende Grenzen, letzte Zone offen, Steuer nie negativ und mit dem Einkommen steigend. */
+  /** Is a list of zones usable? Ascending limits, last zone open, tax never negative and rising with income. */
   R.tarifGueltig = function (zonen) {
     if (!Array.isArray(zonen) || !zonen.length) return false;
     var vorher = -Infinity;
@@ -337,16 +337,16 @@
     }
     return true;
   };
-  /** Solidaritaetszuschlag: 5,5 % mit Freigrenze des Jahres (Standard: laufendes Jahr) und Milderungszone 11,9 %. */
+  /** Solidarity surcharge: 5.5 % with the year's exemption limit (default: current year) and phase-in zone 11.9 %. */
   R.soli = function (einkommensteuer, zusammenveranlagt, jahr) {
     var g = R.soliFreigrenzeFuer(jahr === undefined ? R.jahr() : jahr);
     var frei = zusammenveranlagt ? g.paar : g.einzeln;
     if (einkommensteuer <= frei) return 0;
     return Math.min((einkommensteuer - frei) * 0.119, einkommensteuer * R.wertFuer('soli', jahr === undefined ? R.jahr() : jahr).wert / 100);
   };
-  /** Grenzsteuersatz in Prozent: die Steigung der Tarifzone, in der das Einkommen liegt (Zonenwahl wie in einkommensteuer).
-      Eine Differenz ueber ein paar Euro taugt nicht, weil die Steuer je Betrag auf volle Euro abgerundet wird und der
-      Satz dann nur in ganzen Prozent herauskaeme. */
+  /** Marginal tax rate in percent: the slope of the tariff zone in which the income lies (zone choice as in einkommensteuer).
+      A difference over a few euros is no good, because the tax per amount is rounded down to full euros and the
+      rate would then only come out in whole percent. */
   R.grenzsteuersatz = function (zvE, tarif) {
     var zonen = (tarif || R.TARIF).zonen;
     var x = Math.floor(zvE);
@@ -360,13 +360,13 @@
     return steigung * 100;
   };
 
-  /* ---------- Steuerwerte aus der App ---------- */
+  /* ---------- Tax values from the app ---------- */
   var BEREICHE = {
     abgeltung: [0, 60], soli: [0, 20], pauschbetrag: [0, 1e6], pauschbetragPaar: [0, 1e6], basiszins: [-5, 20],
     grundfreibetrag: [0, 1e6], soliFreigrenze: [0, 1e7], soliFreigrenzePaar: [0, 1e7]
   };
-  /** Mischt den Inhalt von steuerwerte.json ein ({jahre: {JJJJ: {feld: wert, tarif: [...]}}}). Unbrauchbare Felder bleiben
-      aussen vor, ein fehlendes Feld setzt nie einen Wert (also nie Basiszins 0). Gibt die Zahl der uebernommenen Werte zurueck. */
+  /** Mixes in the content of steuerwerte.json ({jahre: {JJJJ: {feld: wert, tarif: [...]}}}). Unusable fields are left
+      out, a missing field never sets a value (so never a base interest rate of 0). Returns the number of values adopted. */
   R.steuerwerteEinmischen = function (d) {
     if (!d || typeof d !== 'object' || !d.jahre || typeof d.jahre !== 'object') return 0;
     var n = 0;
@@ -386,7 +386,7 @@
     });
     return n;
   };
-  /** Holt data/steuerwerte.json einmal (die App liefert den geprueften Stand); bei jedem Fehler bleiben die eingebauten Werte. */
+  /** Fetches data/steuerwerte.json once (the app delivers the checked state); on any error the built-in values stay. */
   R.laden = function () {
     if (R.bereit) return R.bereit;
     if (typeof fetch !== 'function') { R.bereit = Promise.resolve(0); return R.bereit; }
@@ -396,7 +396,7 @@
       .catch(function () { return 0; });
     return R.bereit;
   };
-  // Beim Start im Browser gleich holen; app.js zeichnet erst, wenn die Werte da sind
+  // At start in the browser fetch right away; app.js only renders once the values are there
   if (typeof document !== 'undefined') R.laden();
 
   /* ---------- Portfolio ---------- */
@@ -416,9 +416,9 @@
     reihe.forEach(function (v) { hoch = Math.max(hoch, v); mdd = Math.min(mdd, v / hoch - 1); });
     return mdd * 100;
   };
-  /** Wieviel Plus braucht es, um ein Minus auszugleichen */
+  /** How much gain it takes to make up for a loss */
   R.erholung = function (verlustProzent) {
-    // Mehr als alles zu verlieren geht nicht: ab -100 % ist keine Erholung mehr moeglich
+    // You cannot lose more than everything: from -100 % on no recovery is possible
     if (verlustProzent <= -100) return Infinity;
     return (1 / (1 + verlustProzent / 100) - 1) * 100;
   };
@@ -429,21 +429,21 @@
     var mu = opt.rendite / 100, sig = opt.vola / 100;
     var rnd = K.wuerfel(opt.saat || 12345);
     var einzahl = opt.jaehrlich || 0, entn = opt.entnahme || 0;
-    // Werte je Jahr in Spalten (Jahr x Pfad): jede Spalte wird einmal sortiert, daraus kommen alle Perzentile
+    // Values per year in columns (year x path): each column is sorted once, all percentiles come from it
     var spalten = [];
     for (var j0 = 0; j0 <= jahre; j0++) spalten.push(new Float64Array(pfade));
     for (var p = 0; p < pfade; p++) {
       var v = opt.start || 0;
       spalten[0][p] = v;
       for (var j = 0; j < jahre; j++) {
-        // Ein Jahr kann hoechstens alles kosten (r >= -100 %); ein Depot unter 0 gibt es nicht und wird auch nicht weiter vermehrt
+        // One year can cost at most everything (r >= -100 %); a portfolio below 0 does not exist and is not multiplied further
         var r = Math.max(-1, mu + sig * K.normal(rnd));
         v = Math.max(0, v * (1 + r) + einzahl - entn);
         if (opt.entnahmeDynamisch) v = Math.max(0, v);
         spalten[j + 1][p] = v;
       }
     }
-    // Endwerte in der Reihenfolge der Pfade (fuer das Histogramm und die Pleitequote)
+    // End values in the order of the paths (for the histogram and the ruin rate)
     var ende = Array.prototype.slice.call(spalten[jahre]);
     var lies = function (sortiert, q) {
       var i = (sortiert.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
@@ -464,7 +464,7 @@
     };
   };
 
-  /* ---------- Entnahme ---------- */
+  /* ---------- Withdrawal ---------- */
   R.entnahmeTest = function (vermoegen, entnahmeProzent, renditen, inflation, jahre) {
     var v = vermoegen, entnahme = vermoegen * entnahmeProzent / 100, verlauf = [v];
     for (var j = 0; j < jahre; j++) {
@@ -477,7 +477,7 @@
     return { verlauf: verlauf, endwert: v, pleite: v <= 0 };
   };
 
-  /* ---------- Kennzahlen ---------- */
+  /* ---------- Metrics ---------- */
   R.kgv = function (kurs, gewinnJeAktie) { return gewinnJeAktie ? kurs / gewinnJeAktie : NaN; };
   R.dividendenrendite = function (dividende, kurs) { return kurs ? dividende / kurs * 100 : NaN; };
   R.dcf = function (opt) {
@@ -494,7 +494,7 @@
     var unternehmenswert = bw + tvBw;
     var eigenkapital = unternehmenswert - (opt.nettoschulden || 0);
     return {
-      // Die Formel fuer den Endwert gilt nur, wenn die Kapitalkosten ueber dem ewigen Wachstum liegen
+      // The formula for the terminal value only applies if the cost of capital is above the perpetual growth
       gueltig: wacc > w2,
       reihe: reihe, barwertPhase1: bw, terminalwert: tv, terminalBarwert: tvBw,
       unternehmenswert: unternehmenswert, eigenkapital: eigenkapital,
@@ -502,8 +502,8 @@
       anteilTerminal: unternehmenswert ? tvBw / unternehmenswert * 100 : NaN
     };
   };
-  /** Kennzahlen je Aktie. Bei Verlust (Gewinn 0 oder kleiner) sind KGV, PEG und Ausschuettungsquote nicht aussagekraeftig (NaN),
-      bei Buchwert 0 oder kleiner KBV und Eigenkapitalrendite (Verlust durch negatives Eigenkapital gaebe sonst ein Plus). */
+  /** Metrics per share. With a loss (earnings 0 or less), P/E, PEG and payout ratio are not meaningful (NaN),
+      with a book value of 0 or less P/B and return on equity (a loss over negative equity would otherwise give a plus). */
   R.kennzahlen = function (o) {
     function q(a, b) { return b ? a / b : NaN; }
     var verlust = !(o.gewinn > 0);
@@ -520,9 +520,9 @@
   };
   R.capm = function (risikolos, beta, marktpraemie) { return risikolos + beta * marktpraemie; };
 
-  /* ---------- Schuldenabbau ---------- */
-  /** Tilgt mehrere Schulden mit einer festen Monatsrate: erst die Mindestraten, der Rest in der gegebenen Reihenfolge.
-      Hoechstens 50 Jahre; offen sagt, ob danach noch Schuld bleibt, zinsGedeckt, ob die Rate anfangs die Monatszinsen deckt. */
+  /* ---------- Debt reduction ---------- */
+  /** Pays off several debts with a fixed monthly instalment: first the minimum instalments, the rest in the given order.
+      At most 50 years; offen says whether debt remains after that, zinsGedeckt whether the instalment initially covers the monthly interest. */
   R.schuldenTilgen = function (schulden, rate, reihenfolge) {
     var s = schulden.map(function (x) { return { name: x.name, rest: x.betrag, zins: x.zins, mindest: x.mindest }; });
     if (reihenfolge) s.sort(reihenfolge);
@@ -553,12 +553,12 @@
     return { monate: monat, zins: zinsSumme, verlauf: verlauf, offen: rest > 0.01, rest: rest, zinsGedeckt: rate > zinsAnfang, zinsAnfang: zinsAnfang };
   };
 
-  /* ---------- Positionsgroesse / Trading ---------- */
+  /* ---------- Position size / trading ---------- */
   R.positionsgroesse = function (kapital, risikoProzent, einstieg, stop) {
     var risikoEuro = kapital * risikoProzent / 100;
     var jeStueck = Math.abs(einstieg - stop);
     var stueck = jeStueck > 0 ? Math.floor(risikoEuro / jeStueck) : 0;
-    // risikoEuro ist das Budget, verlust der Betrag, der am Stop wirklich verloren geht (gerundete Stueckzahl mal Abstand)
+    // risikoEuro is the budget, verlust the amount that is really lost at the stop (rounded number of units times distance)
     return { risikoEuro: risikoEuro, verlust: stueck * jeStueck, stueck: stueck, kapitaleinsatz: stueck * einstieg, anteil: kapital ? stueck * einstieg / kapital * 100 : 0 };
   };
   R.erwartungswert = function (trefferquote, gewinn, verlust) {

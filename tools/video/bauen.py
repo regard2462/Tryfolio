@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Vorstellungsvideo fuer eine neue Fassung in einem Schritt.
+"""Introduction video for a new version in one step.
 
-1. Fassung aus app/build.gradle.kts (versionName) lesen.
-2. Bildschirmfotos gh_<sprache>_<name>.png aus dem Fotoordner uebernehmen und die Statusleiste (Uhrzeit,
-   Benachrichtigungs- und Akkusymbole) uebermalen.
-3. Je Sprache mit Blender rendern (szene.py, Kapitel aus kapitel.json), H.264-MP4 mit 60 Bildern je Sekunde.
-4. Mit ffprobe pruefen, ob das Video vollstaendig ist.
-5. Auf Wunsch an das Release haengen (gh), als tryfolio-video-<sprache>.mp4. Die README verlinkt
-   releases/latest/download/tryfolio-video-<sprache>.mp4 und zeigt damit immer das neueste Video.
+1. Read the version from app/build.gradle.kts (versionName).
+2. Take the screenshots gh_<sprache>_<name>.png from the photo folder and paint over the status bar (time,
+   notification and battery icons).
+3. Render per language with Blender (szene.py, chapters from kapitel.json), H.264 MP4 with 60 frames per second.
+4. Check with ffprobe whether the video is complete.
+5. On request attach it to the release (gh) as tryfolio-video-<sprache>.mp4. The README links
+   releases/latest/download/tryfolio-video-<sprache>.mp4 and thus always shows the newest video.
 
-Aufruf:
-  python bauen.py --fotos <ordner mit Bildschirmfotos> --ziel <arbeitsordner>
-                  [--blender <blender oder Starter>] [--sprachen de,en] [--release vX.Y] [--vorschau 100,560,2800]
-Fehlen Fotos, die kapitel.json nennt, bricht das Skript vorher ab und nennt sie.
+Invocation:
+  python bauen.py --fotos <folder with screenshots> --ziel <working folder>
+                  [--blender <blender or launcher>] [--sprachen de,en] [--release vX.Y] [--vorschau 100,560,2800]
+If photos named by kapitel.json are missing, the script aborts beforehand and names them.
 """
 import argparse
 import json
@@ -36,8 +36,8 @@ def fassung():
 
 
 def statusleiste_weg(quelle, ziel):
-    """Uebermalt die Statusleiste (oberste 60 Pixel bei 1080 x 2400), wenn links die Uhrzeit und rechts Symbole
-    stehen und dazwischen nichts, mit der Farbe darunter. Andere Bilder bleiben, wie sie sind."""
+    """Paints over the status bar (top 60 pixels at 1080 x 2400) if there is the time on the left and icons on the right
+    and nothing in between, with the color below. Other images remain as they are."""
     from PIL import Image, ImageDraw
 
     im = Image.open(quelle).convert("RGB")
@@ -94,7 +94,7 @@ def rendern(blender, fotos, spr, ziel, version, vorschau):
     if os.path.exists(marke):
         os.remove(marke)
     print("Blender:", spr, flush=True)
-    # Der Starter aus dem Microsoft Store kehrt sofort zurueck, deshalb auf die Marke warten
+    # The launcher from the Microsoft Store returns immediately, therefore wait for the marker
     subprocess.run(befehl, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return warten(marke, 6 * 3600)
 

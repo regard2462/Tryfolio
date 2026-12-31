@@ -29,16 +29,16 @@ import app.tryfolio.engine.KursLeiste
 import app.tryfolio.engine.UsSitzung
 import app.tryfolio.i18n.AlarmRadar0812Texte
 import app.tryfolio.i18n.Funktionen0812Texte
-import app.tryfolio.kursLeisteHolen
+import app.tryfolio.fetchTickerRows
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-// Kurse in der Mitteilungsleiste (0.88): eine laufende, stille Mitteilung mit bis zu drei Werten. Kein Vordergrunddienst:
-// Bei offener App zieht TryfolioApp den Stand alle 30 Sekunden aus den beobachteten Kursen nach, sonst holt ein Auftrag von
-// WorkManager ihn etwa alle 15 Minuten (kleinster Takt von WorkManager, nur mit Netz). Android 14 erlaubt dem Nutzer, eine laufende
-// Mitteilung ohne Vordergrunddienst wegzuwischen; der naechste Stand zeigt sie wieder. Live-Updates (Android 16) sind
-// Fortschrittsmitteilungen und gelten fuer eine Kursanzeige nicht.
+// Prices in the notification bar (0.88): one ongoing, silent notification with up to three securities. No foreground service:
+// with the app open, TryfolioApp updates the state every 30 seconds from the observed prices, otherwise a WorkManager
+// job fetches it about every 15 minutes (smallest interval of WorkManager, only with network). Android 14 lets the user swipe away an ongoing
+// notification without a foreground service; the next state shows it again. Live updates (Android 16) are
+// progress notifications and do not apply to a price display.
 object KursLeisteMitteilung {
     private const val KANAL = "kursleiste"
     private const val NUMMER = 88_001
@@ -46,23 +46,23 @@ object KursLeisteMitteilung {
 
     @Volatile private var zuletzt: String? = null
 
-    private fun darf(context: Context): Boolean =
+    private fun mayPostNotifications(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun kanalAnlegen(context: Context) {
+    private fun createTickerChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(KANAL, Funktionen0812Texte.t("kurs.kanal"), NotificationManager.IMPORTANCE_LOW))
     }
 
-    @SuppressLint("MissingPermission") // darf() prueft die Berechtigung
-    fun zeigen(context: Context, werte: List<KursLeiste.Zeile>, einst: AlarmEinstellung = AlarmHaken.einst) {
-        if (werte.isEmpty() || !darf(context)) return
-        // Auto-Start und Auto-Stopp: ausserhalb des gewaehlten Handelsfensters verschwindet die Mitteilung
+    @SuppressLint("MissingPermission") // darf() checks the permission
+    fun showIt(context: Context, werte: List<KursLeiste.Zeile>, einst: AlarmEinstellung = AlarmHaken.einst) {
+        if (werte.isEmpty() || !mayPostNotifications(context)) return
+        // Auto start and auto stop: outside the chosen trading window the notification disappears
         val jetzt = Instant.now()
-        if (!UsSitzung.sichtbar(jetzt, einst.kursStart, einst.kursStopp, einst.kursErweitert)) { entfernen(context); return }
-        val zeilen = KursLeiste.zeilen(werte)
-        // Titel: Sitzung der US-Boerse und Countdown bis Eroeffnung oder Schluss
-        val lage = UsSitzung.lage(jetzt)
+        if (!UsSitzung.isShown(jetzt, einst.kursStart, einst.kursStopp, einst.kursErweitert)) { removeEntry(context); return }
+        val zeilen = KursLeiste.linesFor(werte)
+        // Title: session of the US exchange and countdown to open or close
+        val lage = UsSitzung.situationOf(jetzt)
         val sitzung = AlarmRadar0812Texte.t(
             when (lage.art) {
                 UsSitzung.Art.VORBOERSE -> "sitz.vor"
@@ -73,15 +73,15 @@ object KursLeisteMitteilung {
             },
         )
         val rest = when {
-            lage.schluss != null -> AlarmRadar0812Texte.t("sitz.schliesst", UsSitzung.dauerText(UsSitzung.minuten(jetzt, lage.schluss)))
-            lage.eroeffnung != null -> AlarmRadar0812Texte.t("sitz.oeffnet", UsSitzung.dauerText(UsSitzung.minuten(jetzt, lage.eroeffnung)))
+            lage.schluss != null -> AlarmRadar0812Texte.t("sitz.schliesst", UsSitzung.durationText(UsSitzung.minutesBetween(jetzt, lage.schluss)))
+            lage.eroeffnung != null -> AlarmRadar0812Texte.t("sitz.oeffnet", UsSitzung.durationText(UsSitzung.minutesBetween(jetzt, lage.eroeffnung)))
             else -> ""
         }
-        // Titel: der Countdown; die Sitzung steht daneben in der Kopfzeile der Mitteilung
+        // Title: the countdown; the session is next to it in the header of the notification
         val titel = rest.ifEmpty { sitzung }
         val text = zeilen.joinToString("\n")
         if (text + titel + sitzung == zuletzt) return
-        kanalAnlegen(context)
+        createTickerChannel(context)
         val offnen = PendingIntent.getActivity(
             context, NUMMER, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -90,7 +90,7 @@ object KursLeisteMitteilung {
             .setSmallIcon(R.drawable.ic_stat_tryfolio)
             .setContentTitle(titel)
             .setSubText(if (rest.isEmpty()) null else sitzung)
-            .setContentText(KursLeiste.kurz(werte))
+            .setContentText(KursLeiste.shortForm(werte))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -100,20 +100,20 @@ object KursLeisteMitteilung {
             .setCategory(Notification.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(offnen)
-            // Auf dem Sperrbildschirm nur der Titel, wie bei den anderen Mitteilungen
+            // On the lock screen only the title, as with the other notifications
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, KANAL).setSmallIcon(R.drawable.ic_stat_tryfolio).setContentTitle(titel).build())
             .build()
         if (runCatching { NotificationManagerCompat.from(context).notify(NUMMER, n) }.isSuccess) zuletzt = text + titel + sitzung
     }
 
-    fun entfernen(context: Context) {
+    fun removeEntry(context: Context) {
         zuletzt = null
         runCatching { NotificationManagerCompat.from(context).cancel(NUMMER) }
     }
 
-    // Takt einrichten oder aufheben; aus entfernt auch die Mitteilung
-    fun planen(context: Context, an: Boolean) {
+    // Set up or cancel the schedule; aus also removes the notification
+    fun scheduleRun(context: Context, an: Boolean) {
         val wm = WorkManager.getInstance(context)
         if (an) {
             wm.enqueueUniquePeriodicWork(
@@ -123,7 +123,7 @@ object KursLeisteMitteilung {
             )
         } else {
             wm.cancelUniqueWork(NAME)
-            entfernen(context)
+            removeEntry(context)
         }
     }
 }
@@ -132,9 +132,9 @@ class KursLeisteArbeit(context: Context, params: WorkerParameters) : CoroutineWo
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
         val s = runCatching { app.container.settings.flow.first() }.getOrNull() ?: return Result.success()
-        if (!s.kursLeisteAn) { KursLeisteMitteilung.entfernen(applicationContext); return Result.success() }
-        val werte = runCatching { app.container.state.kursLeisteHolen(s) }.getOrDefault(emptyList())
-        KursLeisteMitteilung.zeigen(applicationContext, werte, AlarmEinstellung.lesen(s.alarmEinst))
+        if (!s.kursLeisteAn) { KursLeisteMitteilung.removeEntry(applicationContext); return Result.success() }
+        val werte = runCatching { app.container.state.fetchTickerRows(s) }.getOrDefault(emptyList())
+        KursLeisteMitteilung.showIt(applicationContext, werte, AlarmEinstellung.readFrom(s.alarmEinst))
         return Result.success()
     }
 }

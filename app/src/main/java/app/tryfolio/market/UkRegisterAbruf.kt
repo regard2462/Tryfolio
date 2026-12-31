@@ -4,9 +4,9 @@ import app.tryfolio.engine.UkRegister
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Abruf der gemeldeten Beteiligungen aus dem Register des britischen Unterhauses (0.78, Leser in engine/UkRegister.kt).
-// Ohne Schluessel und ohne Angaben zur Person. Das ganze Register der Kategorie (rund 200 Eintraege, 20 je Seite)
-// bleibt einen Tag im Arbeitsspeicher; nach einem Fehlschlag folgt ein neuer Versuch fruehestens nach zehn Minuten.
+// Fetch of the reported interests from the register of the British House of Commons (0.78, readers in engine/UkRegister.kt).
+// Without a key and without any details about the person. The whole register of the category (around 200 entries, 20 per page)
+// stays in memory for one day; after a failure a new attempt follows after ten minutes at the earliest.
 class UkRegisterAbruf(private val api: MarketApi) {
 
     private val kopf = mapOf("User-Agent" to MarketApi.BROWSER_UA, "Accept" to "application/json")
@@ -14,23 +14,23 @@ class UkRegisterAbruf(private val api: MarketApi) {
     @Volatile private var stand: Pair<Long, List<UkRegister.Beteiligung>>? = null
     @Volatile private var fehler = 0L
 
-    // erzwingen: „Erneut versuchen“ wartet die Pause nach einem Fehlschlag nicht ab (Runde 9a, 2513)
-    suspend fun beteiligungen(erzwingen: Boolean = false): List<UkRegister.Beteiligung>? = sperre.withLock {
+    // erzwingen: „Erneut versuchen“ does not wait out the pause after a failure (round 9a, 2513)
+    suspend fun shareholdingLinks(erzwingen: Boolean = false): List<UkRegister.Beteiligung>? = sperre.withLock {
         val now = System.currentTimeMillis()
         stand?.takeIf { now - it.first < DAUER }?.let { return@withLock it.second }
         if (!erzwingen && now - fehler < PAUSE) return@withLock stand?.second
-        val neu = try { laden() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        val neu = try { loadFrom() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         if (neu != null) { stand = now to neu; neu } else { fehler = now; stand?.second }
     }
 
-    // Seite fuer Seite; bricht eine Seite ab, gilt der Abruf als fehlgeschlagen (kein halbes Register).
-    private suspend fun laden(): List<UkRegister.Beteiligung>? {
+    // Page by page; if one page breaks off, the fetch counts as failed (no half register).
+    private suspend fun loadFrom(): List<UkRegister.Beteiligung>? {
         val alle = ArrayList<UkRegister.Beteiligung>()
         var skip = 0
         var gesamt = Int.MAX_VALUE
         var seiten = 0
         while (skip < gesamt && seiten++ < SEITEN_MAX) {
-            val seite = api.anfrage(UkRegister.adresse(skip), kopf, max = 1_000_000).takeIf { it.ok }?.text?.let(UkRegister::seiteLesen) ?: return null
+            val seite = api.buildRequest(UkRegister.addressFrom(skip), kopf, max = 1_000_000).takeIf { it.ok }?.text?.let(UkRegister::parseProjectionPage) ?: return null
             gesamt = seite.gesamt
             alle.addAll(seite.eintraege)
             if (seite.gelesen == 0) break

@@ -10,14 +10,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 
-// Gefuellte Balken der ganzen App haben runde Enden (halbe Kleinstmasse als Eckenradius). Zwei Wege, ein Aussehen:
-// Modifier.balken fuer Balken aus einer Box, balkenRect fuer Balken in einem Canvas. Wer einen neuen Balken zeichnet,
-// nimmt eine dieser beiden Funktionen statt eines eckigen Rechtecks.
+// Filled bars throughout the app have rounded ends (half the smallest dimension as corner radius). Two ways, one look:
+// Modifier.balken for bars made from a Box, barRect for bars in a Canvas. Whoever draws a new bar
+// uses one of these two functions instead of a square-cornered rectangle.
 val BalkenForm: Shape = RoundedCornerShape(percent = 50)
 
-fun Modifier.balken(farbe: Color): Modifier = background(farbe, BalkenForm)
+fun Modifier.barFor(farbe: Color): Modifier = background(farbe, BalkenForm)
 
-fun DrawScope.balkenRect(farbe: Color, topLeft: Offset, size: Size, alpha: Float = 1f) {
+fun DrawScope.barRect(farbe: Color, topLeft: Offset, size: Size, alpha: Float = 1f) {
     val r = minOf(size.width, size.height) / 2f
     drawRoundRect(farbe, topLeft, size, CornerRadius(r, r), alpha = alpha)
 }

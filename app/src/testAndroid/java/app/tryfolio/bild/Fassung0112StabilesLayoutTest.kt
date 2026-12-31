@@ -15,16 +15,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import app.tryfolio.engine.SignalUeberblick.Quelle
 import app.tryfolio.i18n.Verstaendnis081Texte
-import app.tryfolio.ui.PlatzhalterZeile
-import app.tryfolio.ui.SignaleAnzeige
+import app.tryfolio.ui.PlaceholderRow
+import app.tryfolio.ui.SignalsDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: stabiles Layout beim Laden. Das Geruest eines Abschnitts steht vor den Daten da, die Daten fuellen es nur.
- * Gemessen wird die y-Position der Ueberschrift und jeder Zeilenbeschriftung im Zustand "laedt" (Platzhalter) und "geladen";
- * beide muessen an derselben Stelle stehen. Erfundene Daten, ohne Netz, Schrift 1,0 / 1,3 / 2,0, Deutsch und Englisch.
+ * Tryfolio 0.86: stable layout while loading. The skeleton of a section is there before the data, the data only fills it.
+ * Measured is the y position of the heading and of every row label in the states "loading" (placeholder) and "loaded";
+ * both must be at the same place. Made-up data, without network, font scale 1.0 / 1.3 / 2.0, German and English.
  */
 class Fassung0112StabilesLayoutTest : BildTestBasis() {
 
@@ -32,7 +32,7 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
         compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
 
     @Test
-    fun einschaetzungenGeruestStehtVorDenDatenAnDerselbenStelle() {
+    fun assessmentSkeletonStandsInSamePlaceBeforeData() {
         var v by mutableStateOf(Varianten.barrierefrei.first())
         var geladen by mutableStateOf(false)
         val abweichungen = ArrayList<String>()
@@ -42,8 +42,8 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
                 Huelle(v, bildBreite) {
                     Column {
                         Text("Kopf")
-                        if (geladen) SignaleAnzeige(Szenen.signaleZeilen(), null, null)
-                        else SignaleAnzeige(emptyList(), null, null, Quelle.values().toList())
+                        if (geladen) SignalsDisplay(Szenen.signalSceneRows(), null, null)
+                        else SignalsDisplay(emptyList(), null, null, Quelle.values().toList())
                     }
                 }
             }
@@ -54,15 +54,15 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
             v = variante
             compose.waitForIdle()
             val titel = Verstaendnis081Texte.t("sb.titel")
-            val namen = Szenen.signaleTitel()
+            val namen = Szenen.signalSceneTitles()
             val vorher = (listOf(titel) + namen).map { y(it) }
             val keine = y(Verstaendnis081Texte.t("sb.keine"))
             geladen = true
             compose.waitForIdle()
             val nachher = (listOf(titel) + namen).map { y(it) }
             val keineNachher = y(Verstaendnis081Texte.t("sb.keine"))
-            // Bei doppelter Schrift darf eine geladene Einstufung unter ihren Titel rutschen (Zeile wird höher): dort zählen Überschrift
-            // und erste Zeile; bei Schrift 1,0 jede Zeile und der Hinweis darunter. Bei 1,3 und mehr bricht eine echte Zeile je nach Inhalt um (Unterzeile, Einstufung), das Gerüst kann das nicht vorwegnehmen
+            // At double font size a loaded rating may slide below its title (row gets taller): there the heading
+            // and the first row count; at font scale 1.0 every row and the note below it. At 1.3 and more a real row wraps depending on content (subline, rating), the skeleton cannot anticipate that
             val streng = variante.fontScale <= 1.0f
             (listOf(titel) + namen).forEachIndexed { i, name ->
                 if ((streng || i <= 1) && kotlin.math.abs(vorher[i] - nachher[i]) > 1.0f) abweichungen += "${variante.dateiTeil}: $name ${vorher[i]} -> ${nachher[i]}"
@@ -72,20 +72,20 @@ class Fassung0112StabilesLayoutTest : BildTestBasis() {
         assertTrue(abweichungen.joinToString("; "), abweichungen.isEmpty())
     }
 
-    // Eine Wertzeile (AssetRow ohne Unterzeile) ist 14 + 36 + 14 = 64 dp hoch: der Platzhalter muss gleich hoch sein
+    // A value row (AssetRow without subline) is 14 + 36 + 14 = 64 dp tall: the placeholder must be the same height
     @Test
-    fun platzhalterzeileSoHochWieWertzeile() {
+    fun placeholderRowAsTallAsValueRow() {
         compose.setContent {
             Huelle(Varianten.alle.first(), bildBreite) {
                 Column {
-                    Box(Modifier.testTag("platz")) { PlatzhalterZeile(mitUnterzeile = false) }
-                    Box(Modifier.testTag("platzMit")) { PlatzhalterZeile(mitUnterzeile = true) }
+                    Box(Modifier.testTag("platz")) { PlaceholderRow(mitUnterzeile = false) }
+                    Box(Modifier.testTag("platzMit")) { PlaceholderRow(mitUnterzeile = true) }
                 }
             }
         }
         compose.waitForIdle()
         compose.onNodeWithTag("platz").assertHeightIsEqualTo(64.dp)
-        // Mit Unterzeile: Name und Unterzeile 20 + 16 dp, das Logo 36 dp
+        // With subline: name and subline 20 + 16 dp, the logo 36 dp
         compose.onNodeWithTag("platzMit").assertHeightIsEqualTo(64.dp)
     }
 }

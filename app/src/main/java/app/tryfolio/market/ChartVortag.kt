@@ -1,12 +1,12 @@
 package app.tryfolio.market
 
-// [Chart-Rueckfall 0.73] Vortagsschluss aus der Chart-Antwort von Yahoo (range=5d, interval=1d). Die Kerze des laufenden Tages
-// hat oft noch keinen Schluss (null); sie zaehlt nicht. Entscheidend ist der Tag der letzten Kerze mit Schluss gegen den Tag
-// der Marktzeit (in der Zeit der Boerse, gmtoffset): liegt die letzte Kerze auf dem Tag des Kurses, ist sie der laufende
-// oder letzte Handelstag und der Vortag die Kerze davor; liegt sie davor, ist sie selbst der Vortag. Mit nur einer Kerze
-// gilt chartPreviousClose, das dann der echte Vortagsschluss ist.
+// [Chart fallback 0.73] Previous close from Yahoo's chart answer (range=5d, interval=1d). The candle of the current day
+// often has no close yet (null); it does not count. What matters is the day of the last candle with a close compared with the day
+// of the market time (in the exchange's time, gmtoffset): if the last candle is on the day of the price, it is the current
+// or last trading day and the previous day is the candle before it; if it is earlier, it is itself the previous day. With only one candle
+// chartPreviousClose applies, which is then the true previous close.
 object ChartVortag {
-    fun schluss(
+    fun priorDayClose(
         zeiten: List<Long>?, schluesse: List<Double?>?, marktzeit: Long?, versatz: Long?,
         previousClose: Double?, chartPreviousClose: Double?, preis: Double,
     ): Double {
@@ -20,9 +20,9 @@ object ChartVortag {
         if (reihe.isEmpty()) return basis
         if (marktzeit == null || marktzeit <= 0L) return if (reihe.size >= 2) reihe[reihe.size - 2].second else basis
         val off = versatz ?: 0L
-        fun tag(t: Long) = (t + off).floorDiv(86_400L)
+        fun dayOf(t: Long) = (t + off).floorDiv(86_400L)
         val letzte = reihe.last()
-        return if (tag(letzte.first) >= tag(marktzeit)) {
+        return if (dayOf(letzte.first) >= dayOf(marktzeit)) {
             if (reihe.size >= 2) reihe[reihe.size - 2].second else basis
         } else letzte.second
     }

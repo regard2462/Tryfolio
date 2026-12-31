@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte der GDPNow-Zeile im Ausblick, 0.78. Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the GDPNow line in the outlook, 0.78. One key per text, placeholders {0}, {1} for values.
 internal object GdpNowTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -9,8 +9,8 @@ internal object GdpNowTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "name" to "US-Wirtschaft {0} (GDPNow)",

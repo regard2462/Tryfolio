@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Zusatztexte der Bildexporte Depot und Heatmap (engine/BildExporte.kt): Bezugsgroessen, Spaltenkoepfe, Flaeche, Skala, Zaehlung.
-// Ein Schluessel je Text, Platzhalter {0}. Der Test vergleicht beide Sprachen.
+// Additional texts of the portfolio and heatmap image exports (engine/BildExporte.kt): reference figures, column headers, area, scale, count.
+// One key per text, placeholders {0}. The test compares both languages.
 internal object BildExportRundeTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,10 +14,10 @@ internal object BildExportRundeTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
-        // Depot
+        // Portfolio
         "depot.titel" to "Übungsdepot",
         "depot.positionen" to "Positionen, Anteil am Depotwert",
         "depot.spalteWert" to "Wert",

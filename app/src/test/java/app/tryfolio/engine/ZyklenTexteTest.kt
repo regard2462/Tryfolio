@@ -5,19 +5,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Texte der Zyklen: beide Sprachen, alles vorhanden, was die Oberflaeche nachschlaegt
+// Texts of the cycles: both languages, everything the UI looks up is there
 class ZyklenTexteTest {
 
     private fun de(k: String) = ZyklenTexte.text(true, k)
     private fun en(k: String) = ZyklenTexte.text(false, k)
 
     @Test
-    fun beideSprachenHabenDieselbenSchluessel() {
-        assertEquals(ZyklenTexte.schluessel(true), ZyklenTexte.schluessel(false))
+    fun bothLanguagesHaveSameKeys() {
+        assertEquals(ZyklenTexte.keyOf(true), ZyklenTexte.keyOf(false))
     }
 
     @Test
-    fun jederZyklusHatNamenRegelUndPhasen() {
+    fun everyCycleHasNameRuleAndPhases() {
         for (d in ZyklenKatalog.ALLE) {
             for (k in listOf("z.${d.id}.name", "z.${d.id}.kurz", "z.${d.id}.regel")) {
                 assertTrue(k, de(k).isNotBlank() && en(k).isNotBlank())
@@ -33,7 +33,7 @@ class ZyklenTexteTest {
         for (k in listOf("abstand", "monat", "quartal")) {
             assertTrue(de("a.$k").isNotBlank() && de("a.$k.regel").isNotBlank() && en("a.$k.regel").isNotBlank())
         }
-        // Die Schwellen im Text stimmen mit dem Katalog ueberein
+        // The thresholds in the text match the catalogue
         assertTrue(de("z.zins.regel").contains("1,5 Prozentpunkte"))
         assertTrue(de("z.bau.regel").contains("35 %"))
         assertTrue(de("z.ruestung.regel").contains("0,3 Prozentpunkten"))
@@ -45,7 +45,7 @@ class ZyklenTexteTest {
     }
 
     @Test
-    fun platzhalterWerdenErsetzt() {
+    fun placeholdersAreReplaced() {
         assertEquals("länger als 8 von 12 bisherigen", ZyklenTexte.text(true, "e.teil", "8", "12"))
         assertEquals("longer than 8 of 12 past ones", ZyklenTexte.text(false, "e.teil", "8", "12"))
         assertEquals("Zyklus: Halbleiter, Abschwung seit 7 Monaten (Schnitt 11)", ZyklenTexte.text(true, "ly.zeile", "Halbleiter", "Abschwung", "7 Monaten", "11"))

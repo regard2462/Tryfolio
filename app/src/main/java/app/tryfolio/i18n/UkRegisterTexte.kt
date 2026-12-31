@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zum Register der finanziellen Interessen des britischen Unterhauses, 0.78. Ein Schluessel je Text,
-// Platzhalter {0}, {1} fuer Werte.
+// Texts on the register of financial interests of the British House of Commons, 0.78. One key per text,
+// placeholders {0}, {1} for values.
 internal object UkRegisterTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,8 +10,8 @@ internal object UkRegisterTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Britisches Unterhaus: gemeldete Beteiligungen",

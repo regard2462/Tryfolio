@@ -12,9 +12,9 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Indikatoren
 import app.tryfolio.i18n.S
 
-// Bestaetigte Chartformation (0.78) unter den Kerzenmustern: Name mit Einordnung, kurze Bedeutung, Tag des Durchbruchs.
+// Confirmed chart formation (0.78) below the candle patterns: name with classification, short meaning, day of the breakout.
 @Composable
-internal fun FormationZeile(d: Indikatoren.Deutung) {
+internal fun FormationRow(d: Indikatoren.Deutung) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -22,9 +22,9 @@ internal fun FormationZeile(d: Indikatoren.Deutung) {
                 S.fmName(d.lage), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
             )
-            TendenzText(Indikatoren.tendenz(d).name, style = MaterialTheme.typography.labelLarge)
+            TendencyText(Indikatoren.tendencyOf(d).name, style = MaterialTheme.typography.labelLarge)
         }
-        Text(S.fmBedeutung(d.lage, d.stufe > 0), style = MaterialTheme.typography.bodySmall, color = grau)
-        d.kreuzTag?.let { Text(S.fmDurchbruch(Fmt.date(it * 86_400_000L + 43_200_000L)), style = MaterialTheme.typography.bodySmall, color = grau) }
+        Text(S.fmMeaning(d.lage, d.stufe > 0), style = MaterialTheme.typography.bodySmall, color = grau)
+        d.kreuzTag?.let { Text(S.fmBreakout(Fmt.date(it * 86_400_000L + 43_200_000L)), style = MaterialTheme.typography.bodySmall, color = grau) }
     }
 }

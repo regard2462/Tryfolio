@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-# Signiert das Quellen-Buendel quellen.json mit Ed25519 (RFC 8032) und legt die abgetrennte Signatur quellen.json.sig
-# (128 Hex-Zeichen) daneben. Ohne Zusatzpakete: Ed25519 nach der Referenzumsetzung aus RFC 8032, Abschnitt 6.
+# Signs the source bundle quellen.json with Ed25519 (RFC 8032) and places the detached signature quellen.json.sig
+# (128 hex characters) next to it. Without extra packages: Ed25519 following the reference implementation from RFC 8032, section 6.
 #
-# Der private Schluessel liegt NIE im Repo, sondern nur lokal unter ~/.tryfolio-signatur/quellen-ed25519.key
-# (anderer Ordner ueber die Umgebungsvariable TRYFOLIO_SIGNATUR). Der oeffentliche Schluessel steht fest in
+# The private key is NEVER in the repo, only local under ~/.tryfolio-signatur/quellen-ed25519.key
+# (another folder via the environment variable TRYFOLIO_SIGNATUR). The public key is fixed in
 # app/src/main/java/app/tryfolio/market/Quellen.kt (SCHLUESSEL).
 #
-# Drei Schluessel (alle nur lokal, nie im Repo):
-#   haupt   quellen-ed25519.key          signiert quellen.json und das Zertifikat des Datenschluessels
-#   ersatz  quellen-ersatz-ed25519.key   Ersatz-Hauptschluessel, dessen oeffentlicher Teil ebenfalls in Quellen.kt steht
-#                                        (ERSATZ_SCHLUESSEL); ein Buendel oder Zertifikat gilt mit einem von beiden
-#   daten   daten-ed25519.key            signiert nur daten/manifest.json, nie quellen.json; sein oeffentlicher Teil
-#                                        steht nur im Zertifikat daten/schluessel.json (vom Hauptschluessel signiert)
+# Three keys (all local only, never in the repo):
+#   haupt   quellen-ed25519.key          signs quellen.json and the certificate of the data key
+#   ersatz  quellen-ersatz-ed25519.key   backup main key, whose public part is also in Quellen.kt
+#                                        (ERSATZ_SCHLUESSEL); a bundle or certificate is valid with either of the two
+#   daten   daten-ed25519.key            signs only daten/manifest.json, never quellen.json; its public part
+#                                        is only in the certificate daten/schluessel.json (signed by the main key)
 #
-#   python tools/quellen/signieren.py neu [haupt|ersatz|daten]   Schluessel anlegen (nie ueberschreiben)
-#   python tools/quellen/signieren.py signieren [datei]          datei (Standard quellen.json) mit dem Hauptschluessel signieren
-#   python tools/quellen/signieren.py signieren-ersatz [datei]   dasselbe mit dem Ersatzschluessel
-#   python tools/quellen/signieren.py pruefen [datei]            Signatur gegen die Schluessel im Code pruefen
-#   python tools/quellen/signieren.py oeffentlich [art]          oeffentlichen Schluessel ausgeben
+#   python tools/quellen/signieren.py neu [haupt|ersatz|daten]   create a key (never overwrite)
+#   python tools/quellen/signieren.py signieren [datei]          sign datei (default quellen.json) with the main key
+#   python tools/quellen/signieren.py signieren-ersatz [datei]   the same with the backup key
+#   python tools/quellen/signieren.py pruefen [datei]            check signature against the keys in the code
+#   python tools/quellen/signieren.py oeffentlich [art]          print the public key
 #   python tools/quellen/signieren.py zertifikat [monate] [--ersatz]
-#                                                                Zertifikat daten/schluessel.json fuer den Datenschluessel
-#                                                                ausstellen (Standard 48 Monate); jede Ausstellung hat eine
-#                                                                hoehere version, ein neuer Datenschluessel ruft den alten zurueck
-#   python tools/quellen/signieren.py daten-signieren [manifest] daten/manifest.json mit dem Datenschluessel signieren
-#   python tools/quellen/signieren.py daten-pruefen [manifest]   Kette und Dateien pruefen (Zertifikat, Manifest, Pruefsummen)
+#                                                                issue certificate daten/schluessel.json for the data key
+#                                                                (default 48 months); every issue has a
+#                                                                higher version, a new data key revokes the old one
+#   python tools/quellen/signieren.py daten-signieren [manifest] sign daten/manifest.json with the data key
+#   python tools/quellen/signieren.py daten-pruefen [manifest]   check chain and files (certificate, manifest, checksums)
 
 import datetime
 import hashlib
@@ -180,12 +180,12 @@ def schluessel_im_code(name="SCHLUESSEL"):
 
 
 def schluessel_aus_code():
-    # Haupt- und Ersatzschluessel aus Quellen.kt (nicht vorhandene fallen weg)
+    # Main and backup key from Quellen.kt (nonexistent ones are dropped)
     return [k for k in (schluessel_im_code("SCHLUESSEL"), schluessel_im_code("ERSATZ_SCHLUESSEL")) if k is not None]
 
 
 def selbsttest():
-    # RFC 8032, Abschnitt 7.1, Test 2
+    # RFC 8032, section 7.1, test 2
     seed = bytes.fromhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
     sig = signieren(seed, b"\x72")
     assert oeffentlich(seed).hex() == "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
@@ -225,7 +225,7 @@ def monate_dazu(tag, monate):
     m = tag.month - 1 + monate
     j = tag.year + m // 12
     m = m % 12 + 1
-    # Monatsende beachten (31. Januar plus ein Monat)
+    # Mind the end of the month (31 January plus one month)
     for t in (tag.day, 30, 29, 28):
         try:
             return datetime.date(j, m, t)
@@ -249,7 +249,7 @@ def zertifikat_ausstellen(argumente):
     version = 1
     if os.path.exists(zertifikat_pfad()):
         alt = json.loads(datei_lesen(zertifikat_pfad()).decode("utf-8"))
-        # Jede Neuausstellung hat eine hoehere version, sonst nimmt die App sie nicht an
+        # Every reissue has a higher version, otherwise the app does not accept it
         version = alt["version"] + 1
     heute = datetime.date.today()
     cert = {"zertifikat": 1, "version": version, "schluessel": daten_pub,
@@ -263,7 +263,7 @@ def zertifikat_ausstellen(argumente):
 
 
 def kette_pruefen(manifest):
-    # Zertifikat mit Haupt- oder Ersatzschluessel, Manifest mit dem Schluessel des Zertifikats, Dateien nach Pruefsumme
+    # Certificate with main or backup key, manifest with the key of the certificate, files by checksum
     haupt = schluessel_aus_code()
     if not haupt:
         raise SystemExit("Kein Hauptschluessel in Quellen.kt gefunden")

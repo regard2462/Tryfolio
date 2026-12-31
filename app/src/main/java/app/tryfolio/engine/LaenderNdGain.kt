@@ -12,9 +12,9 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// ND-GAIN Country Index der University of Notre Dame: wie verwundbar ein Land gegenueber dem Klimawandel ist und wie bereit
-// es zur Anpassung ist. Das Geraet laedt die Daten von der Quelle und speichert sie als Datei dieser Schnittstelle
-// (market/NdGainAbruf.kt). Werte von 0 bis 100, hoeher ist besser, nur bei der Verwundbarkeit ist niedriger besser.
+// ND-GAIN Country Index of the University of Notre Dame: how vulnerable a country is to climate change and how ready
+// it is to adapt. The device loads the data from the source and stores it as a file of this interface
+// (market/NdGainAbruf.kt). Values from 0 to 100, higher is better, only for vulnerability lower is better.
 object LaenderNdGain {
 
     const val SEITE = "https://gain.nd.edu/our-work/country-index/"
@@ -23,9 +23,9 @@ object LaenderNdGain {
 
     class Datei(val stand: String, val jahr: Int, val vor: Int, val laender: Map<String, Eintrag>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val jahr = (w["jahr"] as? JsonPrimitive)?.intOrNull ?: return null
         val vor = (w["vor"] as? JsonPrimitive)?.intOrNull ?: return null
         val l = w["l"] as? JsonObject ?: return null
@@ -40,8 +40,8 @@ object LaenderNdGain {
         if (aus.isEmpty()) null else Datei(stand, jahr, vor, aus)
     }.getOrNull()
 
-    // Datei im Schema von lesen: {"stand","schema","jahr","vor","l":{A3:[Gesamtwert,Verwundbarkeit,Bereitschaft,Gesamtwert vor]}}
-    fun schreiben(d: Datei): String = buildJsonObject {
+    // File in the schema of lesen: {"stand","schema","jahr","vor","l":{A3:[total,vulnerability,readiness,previous total]}}
+    fun writeOut(d: Datei): String = buildJsonObject {
         put("stand", d.stand)
         put("schema", 1)
         put("jahr", d.jahr)
@@ -54,16 +54,16 @@ object LaenderNdGain {
         })
     }.toString()
 
-    fun fuer(d: Datei, a3: String): Eintrag? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Eintrag? = d.laender[a3]
 
     class Platz(val rang: Int, val von: Int)
 
-    // Platz 1 hat den hoechsten Gesamtwert; gleiche Werte teilen den Platz
-    fun platz(d: Datei, a3: String): Platz? {
+    // Place 1 has the highest total value; equal values share the place
+    fun placeFor(d: Datei, a3: String): Platz? {
         val w = d.laender[a3]?.gesamt ?: return null
         return Platz(1 + d.laender.values.count { it.gesamt > w + 1e-9 }, d.laender.size)
     }
 
-    // Veraenderung des Gesamtwerts gegenueber dem Vergleichsjahr in Punkten
-    fun aenderung(e: Eintrag): Double? = e.gesamtVor?.let { e.gesamt - it }
+    // Change of the total value against the comparison year in points
+    fun changeOf(e: Eintrag): Double? = e.gesamtVor?.let { e.gesamt - it }
 }

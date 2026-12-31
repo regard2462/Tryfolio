@@ -7,10 +7,10 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-// Options-Volatilitaetskegel (Volatility Cone, 0.84): annualisierte realisierte Volatilitaet aus taeglichen
-// Schlusskursen (Log-Renditen, Faktor sqrt(252)) ueber die Fenster 10, 20, 30, 60, 90 und 126 Handelstage.
-// Je Fenster werden Minimum, 25.-Perzentil, Median, 75.-Perzentil, Maximum und aktueller Wert berechnet und
-// mit der aktuellen ATM-IV verglichen. Reine Rechnung ohne Netz.
+// Options volatility cone (0.84): annualised realised volatility from daily
+// closing prices (log returns, factor sqrt(252)) over the windows 10, 20, 30, 60, 90 and 126 trading days.
+// Per window minimum, 25th percentile, median, 75th percentile, maximum and current value are computed and
+// compared with the current ATM IV. Pure calculation without network.
 object VolaKegel084 {
 
     val FENSTER = listOf(10, 20, 30, 60, 90, 126)
@@ -19,7 +19,7 @@ object VolaKegel084 {
 
     enum class Lage { NIEDRIG, NORMAL, HOCH }
 
-    // Ein Fenster des Volatilitaetskegels; alle Volatilitaeten als Dezimalzahl (0.25 = 25 Prozent).
+    // One window of the volatility cone; all volatilities as decimal numbers (0.25 = 25 percent).
     data class Band(
         val fenster: Int,
         val min: Double,
@@ -31,7 +31,7 @@ object VolaKegel084 {
         val iv: Double? = null,
         val beobachtungen: Int = 0,
     ) {
-        fun lage(wert: Double): Lage = when {
+        fun situationOf(wert: Double): Lage = when {
             wert < p25 -> Lage.NIEDRIG
             wert > p75 -> Lage.HOCH
             else -> Lage.NORMAL
@@ -45,11 +45,11 @@ object VolaKegel084 {
         val einstufung: Lage?,
     )
 
-    // Berechnet den Volatilitaetskegel aus taeglichen Schlusskursen.
-    // atmIv30: aktuelle 30-Tage-ATM-IV (optional).
-    // ivStruktur: Liste von (Kalendertage bis Verfall, ATM-IV) aus der Optionskette (optional).
-    // Gibt null zurueck, wenn weniger als zwei Fenster berechnet werden koennen.
-    fun berechnen(
+    // Computes the volatility cone from daily closing prices.
+    // atmIv30: current 30-day ATM IV (optional).
+    // ivStruktur: list of (calendar days to expiry, ATM IV) from the option chain (optional).
+    // Returns null if fewer than two windows can be computed.
+    fun calculate(
         dailyCloses: List<Double>,
         atmIv30: Double? = null,
         ivStruktur: List<Pair<Int, Double>> = emptyList(),
@@ -82,14 +82,14 @@ object VolaKegel084 {
             }
             val aktuell = werte[anzahl - 1]
             val sortiert = werte.sorted()
-            val iv = ivFuerFenster(w, sauberStruktur, sauberIv30)
+            val iv = ivForWindow(w, sauberStruktur, sauberIv30)
             baender.add(
                 Band(
                     fenster = w,
                     min = sortiert.first(),
-                    p25 = perzentil(sortiert, 0.25),
-                    median = perzentil(sortiert, 0.50),
-                    p75 = perzentil(sortiert, 0.75),
+                    p25 = percentileOf(sortiert, 0.25),
+                    median = percentileOf(sortiert, 0.50),
+                    p75 = percentileOf(sortiert, 0.75),
                     max = sortiert.last(),
                     aktuell = aktuell,
                     iv = iv,
@@ -101,7 +101,7 @@ object VolaKegel084 {
 
         val referenz = baender.firstOrNull { it.fenster == 20 } ?: baender.firstOrNull { it.fenster == 30 } ?: baender.first()
         val vergleichswert = referenz.iv ?: sauberIv30
-        val einstufung = vergleichswert?.let { referenz.lage(it) }
+        val einstufung = vergleichswert?.let { referenz.situationOf(it) }
 
         return Ergebnis(
             baender = baender,
@@ -111,8 +111,8 @@ object VolaKegel084 {
         )
     }
 
-    // Lineare Perzentil-Interpolation ueber eine aufsteigend sortierte Liste.
-    internal fun perzentil(sortiert: List<Double>, p: Double): Double {
+    // Linear percentile interpolation over a list sorted in ascending order.
+    internal fun percentileOf(sortiert: List<Double>, p: Double): Double {
         if (sortiert.isEmpty()) return 0.0
         if (sortiert.size == 1) return sortiert[0]
         val pos = p.coerceIn(0.0, 1.0) * (sortiert.size - 1)
@@ -121,8 +121,8 @@ object VolaKegel084 {
         return if (lo == hi) sortiert[lo] else sortiert[lo] + (sortiert[hi] - sortiert[lo]) * (pos - lo)
     }
 
-    // Interpoliert die ATM-IV fuer ein Handelsfenster w (umgerechnet in Kalendertage) linear in der Gesamtvarianz.
-    private fun ivFuerFenster(w: Int, struktur: List<Pair<Int, Double>>, iv30: Double?): Double? {
+    // Interpolates the ATM IV for a trading window w (converted into calendar days) linearly in total variance.
+    private fun ivForWindow(w: Int, struktur: List<Pair<Int, Double>>, iv30: Double?): Double? {
         val zielTage = (w * KALENDERTAGE_JAHR / HANDELSTAGE_JAHR).roundToInt()
         if (struktur.isNotEmpty()) {
             val unter = struktur.filter { it.first <= zielTage }.maxByOrNull { it.first }
@@ -140,7 +140,7 @@ object VolaKegel084 {
                 return naechster.second
             }
         }
-        // 20 Handelstage entsprechen rund 30 Kalendertagen (IV30)
+        // 20 trading days correspond to about 30 calendar days (IV30)
         return if (w == 20) iv30 else null
     }
 }

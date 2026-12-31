@@ -7,11 +7,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// [0.82] Protokoll der Telefonkonferenz zu den Quartalszahlen aus einer Anlage der 8-K (Punkt 2.02), die vorbereitete Aussagen
-// enthaelt (Prepared Remarks, Transkript, CFO Commentary). Gelesen wird der Wortlaut, gegliedert nach Sprechern, ohne Urteil und
-// ohne Zusammenfassung. Die Pressemitteilung selbst (Anlage 99.1) gilt nicht als Protokoll. Ohne passende Anlage bleibt das Ergebnis leer.
-// Aeltere Quartale kommen aus dem Transkriptpaket (TranskripteHf), das der Nutzer auf Knopfdruck laedt; juengere Protokolle kommen
-// von der SEC.
+// [0.82] Transcript of the earnings call on the quarterly figures from an exhibit of the 8-K (item 2.02) that contains prepared
+// remarks (Prepared Remarks, transcript, CFO Commentary). The wording is read, structured by speaker, without judgement and
+// without a summary. The press release itself (exhibit 99.1) does not count as a transcript. Without a suitable exhibit the result stays empty.
+// Older quarters come from the transcript package (TranskripteHf), which the user loads at the push of a button; newer transcripts come
+// from the SEC.
 object Transkripte {
     const val MAX_SICHTBAR = 40
     const val QUELLE_SEC = "sec"
@@ -19,18 +19,18 @@ object Transkripte {
 
     enum class Teil { VORBEREITET, FRAGEN }
 
-    // sprecher leer: Absatz ohne erkennbaren Sprecher
+    // sprecher empty: paragraph without a recognisable speaker
     class Absatz(val sprecher: String, val rolle: String, val text: String, val teil: Teil)
 
-    // quelle: Schluessel der Herkunft, "sec" (Anlage zur 8-K); weitere Quellen tragen ihren eigenen Schluessel
+    // quelle: key of the origin, "sec" (exhibit to the 8-K); further sources carry their own key
     class Protokoll(val datum: String, val absaetze: List<Absatz>, val quelle: String = QUELLE_SEC) {
         val hatFragen: Boolean get() = absaetze.any { it.teil == Teil.FRAGEN }
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Dateiname der Anlage mit vorbereiteten Aussagen aus dem Verzeichnis der Einreichung; null ohne. Die Pressemitteilung (99.1) zaehlt nicht.
-    internal fun anlage(verzeichnis: String): String? = runCatching {
+    // File name of the exhibit with prepared remarks from the filing's index; null without one. The press release (99.1) does not count.
+    internal fun findExhibitFile(verzeichnis: String): String? = runCatching {
         val namen = json.parseToJsonElement(verzeichnis).jsonObject["directory"]?.jsonObject?.get("item")?.jsonArray
             ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.orEmpty()
             .filter { it.endsWith(".htm", true) || it.endsWith(".html", true) }
@@ -52,48 +52,48 @@ object Transkripte {
     )
     private val TRENNER = Regex("\\s+(?:--|\u2014|\u2013|-)\\s+")
 
-    private fun grossWort(w: String) = w.firstOrNull()?.isUpperCase() == true
+    private fun isCapitalizedWord(w: String) = w.firstOrNull()?.isUpperCase() == true
     private val TEILCHEN = setOf("de", "van", "von", "da", "del", "la", "le", "der", "den", "di", "bin", "al", "el")
 
-    // Eigenname: ein bis fuenf Woerter, gross geschrieben (Partikel wie van erlaubt), ohne Ziffern und Satzzeichen ausser Punkt, Bindestrich, Apostroph
-    private fun istName(s: String): Boolean {
+    // Proper name: one to five words, capitalised (particles such as van allowed), without digits and punctuation except period, hyphen, apostrophe
+    private fun looksLikeName(s: String): Boolean {
         val w = s.trim().split(Regex("\\s+"))
         if (w.size !in 1..5 || s.length > 45) return false
         if (!Regex("^[\\p{L}.'\u2019\\-]+( [\\p{L}.'\u2019\\-]+)*$").matches(s.trim())) return false
-        return w.all { grossWort(it) || it in TEILCHEN } && grossWort(w.first()) && grossWort(w.last()) && w.none { it.lowercase().trim('.') in KEIN_NAME }
+        return w.all { isCapitalizedWord(it) || it in TEILCHEN } && isCapitalizedWord(w.first()) && isCapitalizedWord(w.last()) && w.none { it.lowercase().trim('.') in KEIN_NAME }
     }
 
-    // Kopfzeile eines Sprechers: "Name - Rolle", "Name, Rolle", "Name (Rolle)" oder nur der Name; Paar aus Name und Rolle, sonst null
-    private fun kopf(zeile: String, bekannt: Set<String>, fragen: Boolean): Pair<String, String>? {
+    // Header line of a speaker: "Name - Rolle", "Name, Rolle", "Name (Rolle)" or just the name; pair of name and role, otherwise null
+    private fun headerOf(zeile: String, bekannt: Set<String>, fragen: Boolean): Pair<String, String>? {
         val s = zeile.trim().trimEnd(':').trim()
         if (s.isEmpty() || s.length > 110 || s.endsWith(".") || s.endsWith("?") || s.endsWith("!")) return null
         if (s.equals("Operator", true)) return "Operator" to ""
         TRENNER.find(s)?.let { m ->
             val n = s.substring(0, m.range.first).trim(); val r = s.substring(m.range.last + 1).trim()
-            if (istName(n) && r.length in 2..90 && !r.endsWith(".") && (ROLLE.containsMatchIn(r) || (fragen && n.contains(' ') && r.none { it.isDigit() }))) return n to r
+            if (looksLikeName(n) && r.length in 2..90 && !r.endsWith(".") && (ROLLE.containsMatchIn(r) || (fragen && n.contains(' ') && r.none { it.isDigit() }))) return n to r
         }
         Regex("^(.+?),\\s+(.+)$").find(s)?.let { m ->
             val n = m.groupValues[1].trim(); val r = m.groupValues[2].trim()
-            if (istName(n) && n.contains(' ') && ROLLE.containsMatchIn(r) && r.length <= 90) return n to r
+            if (looksLikeName(n) && n.contains(' ') && ROLLE.containsMatchIn(r) && r.length <= 90) return n to r
         }
         Regex("^(.+?)\\s*\\((.+)\\)$").find(s)?.let { m ->
             val n = m.groupValues[1].trim(); val r = m.groupValues[2].trim()
-            if (istName(n) && n.contains(' ') && ROLLE.containsMatchIn(r)) return n to r
+            if (looksLikeName(n) && n.contains(' ') && ROLLE.containsMatchIn(r)) return n to r
         }
-        if (s.lowercase() in bekannt && istName(s)) return s to ""
+        if (s.lowercase() in bekannt && looksLikeName(s)) return s to ""
         return null
     }
 
-    // Absaetze aus dem Klartext (eine Zeile je Block): je Sprecherwechsel ein Absatz, Abschnittsueberschriften teilen in vorbereitete
-    // Aussagen und Fragerunde. Zeilen vor dem ersten erkennbaren Sprecher bleiben je Zeile ein Absatz ohne Sprecher.
-    internal fun absaetze(text: String): List<Absatz> {
+    // Paragraphs from the plain text (one line per block): one paragraph per change of speaker, section headings split into prepared
+    // remarks and Q&A. Lines before the first recognisable speaker stay one paragraph per line without a speaker.
+    internal fun paragraphsOf(text: String): List<Absatz> {
         val aus = ArrayList<Absatz>()
         var teil = Teil.VORBEREITET
         var sprecher = ""; var rolle = ""
         val puffer = ArrayList<String>()
         val bekannt = HashMap<String, Pair<String, String>>()
-        fun merken(n: String, r: String) { if (r.isNotEmpty()) bekannt[n.lowercase()] = n to r else if (bekannt[n.lowercase()] == null) bekannt[n.lowercase()] = n to "" }
-        fun ende() {
+        fun rememberIt(n: String, r: String) { if (r.isNotEmpty()) bekannt[n.lowercase()] = n to r else if (bekannt[n.lowercase()] == null) bekannt[n.lowercase()] = n to "" }
+        fun endOf() {
             if (puffer.isEmpty()) return
             val t = puffer.joinToString("\n")
             aus += Absatz(sprecher, rolle, t, teil)
@@ -103,67 +103,67 @@ object Transkripte {
         for (roh in text.lines()) {
             val z = roh.trim()
             if (z.isEmpty() || SEITE.matches(z)) continue
-            if (z.length <= 60 && SEKTION_FRAGEN.matches(z)) { ende(); teil = Teil.FRAGEN; sprecher = ""; rolle = ""; continue }
-            if (z.length <= 60 && SEKTION_VORBEREITET.matches(z)) { ende(); teil = Teil.VORBEREITET; sprecher = ""; rolle = ""; continue }
+            if (z.length <= 60 && SEKTION_FRAGEN.matches(z)) { endOf(); teil = Teil.FRAGEN; sprecher = ""; rolle = ""; continue }
+            if (z.length <= 60 && SEKTION_VORBEREITET.matches(z)) { endOf(); teil = Teil.VORBEREITET; sprecher = ""; rolle = ""; continue }
             val namen = bekannt.keys
-            // Kopfzeile allein
-            val allein = kopf(z, namen, teil == Teil.FRAGEN)
+            // Header line alone
+            val allein = headerOf(z, namen, teil == Teil.FRAGEN)
             if (allein != null) {
-                ende()
+                endOf()
                 val b = bekannt[allein.first.lowercase()]
                 sprecher = allein.first; rolle = allein.second.ifEmpty { b?.second.orEmpty() }
-                merken(sprecher, rolle)
+                rememberIt(sprecher, rolle)
                 continue
             }
-            // Name: Text in einer Zeile
+            // Name: text in one line
             val dp = z.indexOf(": ")
             if (dp in 3..70) {
-                val k = kopf(z.substring(0, dp), namen, teil == Teil.FRAGEN) ?: z.substring(0, dp).takeIf { istName(it) && it.contains(' ') && it.split(' ').size <= 3 }?.let { it to "" }
+                val k = headerOf(z.substring(0, dp), namen, teil == Teil.FRAGEN) ?: z.substring(0, dp).takeIf { looksLikeName(it) && it.contains(' ') && it.split(' ').size <= 3 }?.let { it to "" }
                 if (k != null) {
-                    ende()
+                    endOf()
                     val b = bekannt[k.first.lowercase()]
                     sprecher = k.first; rolle = k.second.ifEmpty { b?.second.orEmpty() }
-                    merken(sprecher, rolle)
+                    rememberIt(sprecher, rolle)
                     puffer += z.substring(dp + 2).trim()
                     continue
                 }
             }
-            if (sprecher.isEmpty()) { puffer += z; ende() } else puffer += z
+            if (sprecher.isEmpty()) { puffer += z; endOf() } else puffer += z
         }
-        ende()
+        endOf()
         return aus.filter { it.text.isNotBlank() }
     }
 
-    // Protokoll aus der Anlage (HTML); null, wenn sie kein Protokoll ist: zu kurz, ohne Hinweis auf Konferenz oder Aussagen,
-    // oder weder Sprecher noch ausdrueckliche vorbereitete Aussagen erkennbar
-    fun lesen(html: String, datum: String): Protokoll? {
-        val text = Investorenbriefe.htmlText(html).take(MAX_TEXT)
+    // Transcript from the exhibit (HTML); null if it is not a transcript: too short, without a reference to a conference or remarks,
+    // or neither speakers nor explicit prepared remarks recognisable
+    fun readFrom(html: String, datum: String): Protokoll? {
+        val text = Investorenbriefe.textFromHtml(html).take(MAX_TEXT)
         if (text.length < 1500) return null
         val kopf = text.take(6000)
         if (!KONFERENZ.containsMatchIn(kopf)) return null
-        val a = absaetze(text)
+        val a = paragraphsOf(text)
         if (a.size < 3) return null
         val sprecherZahl = a.map { it.sprecher }.filter { it.isNotEmpty() }.distinct().size
         if (sprecherZahl < 1 && !VORBEREITET_HINWEIS.containsMatchIn(kopf)) return null
         return Protokoll(datum, a)
     }
 
-    // Weitere Quellen vor der SEC (z. B. ein Datensatz mit Transkripten), von der jeweiligen Fassung angemeldet. Die erste mit Treffer gilt.
-    fun interface TranskriptQuelle { suspend fun lesen(symbol: String): Protokoll? }
+    // Further sources before the SEC (e.g. a dataset with transcripts), registered by the respective version. The first with a hit applies.
+    fun interface TranskriptQuelle { suspend fun readFrom(symbol: String): Protokoll? }
 
     val weitereQuellen: MutableList<TranskriptQuelle> = java.util.concurrent.CopyOnWriteArrayList()
 
-    // Auswahl: das erste Protokoll mit Absaetzen aus den vorrangigen Quellen, es sei denn, das der SEC ist mehr als sieben Tage juenger
-    // (das Quartal fehlt dann im Datensatz). Die SEC meldet den Tag der Einreichung, der Datensatz den der Konferenz, daher die Toleranz.
-    fun waehlen(vorrang: List<Protokoll?>, sec: Protokoll?): Protokoll? {
+    // Selection: the first transcript with paragraphs from the preferred sources, unless the SEC's is more than seven days newer
+    // (the quarter is then missing in the dataset). The SEC reports the day of filing, the dataset that of the conference, hence the tolerance.
+    fun pickFrom(vorrang: List<Protokoll?>, sec: Protokoll?): Protokoll? {
         val erstes = vorrang.firstOrNull { it != null && it.absaetze.isNotEmpty() }
         val s = sec?.takeIf { it.absaetze.isNotEmpty() }
         if (erstes == null) return s
         if (s == null) return erstes
-        val ts = Politik.tag(s.datum); val te = Politik.tag(erstes.datum)
+        val ts = Politik.dayOf(s.datum); val te = Politik.dayOf(erstes.datum)
         return if (ts > 0 && te > 0 && ts - te > 7L * 24 * 3600 * 1000) s else erstes
     }
 
-    // Ersten Absaetze bis zur Grenze; weiter nur mit "Mehr" (je Klick eine weitere Seite)
-    fun sichtbar(absaetze: List<Absatz>, bis: Int = MAX_SICHTBAR): List<Absatz> = absaetze.take(bis.coerceAtLeast(0))
+    // First paragraphs up to the limit; further only with "Mehr" (one more page per click)
+    fun isShown(absaetze: List<Absatz>, bis: Int = MAX_SICHTBAR): List<Absatz> = absaetze.take(bis.coerceAtLeast(0))
 }

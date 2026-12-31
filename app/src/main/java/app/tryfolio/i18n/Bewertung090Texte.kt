@@ -2,9 +2,9 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte 0.90 zu den neuen Bewertungsmodellen (engine/Bewertungsmodelle090.kt): Modelle der Zusatzliste (m., e., r., q., ni., a., g. wie in
-// Bewertungsmodelle085Texte), DCF im Detail, Szenario-DCF, Bank-Kennzahlen, Kiyohara-Net-Cash und EV/(EBITDA minus Capex). Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts 0.90 on the new valuation models (engine/Bewertungsmodelle090.kt): models of the additional list (m., e., r., q., ni., a., g. as in
+// Bewertungsmodelle085Texte), DCF in detail, scenario DCF, bank metrics, Kiyohara net cash and EV/(EBITDA minus Capex). One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object Bewertung090Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -15,15 +15,15 @@ internal object Bewertung090Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Die Schluessel, die Bewertungsmodelle085Texte mit uebernimmt (Modelle, Annahmen, Gruende): jedes Modell der Liste braucht dort seine Texte
+    // The keys that Bewertungsmodelle085Texte also takes over (models, assumptions, reasons): every model of the list needs its texts there
     private val PRAEFIXE085 = listOf("m.", "e.", "r.", "q.", "a.", "g.", "ni.")
 
-    fun fuer085(deutsch: Boolean): Map<String, String> = (if (deutsch) DE else EN).filterKeys { k -> PRAEFIXE085.any { k.startsWith(it) } }
+    fun textsFor085(deutsch: Boolean): Map<String, String> = (if (deutsch) DE else EN).filterKeys { k -> PRAEFIXE085.any { k.startsWith(it) } }
 
     private val DE = mapOf(
-        // ---- Modelle
+        // ---- Models
         "m.EXCESS_RETURN" to "Excess Return (Bank)",
         "m.EV_EBITDA_HISTORIE" to "EV/EBITDA gegen eigene Historie",
         "m.JUSTIFIED_PB" to "Gerechtfertigtes KBV (Bank)",
@@ -55,7 +55,7 @@ internal object Bewertung090Texte {
         "ersetzt.RESIDUAL" to "Bei Banken und Versicherern zählt der Excess Return statt dieses Modells in die Spanne. Beide gehören zur selben Modellfamilie und würden sonst doppelt zählen. Dieser Wert steht als Nebenwert da.",
         "ersetzt.DCF" to "Bei Immobiliengesellschaften zählt das AFFO-Modell statt dieses Modells in die Spanne. Dieser Wert steht als Nebenwert da.",
         "nebenwert" to "Nebenwert",
-        // ---- Annahmen
+        // ---- Assumptions
         "a.BUCHWERT_JE_AKTIE" to "Buchwert je Aktie",
         "a.BUCHWERT_BEREINIGT" to "Buchwert ohne AOCI je Aktie",
         "a.AOCI_JE_AKTIE" to "AOCI je Aktie",
@@ -71,7 +71,7 @@ internal object Bewertung090Texte {
         "leasing.0" to "nicht in den Schulden enthalten",
         "g.KEIN_AOCI" to "fehlt: Eigenkapitaleffekt ohne Gewinnrücklage (AOCI) bei der Quelle",
         "g.KEIN_EBITDA" to "fehlt: positives EBITDA",
-        // ---- DCF im Detail
+        // ---- DCF in detail
         "dcf.titel" to "DCF im Detail",
         "dcf.unter.kgv" to "Endwert {0} % vom Barwert, Exit-KGV {1}×",
         "dcf.unter" to "Endwert {0} % vom Barwert",
@@ -97,12 +97,12 @@ internal object Bewertung090Texte {
         "dcf.rone.ZU_HOCH" to "Das implizite RONE liegt über 50 %. Das Dauerwachstum verlangt eine kaum erreichbare Rendite auf neue Investitionen.",
         "dcf.rone.UNTER_KAPITALKOSTEN" to "Das implizite RONE liegt unter den Eigenkapitalkosten. Dieses Wachstum würde Wert vernichten.",
         "dcf.idw" to "Zum Vergleich: Die deutsche Bewertungspraxis (IDW, Fachausschuss FAUB, 12.10.2026) empfiehlt eine Marktrisikoprämie von 4,50 bis 6,00 % vor und 4,00 bis 5,25 % nach persönlichen Steuern. Die App rechnet mit {0} %.",
-        // ---- Szenario-DCF
+        // ---- Scenario DCF
         "sz.titel" to "Szenario-DCF",
         "sz.wert" to "{0} bis {1}",
         "sz.hint" to "Bär {0}, Basis {1}, Bulle {2}. Wachstum plus und minus {3} Punkte, zählt nicht in die Spanne.",
         "sz.info" to "Dasselbe DCF mit dem Wachstum der ersten fünf Jahre um {0} Punkte niedriger (Bär) und höher (Bulle). Die Basis ist der DCF-Wert. Die Streuung ist eine eigene Wahl der App, es gibt keine Wahrscheinlichkeiten. Die Bandbreite zählt nicht in die Spanne.",
-        // ---- Bank-Kennzahlen
+        // ---- Bank metrics
         "bk.ptbv.titel" to "P/TBV gegen ROTCE",
         "bk.ptbv.wert" to "{0}× bei {1} %",
         "bk.ptbv.hint" to "Eigenkapitalkosten {0} %",
@@ -132,7 +132,7 @@ internal object Bewertung090Texte {
         "set.bazin.titel" to "Zielrendite Bazin-Preisdach",
         "set.bazin.unter" to "Preisdach gleich mittlere Dividende durch diese Rendite. 6 % ist Standard.",
         "cx.info" to "Unternehmenswert (Börsenwert plus Schulden minus Kasse) durch EBITDA minus Investitionen in Anlagen, aus dem letzten Abschluss. Bei Versorgern, Telekom und Industrie bleibt vom EBITDA nach den Investitionen oft wenig übrig, dann zeigt das Vielfache mehr als EV/EBITDA.",
-        // ---- Paket 4 und 5: Modelle
+        // ---- Package 4 and 5: models
         "m.FORWARD_KGV" to "Forward-KGV",
         "m.TOTAL_PAYOUT" to "Total Payout (Dividende und Rückkäufe)",
         "m.WEISS" to "Dividendenrendite-Theorie (Weiss)",
@@ -143,7 +143,12 @@ internal object Bewertung090Texte {
         "m.LAO_TANG" to "Lao Tang (Zielwert)",
         "m.STICKER_PREIS" to "Sticker Price (Rule #1)",
         "m.PR_RATIO" to "PR-Ratio (Ding Ning)",
-        "e.FORWARD_KGV" to "Der Gewinn, den Analysten für das nächste Jahr erwarten, mal das mittlere KGV der eigenen Geschichte.",
+        "m.GROWTH_FADE" to "Nachlassendes Wachstum (eigenes Modell)",
+        "e.GROWTH_FADE" to "Was die Aktie wert ist, wenn das Wachstum Jahr für Jahr nachlässt.",
+        "r.GROWTH_FADE" to "Start ist der erwartete Gewinn je Aktie. Er wächst zuerst mit dem Mittel aus erwartetem und bisher üblichem Wachstum, −10 bis 40 %. Jedes Jahr schrumpft der Abstand zu 2,5 % um 20 %, nach drei Jahren ist er halbiert.\n\nEin Teil des Gewinns fließt ins Wachstum, der Rest gehört den Aktionären. Je höher die Rendite auf neues Kapital, desto kleiner ist dieser Teil. Die Rendite sinkt langsam auf die Eigenkapitalkosten. Danach bringt Wachstum keinen Mehrwert, deshalb zählt das geschätzte Dauerwachstum kaum.",
+        "q.GROWTH_FADE" to "Eigenes Modell der App, nicht an früheren Kursen getestet. Hohes Wachstum hält selten an: Chan, Karceski und Lakonishok (2003), Journal of Finance 58(2). Die 20 % im Jahr sind eine Annahme der App.",
+        "a.USUAL_GROWTH" to "Übliches Gewinnwachstum",
+        "e.FORWARD_KGV" to "Der Gewinn, den Analysten für das nächste Jahr erwarten, mal ein KGV, das zu erwarteten Gewinnen passt.",
         "e.TOTAL_PAYOUT" to "Wie das Gordon-Modell, nur mit Dividende und Netto-Rückkäufen. So werden Aktionäre von Firmen bezahlt, die vor allem Aktien zurückkaufen.",
         "e.WEISS" to "Kurs, bei dem die Dividendenrendite so hoch ist wie ihr Durchschnitt der letzten fünf Jahre.",
         "e.NNWC" to "Kasse, Forderungen und Vorräte nach Abschlägen minus alle Verbindlichkeiten. Strenger als der Net-Net.",
@@ -153,11 +158,11 @@ internal object Bewertung090Texte {
         "e.LAO_TANG" to "Zielwert in drei Jahren aus freiem Cashflow und sicherem Zins. Gekauft wird bei höchstens der Hälfte.",
         "e.STICKER_PREIS" to "Preis, den Phil Town heute für fair hält, wenn die Aktie zehn Jahre wächst und 15 % im Jahr bringen soll.",
         "e.PR_RATIO" to "Fairer Preis aus Eigenkapitalrendite und Ausschüttung für stabile Dividendenzahler.",
-        "r.FORWARD_KGV" to "Erwarteter Gewinn je Aktie (Kurs durch erwartetes KGV) mal Median der KGV an den Bilanzstichtagen. Zählt in die Spanne.",
+        "r.FORWARD_KGV" to "Erwarteter Gewinn je Aktie (Kurs durch erwartetes KGV) mal passendes KGV.\n\nPassend ist der Median der KGV an den Bilanzstichtagen, geteilt durch 1 plus übliches Gewinnwachstum (Median der Jahresraten, 0 bis 15 %). Der Grund: Der Median gehört zu schon verdienten Gewinnen. Wächst die Firma schneller als üblich, liegt der Wert über dem Modell mit dem früheren KGV, sonst darunter. Zählt in die Spanne.",
         "r.TOTAL_PAYOUT" to "Ausschüttung je Aktie: Dividende der letzten zwölf Monate plus Netto-Rückkauf je Aktie (Mittel der letzten drei Jahre). Wert je Aktie: Ausschüttung mal (1 plus g) durch (Eigenkapitalkosten minus g), g wie im Gordon-Modell, höchstens 4 %. Netto-Rückkauf: Rückkäufe minus neu ausgegebene Aktien. Die Ausschüttung liegt zwischen 25 und 120 % des Gewinns. Zählt statt Gordon, wenn die Rückkäufe die Dividende übersteigen, sonst als Nebenwert.",
         "r.WEISS" to "Dividende der letzten zwölf Monate durch die mittlere Dividendenrendite der letzten fünf Jahre. Nur bei mindestens fünf Jahren in Folge mit Dividende und einer Ausschüttung unter 80 %. Weiss kauft bei einer Rendite nahe dem Hoch der Geschichte und verkauft nahe dem Tief. Die App kennt nur den Durchschnitt.",
         "r.NNWC" to "Kasse samt kurzfristigen Anlagen zu 100 %, Forderungen zu 75 %, Vorräte zu 50 %, minus alle Verbindlichkeiten, je Aktie. Die Abschläge sind verbreitete Praxis und stammen nicht aus einem Text von Graham. Fehlen Vorräte bei der Quelle, zählen sie null.",
-        "r.NORMALISIERTER_GEWINN" to "Umsatz je Aktie der letzten zwölf Monate mal Median der Nettomarge mal Median des KGV an den Bilanzstichtagen. Mindestens sieben Jahre mit Umsatz und Gewinn, bei US-Firmen aus den SEC-Daten. Ohne sieben Jahre gibt es keinen Wert.",
+        "r.NORMALISIERTER_GEWINN" to "Umsatz je Aktie der letzten zwölf Monate mal Median der Nettomarge mal Median des KGV an den Bilanzstichtagen. Mindestens sieben Jahre mit Umsatz und Gewinn, bei US-Firmen aus den SEC-Daten. Ohne sieben Jahre gibt es keinen Wert. Zählt bei zyklischen Firmen in die Spanne, weil ihr Gewinn stark mit dem Zyklus schwankt.",
         "r.ZEHN_CAP" to "Owner Earnings je Aktie durch 10 %. Owner Earnings: Gewinn plus Abschreibungen minus Erhaltungs-Capex. Erhaltungs-Capex: Capex minus Wachstums-Capex (Sachanlagen durch Umsatz mal Umsatzzuwachs).",
         "r.PAYBACK_ZEIT" to "Freier Cashflow je Aktie mal die Summe von (1 plus g) hoch t für t gleich 1 bis 8. g ist das bisherige Gewinnwachstum, 0 bis 15 %. Town nennt sechs bis acht Jahre, die App rechnet mit dem oberen Ende.",
         "r.LAO_TANG" to "Freier Cashflow im dritten Jahr (der heutige mit dem bisherigen Wachstum fortgeschrieben) durch den sicheren Zins, mindestens 1 %. Bei hoher Verschuldung (Finanzschulden über 40 % der Bilanzsumme, eine Wahl der App) minus 30 %. Kaufgrenze 50 % des Zielwerts. Verkaufsgrenze: das Kleinere von 150 % des Zielwerts und dem 50-fachen Gewinn.",
@@ -176,7 +181,6 @@ internal object Bewertung090Texte {
         "ni.TOTAL_PAYOUT" to "Die Rückkäufe übersteigen die Dividende nicht. Gordon rechnet mit derselben Dividende und zählt in die Spanne. Dieser Wert steht als Nebenwert da.",
         "ni.WEISS" to "Die Dividendenrendite des Gesamtmarkts sagt Renditen voraus, bei einzelnen Aktien fehlt der Beleg. Zählt nicht in die Spanne.",
         "ni.NNWC" to "Eine Untergrenze weit unter dem Kurs, wie der Net-Net. Zählt nicht in die Spanne.",
-        "ni.NORMALISIERTER_GEWINN" to "Nebenwert für zyklische Firmen. Zählt nicht in die Spanne.",
         "ni.ZEHN_CAP" to "Konvention ohne Studie. Zählt nicht in die Spanne.",
         "ni.PAYBACK_ZEIT" to "Konvention ohne Studie. Zählt nicht in die Spanne.",
         "ni.LAO_TANG" to "Konvention ohne Studie. Kaufgrenze und Verkaufsgrenze stehen bei den Annahmen. Zählt nicht in die Spanne.",
@@ -185,6 +189,8 @@ internal object Bewertung090Texte {
         "kurz.historie" to "Der Median stammt aus nur {0} Jahren. Eine eigene Geschichte zählt in der Spanne ab {1} Jahren, weil weniger Jahre meist nur einen Marktzyklus zeigen. Dieser Wert steht als Nebenwert da.",
         "kurz.hint" to "Median aus {0} Jahren, zählt ab {1}",
         "kurz.zaehlt" to "Zählt, für eine Einordnung braucht es vier Modelle",
+        "vorlaeufig.kurz" to "vorläufig",
+        "vorlaeufig.satz" to "Vorläufig: Für einige Modelle fehlen noch Daten. Anzahl und Median können sich noch ändern.",
         "zuwenig.kern" to "Keine Einordnung, zu wenige Modelle",
         "zuwenig.satz" to "Es zählen nur {0} Modelle. Eine Einordnung braucht mindestens {1}.",
         "kurz.grund" to "Modelle mit der eigenen Geschichte zählen ab {0} Jahren, diese Firma hat weniger.",
@@ -192,7 +198,7 @@ internal object Bewertung090Texte {
         "zuwenig.nebenwert" to "Nebenwert, zählt nicht",
         "nebenwertNeutral" to "Dieser Wert steht als Nebenwert da und zählt nicht in die Spanne.",
         "ersetzt.GORDON" to "Das Total-Payout-Modell zählt statt dieses Modells in die Spanne, weil die Rückkäufe die Dividende übersteigen. Beide rechnen mit derselben Dividende und würden sonst doppelt zählen. Dieser Wert steht als Nebenwert da.",
-        // ---- Paket 4 und 5: Annahmen und Gründe
+        // ---- Package 4 and 5: assumptions and reasons
         "a.SBC_ABZUG" to "Aktienvergütung vom Cashflow abgezogen",
         "a.GEWINN_ERWARTET" to "Erwarteter Gewinn je Aktie",
         "a.KGV_ERWARTET" to "Erwartetes KGV",
@@ -213,7 +219,7 @@ internal object Bewertung090Texte {
         "g.AUSSCHUETTUNG_AUSSERHALB" to "Ausschüttung außerhalb der Grenzen des Modells",
         "g.KEIN_WACHSTUM" to "fehlt: positives Wachstum",
         "g.ZU_WENIG_JAHRE_SIEBEN" to "fehlt: mindestens sieben Jahre Daten",
-        // ---- Paket 4 und 5: Zeilen unter den Modellen
+        // ---- Package 4 and 5: lines below the models
         "re.titel" to "Erwartete Rendite",
         "re.wert" to "{0} % im Jahr",
         "re.hint" to "Fünf Jahre halten, Gewinnwachstum {0} % ({1}), Verkauf zum KGV {2}",
@@ -272,6 +278,8 @@ internal object Bewertung090Texte {
         "kurz.historie" to "The median comes from only {0} years. A company's own history counts in the range from {1} years, because fewer years usually show a single market cycle. This value is shown as a side value.",
         "kurz.hint" to "Median from {0} years, counts from {1}",
         "kurz.zaehlt" to "Counts, an assessment needs four models",
+        "vorlaeufig.kurz" to "provisional",
+        "vorlaeufig.satz" to "Provisional: some models are still missing data. Their number and the median can still change.",
         "zuwenig.kern" to "No assessment, too few models",
         "zuwenig.satz" to "Only {0} models count. An assessment needs at least {1}.",
         "kurz.grund" to "Models based on the company's own history count from {0} years, this company has fewer.",
@@ -363,7 +371,12 @@ internal object Bewertung090Texte {
         "m.LAO_TANG" to "Lao Tang (target value)",
         "m.STICKER_PREIS" to "Sticker price (Rule #1)",
         "m.PR_RATIO" to "PR ratio (Ding Ning)",
-        "e.FORWARD_KGV" to "The earnings analysts expect for next year, times the average P/E of its own history.",
+        "m.GROWTH_FADE" to "Fading growth (own model)",
+        "e.GROWTH_FADE" to "What the stock is worth if growth slows year by year.",
+        "r.GROWTH_FADE" to "Start is the expected earnings per share. They first grow at the average of expected and usual past growth, −10 to 40%. Every year the distance to 2.5% shrinks by 20%, after three years it is halved.\n\nPart of the earnings goes into growth, the rest belongs to shareholders. The higher the return on new capital, the smaller this part. The return slowly falls to the cost of equity. After that growth adds no value, so the estimated long-term growth hardly matters.",
+        "q.GROWTH_FADE" to "The app's own model, not tested on past prices. High growth rarely lasts: Chan, Karceski and Lakonishok (2003), Journal of Finance 58(2). The 20% a year is an assumption of the app.",
+        "a.USUAL_GROWTH" to "Usual earnings growth",
+        "e.FORWARD_KGV" to "The earnings analysts expect for next year, times a P/E that suits expected earnings.",
         "e.TOTAL_PAYOUT" to "Like the Gordon model, but with dividends and net buybacks. This is how shareholders are paid by firms that mostly buy back shares.",
         "e.WEISS" to "Price at which the dividend yield equals its average of the last five years.",
         "e.NNWC" to "Cash, receivables and inventory after haircuts minus all liabilities. Stricter than net-net.",
@@ -373,11 +386,11 @@ internal object Bewertung090Texte {
         "e.LAO_TANG" to "Target value in three years from free cash flow and the risk-free rate. Buy at half of it or less.",
         "e.STICKER_PREIS" to "The price Phil Town considers fair today if the stock grows for ten years and should return 15 % a year.",
         "e.PR_RATIO" to "Fair price from return on equity and payout for stable dividend payers.",
-        "r.FORWARD_KGV" to "Expected earnings per share (price over expected P/E) times the median P/E at the balance sheet dates. Counts in the range.",
+        "r.FORWARD_KGV" to "Expected earnings per share (price over expected P/E) times a suitable P/E.\n\nSuitable is the median P/E at the balance sheet dates divided by 1 plus usual earnings growth (median of the yearly rates, 0 to 15%). The reason: the median belongs to earnings already made. If the company grows faster than usual, the value is above the model with the past P/E, otherwise below. Counts in the range.",
         "r.TOTAL_PAYOUT" to "Payout per share: dividend of the last twelve months plus net buyback per share (average of the last three years). Value per share: payout times (1 plus g) divided by (cost of equity minus g), g as in the Gordon model, at most 4 %. Net buyback: buybacks minus newly issued shares. The payout lies between 25 and 120 % of earnings. Counts instead of Gordon when buybacks exceed the dividend, otherwise as a side value.",
         "r.WEISS" to "Dividend of the last twelve months divided by the average dividend yield of the last five years. Only with at least five years in a row with a dividend and a payout below 80 %. Weiss buys at a yield near the historic high and sells near the low. The app only knows the average.",
         "r.NNWC" to "Cash with short-term investments at 100 %, receivables at 75 %, inventory at 50 %, minus all liabilities, per share. The haircuts are common practice and do not come from a text by Graham. If the source reports no inventory, it counts as zero.",
-        "r.NORMALISIERTER_GEWINN" to "Revenue per share of the last twelve months times the median net margin times the median P/E at the balance sheet dates. At least seven years with revenue and earnings, for US firms from SEC data. Without seven years there is no value.",
+        "r.NORMALISIERTER_GEWINN" to "Revenue per share of the last twelve months times the median net margin times the median P/E at the balance sheet dates. At least seven years with revenue and earnings, for US firms from SEC data. Without seven years there is no value. Counts in the range for cyclical firms, because their earnings swing strongly with the cycle.",
         "r.ZEHN_CAP" to "Owner earnings per share divided by 10 %. Owner earnings: net income plus depreciation minus maintenance capex. Maintenance capex: capex minus growth capex (fixed assets over revenue times revenue increase).",
         "r.PAYBACK_ZEIT" to "Free cash flow per share times the sum of (1 plus g) to the power t for t from 1 to 8. g is past earnings growth, 0 to 15 %. Town names six to eight years, the app uses the upper end.",
         "r.LAO_TANG" to "Free cash flow in year three (today's grown at past growth) divided by the risk-free rate, at least 1 %. With high debt (financial debt above 40 % of total assets, a choice of the app) minus 30 %. Buy limit 50 % of the target value. Sell limit: the smaller of 150 % of the target value and 50 times earnings.",
@@ -396,7 +409,6 @@ internal object Bewertung090Texte {
         "ni.TOTAL_PAYOUT" to "Buybacks do not exceed the dividend. Gordon uses the same dividend and counts in the range. This value is shown as a side value.",
         "ni.WEISS" to "The dividend yield of the whole market predicts returns, for single stocks the evidence is missing. Does not count in the range.",
         "ni.NNWC" to "A floor far below the price, like net-net. Does not count in the range.",
-        "ni.NORMALISIERTER_GEWINN" to "Side value for cyclical firms. Does not count in the range.",
         "ni.ZEHN_CAP" to "Convention without a study. Does not count in the range.",
         "ni.PAYBACK_ZEIT" to "Convention without a study. Does not count in the range.",
         "ni.LAO_TANG" to "Convention without a study. Buy and sell limits are listed under the assumptions. Does not count in the range.",

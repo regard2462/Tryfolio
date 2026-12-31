@@ -28,23 +28,23 @@ import app.tryfolio.AppState
 import app.tryfolio.i18n.UsLiquiditaetTexte
 import app.tryfolio.market.MakroKreditApi
 import app.tryfolio.market.UsLiquiditaetApi
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlin.math.abs
 
-// Kompakte Makro-Karte fuer US-Dollar-Liquiditaet (TGA, ON RRP, SOFR und kombinierte Kennzahl),
-// juengste US-Staatsanleihe-Auktionen (Bid-to-Cover, Rendite) sowie Top-Auslandsgläubiger (TIC).
+// Compact macro card for US dollar liquidity (TGA, ON RRP, SOFR and combined metric),
+// latest US government bond auctions (bid-to-cover, yield) and top foreign creditors (TIC).
 @Composable
-internal fun UsLiquiditaetKarte(state: AppState) {
+internal fun UsLiquidityCard(state: AppState) {
     var stand by remember { mutableStateOf<UsLiquiditaetApi.Stand?>(null) }
     var schulden by remember { mutableStateOf<List<MakroKreditApi.SchuldenPunkt>>(emptyList()) }
     var detailsOffen by rememberSaveable("us_liq_details") { mutableStateOf(false) }
     var infoOffen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        stand = ohneAbbruch { state.usLiquiditaet() }.getOrNull()
+        stand = rethrowCancellation { state.usLiquidity() }.getOrNull()
     }
     LaunchedEffect(Unit) {
-        schulden = ohneAbbruch { state.usSchulden() }.getOrNull().orEmpty()
+        schulden = rethrowCancellation { state.usDebt() }.getOrNull().orEmpty()
     }
 
     val daten = stand?.takeIf { it.hatDaten } ?: return
@@ -75,7 +75,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             )
         }
 
-        // Kombinierte Liquiditaetskennzahl (TGA + ON RRP)
+        // Combined liquidity metric (TGA + ON RRP)
         daten.gebundeneLiquiditaetMrd?.let { summe ->
             val lage = daten.lage
             val delta = daten.gebundeneAenderungMrd
@@ -92,7 +92,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (delta != null) {
                         val vz = if (delta >= 0.0) "+" else "−"
-                        // Negatives Delta bei TGA+RRP bedeutet Zufluss in den Markt (positiv fuer Liquiditaet)
+                        // A negative delta in TGA+RRP means an inflow into the market (positive for liquidity)
                         val farbe = when {
                             abs(delta) < 1.0 -> grau
                             delta < 0.0 -> signal.up
@@ -119,18 +119,18 @@ internal fun UsLiquiditaetKarte(state: AppState) {
             }
         }
 
-        // Einzelwerte: TGA, Reverse Repo, SOFR
+        // Individual values: TGA, reverse repo, SOFR
         daten.tga?.let { tga ->
             val deltaText = tga.aenderungMrd?.let { d ->
-                // Rundet der Betrag auf null, steht kein Vorzeichen davor (nie "−0,0")
+                // If the amount rounds to zero, there is no sign in front of it (never "−0,0")
                 val vz = if (abs(d) < 0.05) "" else if (d >= 0.0) "+" else "−"
                 "$vz${Fmt.num(abs(d), 1)}"
             }
-            LiquiditaetZeile(
+            LiquidityRow(
                 label = UsLiquiditaetTexte.t("tga"),
                 wert = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(tga.bestandMrd, 1)),
                 zusatz = deltaText,
-                stand = standText(tga.datum),
+                stand = dataStateText(tga.datum),
             )
         }
         daten.rrp?.let { rrp ->
@@ -138,46 +138,46 @@ internal fun UsLiquiditaetKarte(state: AppState) {
                 val vz = if (abs(d) < 0.005) "" else if (d >= 0.0) "+" else "−"
                 "$vz${Fmt.num(abs(d), 2)}"
             }
-            LiquiditaetZeile(
+            LiquidityRow(
                 label = UsLiquiditaetTexte.t("rrp"),
                 wert = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(rrp.volumenMrd, 2)),
                 zusatz = deltaText,
-                stand = standText(rrp.datum),
+                stand = dataStateText(rrp.datum),
             )
         }
         daten.sofr?.let { sofr ->
-            LiquiditaetZeile(
+            LiquidityRow(
                 label = UsLiquiditaetTexte.t("sofr"),
                 wert = Fmt.pct(sofr.satzProzent, 2),
                 zusatz = sofr.volumenMrd?.let { UsLiquiditaetTexte.t("sofrVol", Fmt.num(it, 0)) },
-                stand = standText(sofr.datum),
+                stand = dataStateText(sofr.datum),
             )
         }
 
-        // Geldmarktfonds (Form N-MFP, ueber die Monatsreihen des OFR): Vermoegen, Anteil Repo und Anteil Treasuries
+        // Money market funds (Form N-MFP, via the OFR's monthly series): assets, share of repo and share of Treasuries
         daten.mmf?.let { m ->
             val s = app.tryfolio.i18n.Sec0712Texte
-            LiquiditaetZeile(
+            LiquidityRow(
                 label = s.t("mmf.label"),
                 wert = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.gesamtMrd, 0)),
                 zusatz = m.aenderungMrd?.let { d -> s.t("mmf.vor", (if (abs(d) < 0.5) "" else if (d >= 0.0) "+" else "−") + Fmt.num(abs(d), 0)) },
-                stand = standText(m.datum),
+                stand = dataStateText(m.datum),
             )
-            LiquiditaetZeile(label = s.t("mmf.repo"), wert = Fmt.pct(m.repoAnteil, 1), zusatz = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.repoMrd, 0)))
-            LiquiditaetZeile(label = s.t("mmf.treasury"), wert = Fmt.pct(m.treasuryAnteil, 1), zusatz = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.treasuryMrd, 0)))
+            LiquidityRow(label = s.t("mmf.repo"), wert = Fmt.pct(m.repoAnteil, 1), zusatz = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.repoMrd, 0)))
+            LiquidityRow(label = s.t("mmf.treasury"), wert = Fmt.pct(m.treasuryAnteil, 1), zusatz = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(m.treasuryMrd, 0)))
         }
 
-        // Bundesschuld (brutto) und ihre Veraenderung gegenueber dem aeltesten der letzten 30 Tage
+        // Federal debt (gross) and its change compared with the oldest of the last 30 days
         schulden.lastOrNull()?.let { jung ->
             val frueh = schulden.firstOrNull()?.takeIf { it.datum != jung.datum }
             val delta = frueh?.let { jung.gesamtMrd - it.gesamtMrd }
-            LiquiditaetZeile(
+            LiquidityRow(
                 label = UsLiquiditaetTexte.t("schuld"),
                 wert = UsLiquiditaetTexte.t("mrdUsd", Fmt.num(jung.gesamtMrd, 1)),
                 zusatz = if (delta != null && frueh != null) {
-                    UsLiquiditaetTexte.t("schuldSeit", (if (delta >= 0.0) "+" else "−") + Fmt.num(abs(delta), 1), isoDatum(frueh.datum))
+                    UsLiquiditaetTexte.t("schuldSeit", (if (delta >= 0.0) "+" else "−") + Fmt.num(abs(delta), 1), parseIsoDate(frueh.datum))
                 } else null,
-                stand = standText(jung.datum),
+                stand = dataStateText(jung.datum),
             )
         }
 
@@ -209,11 +209,11 @@ internal fun UsLiquiditaetKarte(state: AppState) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                UsLiquiditaetTexte.auktionName(a.laufzeit, a.typ, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE),
+                                UsLiquiditaetTexte.auctionName(a.laufzeit, a.typ, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                isoDatum(a.ausgabeDatum),
+                                parseIsoDate(a.ausgabeDatum),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = grau,
                             )
@@ -256,7 +256,7 @@ internal fun UsLiquiditaetKarte(state: AppState) {
                 tic.top.take(5).forEach { g ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            UsLiquiditaetTexte.glaeubigerLand(g.land, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE),
+                            UsLiquiditaetTexte.creditorCountry(g.land, app.tryfolio.i18n.I18n.lang == app.tryfolio.data.Lang.DE),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -298,17 +298,17 @@ internal fun UsLiquiditaetKarte(state: AppState) {
     }
 }
 
-// ISO-Datum der Quellen ("2026-11-25") im Datumsformat der App, sonst unverändert.
-private fun isoDatum(iso: String): String =
+// ISO date of the sources ("2026-11-25") in the app's date format, otherwise unchanged.
+private fun parseIsoDate(iso: String): String =
     runCatching { Fmt.date(java.time.LocalDate.parse(iso.take(10)).toEpochDay() * 86_400_000L) }.getOrDefault(iso)
 
-private fun standText(iso: String): String? = iso.takeIf { it.isNotBlank() }?.let { UsLiquiditaetTexte.t("stand", isoDatum(it)) }
+private fun dataStateText(iso: String): String? = iso.takeIf { it.isNotBlank() }?.let { UsLiquiditaetTexte.t("stand", parseIsoDate(it)) }
 
 @Composable
-private fun LiquiditaetZeile(label: String, wert: String, zusatz: String? = null, stand: String? = null) {
+private fun LiquidityRow(label: String, wert: String, zusatz: String? = null, stand: String? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    // Bezeichnung links und Wert rechts in einer Zeile; Zusatz und Stand stehen darunter ueber die volle Breite rechtsbuendig. So presst der
-    // lange Zusatz die Bezeichnung nicht mitten im Wort auseinander (Geldmarktfonds, SOFR-Tagesgeldsatz bei Schrift 1.3).
+    // Label left and value right on one line; addition and date stand below across the full width, right-aligned. This way the
+    // long addition does not push the label apart in the middle of a word (money market funds, SOFR overnight rate at font scale 1.3).
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

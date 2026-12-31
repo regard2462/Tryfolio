@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [0.89 Punkt 1] Beendete ATM-Programme. Die Texte sind nach dem ueblichen Wortlaut selbst formuliert (Probeabrufe bei EDGAR: bei IVDA, NNVC und
-// BIAF steht keine Beendigung, die Programme laufen; 8-K mit Item 1.02 zu einem Sales Agreement gab es in den letzten Jahren nicht).
+// [0.89 item 1] Ended ATM programs. The texts are phrased by ourselves following the usual wording (test fetches at EDGAR: IVDA, NNVC and
+// BIAF show no termination, the programs are running; there were no 8-K filings with Item 1.02 for a Sales Agreement in recent years).
 class Fassung089VerwaesserungBeendetTest {
 
     private val achtK102 = "Item 1.02 Termination of a Material Definitive Agreement. On November 12, 2026, Example Therapeutics, Inc. (the Company) delivered written notice " +
@@ -22,70 +22,70 @@ class Fassung089VerwaesserungBeendetTest {
         "providing for the sale of shares of our common stock from time to time in an at the market offering. "
 
     @Test
-    fun achtKMitBeendigungWirdErkannt() {
-        assertTrue(VerwaesserungText.atmBeendet(achtK102, streng = false))
+    fun eightKWithTerminationIsDetected() {
+        assertTrue(VerwaesserungText.isAtmEnded(achtK102, streng = false))
     }
 
     @Test
-    fun berichtMitBeendigungImNachtrag() {
+    fun reportWithTerminationInSubsequentEvents() {
         val t = bericht10Q + "In October 2026, we terminated the ATM Agreement and no shares remain available for sale under it."
-        assertNotNull(VerwaesserungText.atm(t))
-        assertTrue(VerwaesserungText.atmBeendet(t))
+        assertNotNull(VerwaesserungText.detectAtmProgram(t))
+        assertTrue(VerwaesserungText.isAtmEnded(t))
     }
 
     @Test
-    fun prospektergaenzungMitBeendigung() {
+    fun prospectusSupplementWithTermination() {
         val t = "PROSPECTUS SUPPLEMENT Up to \$10,000,000 Common Stock. We have terminated the Equity Distribution Agreement with Piper dated June 1, 2025 relating to " +
             "at-the-market offerings of shares of our common stock, and no further sales will be made under it."
-        assertTrue(VerwaesserungText.atmBeendet(t))
+        assertTrue(VerwaesserungText.isAtmEnded(t))
     }
 
     @Test
-    fun vertragsklauselUndVerneinungSindKeineBeendigung() {
+    fun contractClauseAndNegationAreNoTermination() {
         val klausel = bericht10Q + "The ATM Agreement may be terminated by either party upon ten days notice, and terminates automatically when all shares are sold. " +
             "Unless earlier terminated, the Sales Agreement continues until the aggregate offering price is reached."
-        assertNotNull(VerwaesserungText.atm(klausel))
-        assertFalse(VerwaesserungText.atmBeendet(klausel))
-        assertFalse(VerwaesserungText.atmBeendet(bericht10Q + "The Company has not terminated the ATM Agreement."))
-        assertFalse(VerwaesserungText.atmBeendet(bericht10Q + "If the Sales Agreement is terminated, we would need other financing."))
+        assertNotNull(VerwaesserungText.detectAtmProgram(klausel))
+        assertFalse(VerwaesserungText.isAtmEnded(klausel))
+        assertFalse(VerwaesserungText.isAtmEnded(bericht10Q + "The Company has not terminated the ATM Agreement."))
+        assertFalse(VerwaesserungText.isAtmEnded(bericht10Q + "If the Sales Agreement is terminated, we would need other financing."))
     }
 
     @Test
-    fun ersatzDurchNeuesProgrammIstKeineBeendigung() {
+    fun replacementByNewProgramIsNoTermination() {
         val t = bericht10Q + "On May 5, 2026, we terminated the ATM Agreement and entered into a new sales agreement with Other Securities LLC for at-the-market sales of shares."
-        assertFalse(VerwaesserungText.atmBeendet(t))
+        assertFalse(VerwaesserungText.isAtmEnded(t))
     }
 
     @Test
-    fun beendigungOhneAtmBezugZaehltNicht() {
-        // Berichtstext ohne ATM-Programm: ein beendeter Vertriebsvertrag ist keine Beendigung eines ATM
-        assertFalse(VerwaesserungText.atmBeendet("In 2026 we terminated the Sales Agreement with our distributor in Spain, and shares of our common stock are listed.", streng = true))
+    fun terminationUnrelatedToAtmDoesNotCount() {
+        // Report text without an ATM program: a terminated distribution agreement is not a termination of an ATM
+        assertFalse(VerwaesserungText.isAtmEnded("In 2026 we terminated the Sales Agreement with our distributor in Spain, and shares of our common stock are listed.", streng = true))
     }
 
     private fun a(eingang: String, bits: Int, betrag: Double = 0.0) = VerwaesserungAbruf.Auswahl(eingang, bits, betrag)
 
     @Test
-    fun juengsteAussageZumAtmGilt() {
-        // Programm im Bericht, spaeter beendet: kein aktiver Fund
-        val beendet = VerwaesserungAbruf.auswerten(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-11-12", VerwaesserungText.BEENDET)))
+    fun latestStatementOnAtmApplies() {
+        // Program in the report, ended later: no active finding
+        val beendet = VerwaesserungAbruf.evaluate(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-11-12", VerwaesserungText.BEENDET)))
         assertNull(beendet.atm)
         assertEquals("2026-11-12", beendet.atmBeendet)
-        // neues Programm nach der Beendigung: wieder aktiv, mit dem Betrag des neuen
-        val neu = VerwaesserungAbruf.auswerten(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-06-01", VerwaesserungText.BEENDET), a("2026-09-01", VerwaesserungText.ATM, 2e6)))
+        // new program after the termination: active again, with the amount of the new one
+        val neu = VerwaesserungAbruf.evaluate(listOf(a("2026-03-01", VerwaesserungText.ATM, 5e6), a("2026-06-01", VerwaesserungText.BEENDET), a("2026-09-01", VerwaesserungText.ATM, 2e6)))
         assertEquals(2e6, neu.atm!!.betrag!!, 1.0)
         assertNull(neu.atmBeendet)
-        // Bericht nennt Programm und Beendigung zugleich, nichts Neueres: beendet
-        assertNull(VerwaesserungAbruf.auswerten(listOf(a("2026-11-06", VerwaesserungText.ATM or VerwaesserungText.BEENDET, 5e6))).atm)
-        // ohne Beendigung bleibt der Fund
-        assertNotNull(VerwaesserungAbruf.auswerten(listOf(a("2026-11-06", VerwaesserungText.ATM, 5e6))).atm)
-        // andere Funde bleiben unberuehrt
-        assertTrue(VerwaesserungAbruf.auswerten(listOf(a("2026-11-12", VerwaesserungText.BEENDET or VerwaesserungText.WANDEL))).wandel)
+        // Report names program and termination at once, nothing newer: ended
+        assertNull(VerwaesserungAbruf.evaluate(listOf(a("2026-11-06", VerwaesserungText.ATM or VerwaesserungText.BEENDET, 5e6))).atm)
+        // without termination the finding stays
+        assertNotNull(VerwaesserungAbruf.evaluate(listOf(a("2026-11-06", VerwaesserungText.ATM, 5e6))).atm)
+        // other findings stay untouched
+        assertTrue(VerwaesserungAbruf.evaluate(listOf(a("2026-11-12", VerwaesserungText.BEENDET or VerwaesserungText.WANDEL))).wandel)
     }
 
     @Test
-    fun achtKMitItem102WirdAlsKandidatGelesen() {
+    fun eightKWithItem102IsReadAsCandidate() {
         val l = listOf(AchtK.Meldung("0001-26-000001", "8-K", "2026-11-12", setOf("1.02", "9.01"), "x.htm"), AchtK.Meldung("0001-26-000002", "8-K", "2026-11-13", setOf("8.01"), "y.htm"))
-        val k = VerwaesserungAbruf.kandidaten(l, LocalDate.of(2026, 12, 10))
+        val k = VerwaesserungAbruf.candidatesFor(l, LocalDate.of(2026, 12, 10))
         assertEquals(listOf("0001-26-000001"), k.map { it.accession })
     }
 }

@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// [0.84] Zweisprachige Texte fuer die Laenderzeilen aus WIPO (Global Innovation Index) und Damodaran (Laenderrisikopraemie).
+// [0.84] Bilingual texts for the country lines from WIPO (Global Innovation Index) and Damodaran (country risk premium).
 internal object LaenderIndizes084Texte {
 
     fun text(deutsch: Boolean, schluessel: String, vararg werte: String): String {
@@ -13,7 +13,7 @@ internal object LaenderIndizes084Texte {
 
     fun t(schluessel: String, vararg werte: String): String = text(I18n.lang == Lang.DE, schluessel, *werte)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "innov.name" to "Innovation (WIPO)",

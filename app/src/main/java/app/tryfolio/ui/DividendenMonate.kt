@@ -23,14 +23,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-// Erwartete Ausschuettungen je Monat (Dividendenkalender): pro Monat eine Zeile mit Monatsname, Balken und Betrag.
-// Der Betrag steht immer daneben, in einer Zeile und in voller Groesse, sodass man Monate ablesen und vergleichen kann.
-// Die Betragsspalte ist so breit wie der laengste Betrag, damit alle Balken an derselben Stelle beginnen und enden.
-// Monate ohne Zahlung zeigen "–" statt eines Balkens.
+// Expected distributions per month (dividend calendar): one row per month with month name, bar and amount.
+// The amount is always next to it, on one line and at full size, so that months can be read off and compared.
+// The amount column is as wide as the longest amount so that all bars start and end at the same place.
+// Months without a payment show "–" instead of a bar.
 @Composable
-// gewaehlt und onWahl: ein Tipp auf einen Monat mit Zahlung waehlt ihn (die Liste darunter zeigt dann nur seine Zahlungen),
-// ein zweiter Tipp hebt die Wahl auf
-internal fun DividendenMonate(
+// gewaehlt and onWahl: a tap on a month with a payment selects it (the list below then shows only its payments),
+// a second tap removes the selection
+internal fun DividendMonths(
     summen: List<Double>, monate: List<String>, farbe: Color, modifier: Modifier = Modifier,
     gewaehlt: Int? = null, onWahl: ((Int?) -> Unit)? = null,
 ) {
@@ -38,7 +38,7 @@ internal fun DividendenMonate(
     val hoechste = summen.max().takeIf { it > 0 } ?: return
     val messer = rememberTextMeasurer()
     val stil = MaterialTheme.typography.bodyMedium
-    val texte = summen.map { if (it >= 0.005) Fmt.euro(it) else "–" }
+    val texte = summen.map { if (it >= 0.005) Fmt.parseEuroAmount(it) else "–" }
     val monatBreite = with(LocalDensity.current) { monate.maxOf { messer.measure(it, MaterialTheme.typography.bodySmall, softWrap = false, maxLines = 1).size.width }.toDp() }
     val betragBreite = with(LocalDensity.current) { texte.maxOf { messer.measure(it, stil, softWrap = false, maxLines = 1).size.width }.toDp() }
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -52,8 +52,8 @@ internal fun DividendenMonate(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(monate[i], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(monatBreite))
-                Box(Modifier.weight(1f).height(10.dp).balken(bahn)) {
-                    if (summe >= 0.005) Box(Modifier.widthIn(min = 10.dp).fillMaxWidth((summe / hoechste).toFloat().coerceIn(0f, 1f)).height(10.dp).balken(farbe))
+                Box(Modifier.weight(1f).height(10.dp).barFor(bahn)) {
+                    if (summe >= 0.005) Box(Modifier.widthIn(min = 10.dp).fillMaxWidth((summe / hoechste).toFloat().coerceIn(0f, 1f)).height(10.dp).barFor(farbe))
                 }
                 Text(
                     texte[i], style = stil, textAlign = TextAlign.End, maxLines = 1, softWrap = false,

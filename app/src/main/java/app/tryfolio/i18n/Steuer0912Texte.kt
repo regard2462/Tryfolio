@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Steuerseite (09.12.2026): Vorabpauschale fuers eigene Depot, Quellensteuer auf Auslandsdividenden, CSV der Buchungen
-// mit Steuer. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the tax page (09.12.2026): Vorabpauschale for one's own portfolio, withholding tax on foreign dividends, CSV of the bookings
+// with tax. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Steuer0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -14,7 +14,7 @@ internal object Steuer0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "vap.titel" to "Vorabpauschale {0}",

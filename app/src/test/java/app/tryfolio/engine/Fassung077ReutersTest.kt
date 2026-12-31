@@ -16,15 +16,15 @@ class Fassung077ReutersTest {
 <pubDate>Wed, 11 Nov 2026 08:00:00 GMT</pubDate><source url="https://finance.yahoo.com">Yahoo Finance</source></item>
 </channel></rss>"""
 
-    private val reuters get() = Rss.eingebaut(deutsch = false).first { it.schluessel == "reuters" }
+    private val reuters get() = Rss.builtInSources(deutsch = false).first { it.schluessel == "reuters" }
 
     @Test
     fun searchRestrictedToReutersInAppLanguage() {
-        assertTrue(Rss.reutersAdresse(false).contains("site%3Areuters.com") || Rss.reutersAdresse(false).contains("site:reuters.com"))
-        assertTrue(Rss.reutersAdresse(false).contains("hl=en-US"))
-        assertTrue(Rss.reutersAdresse(true).contains("hl=de"))
-        assertEquals(Rss.reutersAdresse(true), Rss.eingebaut(deutsch = true).first { it.schluessel == "reuters" }.adresse)
-        assertEquals(Rss.reutersAdresse(false), reuters.adresse)
+        assertTrue(Rss.reutersFeedUrl(false).contains("site%3Areuters.com") || Rss.reutersFeedUrl(false).contains("site:reuters.com"))
+        assertTrue(Rss.reutersFeedUrl(false).contains("hl=en-US"))
+        assertTrue(Rss.reutersFeedUrl(true).contains("hl=de"))
+        assertEquals(Rss.reutersFeedUrl(true), Rss.builtInSources(deutsch = true).first { it.schluessel == "reuters" }.adresse)
+        assertEquals(Rss.reutersFeedUrl(false), reuters.adresse)
     }
 
     @Test
@@ -37,9 +37,9 @@ class Fassung077ReutersTest {
 
     @Test
     fun onlyReutersHitsRemain() {
-        val roh = Rss.lesen(google, "Reuters", Rss.Kategorie.MAERKTE, google = true, schluessel = "reuters")
+        val roh = Rss.readFrom(google, "Reuters", Rss.Kategorie.MAERKTE, google = true, schluessel = "reuters")
         assertEquals(2, roh.size)
-        val nur = Rss.nurHerausgeber(roh, reuters.nurHerausgeber)
+        val nur = Rss.onlyPublisher(roh, reuters.nurHerausgeber)
         assertEquals(listOf("Oil falls as demand worries grow"), nur.map { it.titel })
         assertEquals("Reuters", nur.single().quellenText)
     }
@@ -47,25 +47,25 @@ class Fassung077ReutersTest {
     @Test
     fun offByDefaultAndSwitchable() {
         assertTrue("reuters" in Settings().quellenAus)
-        val an = Rss.schalten("", "reuters", true)
-        assertFalse("reuters" in Rss.ausgeschaltet(an))
-        assertTrue("reuters" in Rss.ausgeschaltet(Rss.schalten(an, "reuters", false)))
-        assertEquals("", Rss.schalten(an, "reuters", false))
+        val an = Rss.toggleKind("", "reuters", true)
+        assertFalse("reuters" in Rss.disabledSources(an))
+        assertTrue("reuters" in Rss.disabledSources(Rss.toggleKind(an, "reuters", false)))
+        assertEquals("", Rss.toggleKind(an, "reuters", false))
     }
 
     @Test
     fun otherSourcesKeepSwitching() {
-        val aus = Rss.schalten("", "bbc", false)
-        assertEquals(setOf("bbc") + Rss.STANDARD_AUS, Rss.ausgeschaltet(aus))
-        assertEquals(Rss.STANDARD_AUS, Rss.ausgeschaltet(Rss.schalten(aus, "bbc", true)))
-        val beides = Rss.schalten(Rss.schalten(aus, "reuters", true), "ezb", false)
-        assertEquals(setOf("bbc", "ezb") + (Rss.STANDARD_AUS - "reuters"), Rss.ausgeschaltet(beides))
+        val aus = Rss.toggleKind("", "bbc", false)
+        assertEquals(setOf("bbc") + Rss.STANDARD_AUS, Rss.disabledSources(aus))
+        assertEquals(Rss.STANDARD_AUS, Rss.disabledSources(Rss.toggleKind(aus, "bbc", true)))
+        val beides = Rss.toggleKind(Rss.toggleKind(aus, "reuters", true), "ezb", false)
+        assertEquals(setOf("bbc", "ezb") + (Rss.STANDARD_AUS - "reuters"), Rss.disabledSources(beides))
     }
 
     @Test
     fun headlineOnlyForReutersSourceNotYahooReutersItems() {
-        assertTrue(Rss.keinLesemodus("https://news.google.com/rss/articles/AAA", "Reuters"))
-        assertFalse(Rss.keinLesemodus("https://www.reuters.com/markets/x", "reuters.com  Yahoo Finance"))
+        assertTrue(Rss.isReaderModeBlocked("https://news.google.com/rss/articles/AAA", "Reuters"))
+        assertFalse(Rss.isReaderModeBlocked("https://www.reuters.com/markets/x", "reuters.com  Yahoo Finance"))
         assertTrue("reuters" in Rss.NUR_ANSICHT)
     }
 }

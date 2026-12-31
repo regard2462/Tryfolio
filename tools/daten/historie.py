@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-# Baut eine verdichtete Datei fuer das Laenderblatt des Globus:
+# Builds a condensed file for the country sheet of the globe:
 #
-#   app/src/main/assets/globus/hauspreise.json   Hauspreise und verfuegbare Einkommen real seit 1975 (vierteljaehrlich)
+#   app/src/main/assets/globus/hauspreise.json   house prices and disposable incomes in real terms since 1975 (quarterly)
 #
-# Quelle und Bedingungen (am 12.11.2026 auf der Seite der Quelle gelesen):
+# Source and terms (read on the source's page on 12.11.2026):
 #   - Federal Reserve Bank of Dallas, International House Price Database, https://www.dallasfed.org/research/international/houseprice
-#     Bedingungen https://www.dallasfed.org/fed/disclaimer: Vervielfaeltigung ohne Mengengrenze, solange sie nicht zu
-#     privatem Gewinn verbreitet wird und die Bank genannt ist. Die Seite der Datenbank erbittet ein Zitat des Arbeitspapiers
-#     (Mack und Martinez-Garcia 2011) und das Datum des Abrufs.
+#     Terms https://www.dallasfed.org/fed/disclaimer: reproduction without quantity limit, as long as it is not distributed for
+#     private profit and the Bank is named. The database page asks for a citation of the working paper
+#     (Mack and Martinez-Garcia 2011) and the date of retrieval.
 #
-# Aufruf:
-#   python tools/daten/historie.py holen <Ordner>                      laedt die Tabelle (Browserkennung, kein Konto)
-#   python tools/daten/historie.py bauen <Ordner> --stand=JJJJ-MM-TT   liest hpJJQQ.xlsx aus dem Ordner
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren; das macht der Auftraggeber)
+# Invocation:
+#   python tools/daten/historie.py holen <Ordner>                      downloads the table (browser user agent, no account)
+#   python tools/daten/historie.py bauen <Ordner> --stand=JJJJ-MM-TT   reads hpJJQQ.xlsx from the folder
+# Then: python tools/daten/manifest.py bauen   (do not sign; the client does that)
 #
 import json
 import os
@@ -28,7 +28,7 @@ KENNUNG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, 
 
 
 def u(s):
-    # Sonderzeichen der Zitate: @O = O mit Gravis, @a = a mit Gravis, @i = i mit Akut, @( und @) = Anfuehrungszeichen, @- = Gedankenstrich
+    # Special characters of the citations: @O = O with grave, @a = a with grave, @i = i with acute, @( and @) = quotation marks, @- = dash
     for k, v in (("@O", 0xD2), ("@a", 0xE0), ("@i", 0xED), ("@(", 0x201C), ("@)", 0x201D), ("@-", 0x2013)):
         s = s.replace(k, chr(v))
     return s
@@ -66,7 +66,7 @@ def holen_datei(url, ziel):
 
 
 def blaetter(pfad):
-    # Alle Tabellenblaetter einer xlsx als {Name: {Zeile: {Spalte: Wert}}}
+    # All worksheets of an xlsx as {name: {row: {column: value}}}
     z = zipfile.ZipFile(pfad)
     ss = []
     if "xl/sharedStrings.xml" in z.namelist():
@@ -151,7 +151,7 @@ def hauptteil():
     stand = next((a[len("--stand="):] for a in sys.argv[3:] if a.startswith("--stand=")), None)
     if sys.argv[1] == "holen":
         os.makedirs(ordner, exist_ok=True)
-        # Neueste Ausgabe: Dateiname je Quartal (hpJJQQ), von hinten probiert
+        # Latest issue: file name per quarter (hpJJQQ), tried from the end backwards
         for jahr in (2027, 2026, 2025):
             for q in (4, 3, 2, 1):
                 n = "%02d%02d" % (jahr % 100, q)

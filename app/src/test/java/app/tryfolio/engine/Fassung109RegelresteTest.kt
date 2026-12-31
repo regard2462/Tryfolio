@@ -8,19 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Regelreste: kein festes Datum im Begruendungstext des Ausblicks, einheitliche Pfeilhoehen in der Oberflaeche.
+// Leftover rules: no fixed date in the reasoning text of the outlook, uniform arrow heights in the UI.
 class Fassung109RegelresteTest {
 
     private val monatJahr = Regex("""(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|June|July|October|December) 20\d\d""")
 
-    @Test fun ausblickTreiberOhneFestesFutureDatum() {
+    @Test fun outlookDriversWithoutFixedFutureDate() {
         for (t in De.wwTreiber + En.wwTreiber) assertFalse(t, monatJahr.containsMatchIn(t))
         assertEquals(De.wwTreiber.size, En.wwTreiber.size)
         assertTrue(De.wwTreiber.first().contains("Hormus"))
         assertTrue(En.wwTreiber.first().contains("Hormuz"))
     }
 
-    @Test fun pfeilhoehenNurUeberDieKonstanten() {
+    @Test fun arrowHeightsOnlyViaConstants() {
         val wurzel = listOf("src/main/java/app/tryfolio/ui", "app/src/main/java/app/tryfolio/ui", "../app/src/main/java/app/tryfolio/ui")
             .map { File(it) }.first { it.isDirectory }
         val fest = Regex("""ChevronRight\(([^)]*,\s*)?height\s*=\s*[0-9.]+\.dp""")

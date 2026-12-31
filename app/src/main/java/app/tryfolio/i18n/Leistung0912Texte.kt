@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026 (F2): Kennzeichnung eines uebergewichteten Werts beim reinen Zukaufen und Fremdkostenpauschale unter 0,01 %.
-// Ein Schluessel je Text, Platzhalter {0}; der Test vergleicht beide Sprachen.
+// Texts of 09.12.2026 (F2): marking of an overweighted security when only buying more and third-party cost flat fee below 0.01 %.
+// One key per text, placeholders {0}; the test compares both languages.
 internal object Leistung0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -14,7 +14,7 @@ internal object Leistung0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "um.uebergew" to "übergewichtet",

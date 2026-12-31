@@ -15,15 +15,15 @@ import app.tryfolio.i18n.LangeLageTexte
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Mitgelieferte Datei, einmal gelesen und fuer alle Karten gehalten (wie LangreihenLader). Gilt je Prozess; die Daten
-// kommen ueber Daten.text, also mit dem Stand, den das Datenbuendel zuletzt geliefert hat.
+// Bundled file, read once and held for all cards (like LangreihenLader). Applies per process; the data
+// comes via Daten.text, i.e. with the state the data bundle last delivered.
 internal class DateiLader<T : Any>(private val lese: () -> T?) {
     @Volatile private var wert: T? = null
     @Volatile private var versucht = false
 
-    fun gespeichert(): T? = wert
+    fun storedValue(): T? = wert
 
-    suspend fun laden(): T? {
+    suspend fun loadFrom(): T? {
         if (versucht) return wert
         val d = withContext(Dispatchers.Default) { runCatching(lese).getOrNull() }
         wert = d
@@ -33,26 +33,26 @@ internal class DateiLader<T : Any>(private val lese: () -> T?) {
 }
 
 internal object LangeLageDaten {
-    val gpr = DateiLader { Gpr.lesen(app.tryfolio.market.Daten.text(Gpr.DATEI)) }
-    val epu = DateiLader { Epu.lesen(app.tryfolio.market.Daten.text(Epu.DATEI)) }
-    val damodaran = DateiLader { Damodaran.lesen(app.tryfolio.market.Daten.text(Damodaran.DATEI)) }
-    val damodaranFirmen = DateiLader { app.tryfolio.engine.DamodaranFirmen.lesen(app.tryfolio.market.Daten.text(app.tryfolio.engine.DamodaranFirmen.DATEI)) }
-    val konflikte = DateiLader { KonfliktReihe.lesen(app.tryfolio.market.Daten.text(KonfliktReihe.DATEI)) }
+    val gpr = DateiLader { Gpr.readFrom(app.tryfolio.market.Daten.text(Gpr.DATEI)) }
+    val epu = DateiLader { Epu.readFrom(app.tryfolio.market.Daten.text(Epu.DATEI)) }
+    val damodaran = DateiLader { Damodaran.readFrom(app.tryfolio.market.Daten.text(Damodaran.DATEI)) }
+    val damodaranFirmen = DateiLader { app.tryfolio.engine.DamodaranFirmen.readFrom(app.tryfolio.market.Daten.text(app.tryfolio.engine.DamodaranFirmen.DATEI)) }
+    val konflikte = DateiLader { KonfliktReihe.readFrom(app.tryfolio.market.Daten.text(KonfliktReihe.DATEI)) }
 }
 
-// Datei der Karte: sofort der gehaltene Stand, sonst nach dem Lesen im Hintergrund
+// File of the card: the held state immediately, otherwise after reading in the background
 @Composable
-internal fun <T : Any> DateiLader<T>.rememberDatei(): T? {
-    var d by remember { mutableStateOf(gespeichert()) }
-    LaunchedEffect(Unit) { if (d == null) d = laden() }
+internal fun <T : Any> DateiLader<T>.rememberFileData(): T? {
+    var d by remember { mutableStateOf(storedValue()) }
+    LaunchedEffect(Unit) { if (d == null) d = loadFrom() }
     return d
 }
 
-// Text der Karten in der Sprache der App
-internal fun langeText(key: String, vararg w: String): String = LangeLageTexte.t(key, *w)
+// Text of the cards in the app's language
+internal fun longViewText(key: String, vararg w: String): String = LangeLageTexte.t(key, *w)
 
-// Tag der Datei (JJJJ-MM-TT) als Datum der Anzeigesprache
-internal fun tagDatum(tag: String): String {
+// Date of the file (YYYY-MM-DD) as a date in the display language
+internal fun dayToDateText(tag: String): String {
     val t = tag.split("-")
     return if (t.size == 3 && I18n.locale.language == "de") t[2] + "." + t[1] + "." + t[0] else tag
 }

@@ -1,6 +1,6 @@
 package app.tryfolio.i18n
 
-// Texte zum Reiter Rueckblick Top 20 im Aktienfinder (0.84). Platzhalter {0}, {1} fuer Werte.
+// Texts on the tab Rueckblick Top 20 in the stock finder (0.84). Placeholders {0}, {1} for values.
 internal object FinderTop20Texte {
 
     fun text(deutsch: Boolean, k: String, w: List<String> = emptyList()): String {
@@ -9,7 +9,7 @@ internal object FinderTop20Texte {
         return t
     }
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "chip" to "Rückblick Top 20",

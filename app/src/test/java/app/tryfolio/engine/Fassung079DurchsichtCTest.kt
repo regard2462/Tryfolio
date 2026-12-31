@@ -6,13 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Durchsicht 0.79, Teil C: Texte in beiden Sprachen, ohne Platzhalterreste.
+// Review 0.79, part C: texts in both languages, without leftover placeholders.
 class Fassung079DurchsichtCTest {
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(Durchsicht079CTexte.schluessel(true), Durchsicht079CTexte.schluessel(false))
-        for (k in Durchsicht079CTexte.schluessel(true)) for (d in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(Durchsicht079CTexte.keyOf(true), Durchsicht079CTexte.keyOf(false))
+        for (k in Durchsicht079CTexte.keyOf(true)) for (d in listOf(true, false)) {
             val t = Durchsicht079CTexte.text(d, k, listOf("1,2 %"))
             assertTrue(k, t.isNotBlank())
             assertFalse(k, t.contains('{'))

@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.Column
 import app.tryfolio.data.Lang
 import app.tryfolio.engine.Branchenphase
 import app.tryfolio.engine.Makroregime
-import app.tryfolio.ui.RegimeInhalt
+import app.tryfolio.ui.RegimeContent
 import org.junit.Test
 import java.time.YearMonth
 
 /*
- * Tryfolio 0.86: Zeile Makro-Regime bei der Branchenphase, zugeklappt, aufgeklappt mit Zuordnung und ohne genug Monate.
- * Erfundene Werte, ohne Netz. Bilder in Deutsch und Englisch, Schrift 1,0 und 1,3.
+ * Tryfolio 0.86: macro regime row for the sector phase, collapsed, expanded with mapping and without enough months.
+ * Made-up values, without network. Images in German and English, font scale 1.0 and 1.3.
  */
 class Regime0112BildTest : BildTestBasis() {
 
@@ -24,14 +24,14 @@ class Regime0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun regimeZeile() {
+    fun regimeRowScene() {
         val varianten = Varianten.alle.filter { it.lang == Lang.DE && !it.dunkel } + Varianten.alle.filter { it.lang == Lang.EN && !it.dunkel && it.fontScale == 1.0f }
-        aufnehmen("Regime0112", varianten) { v ->
+        capture("Regime0112", varianten) { v ->
             val en = v.lang == Lang.EN
             Column {
-                RegimeInhalt(liste, lageAbschwung, null, false, false, en) {}
-                RegimeInhalt(liste, lage, zuordnung, true, true, en) {}
-                RegimeInhalt(liste, lageAbschwung, null, true, true, en) {}
+                RegimeContent(liste, lageAbschwung, null, false, false, en) {}
+                RegimeContent(liste, lage, zuordnung, true, true, en) {}
+                RegimeContent(liste, lageAbschwung, null, true, true, en) {}
             }
         }
     }

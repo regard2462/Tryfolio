@@ -37,7 +37,7 @@ import app.tryfolio.plattform.Notifier
 import app.tryfolio.plattform.Plattform
 import app.tryfolio.plattform.ZurueckVerteiler
 import app.tryfolio.ui.AppNav
-import app.tryfolio.ui.EinrichtungSeite
+import app.tryfolio.ui.SetupPage
 import app.tryfolio.ui.GuideScreen
 import app.tryfolio.ui.TryfolioTheme
 import kotlinx.coroutines.CoroutineScope
@@ -50,12 +50,12 @@ import okio.Path.Companion.toPath
 import platform.UIKit.UIViewController
 import java.io.File
 
-// Tryfolio fuer iPhone und iPad: dieselbe Oberflaeche wie auf Android. Entspricht TryfolioApp und MainActivity der
-// Android-App und Main.kt am Desktop. Die Swift-Huelle in iosApp/ zeigt den Bildschirm aus MainViewController().
-// Zurueck: die Wischgeste vom linken Rand.
+// Tryfolio for iPhone and iPad: the same UI as on Android. Corresponds to TryfolioApp and MainActivity of the
+// Android app and Main.kt on the desktop. The Swift wrapper in iosApp/ shows the screen from MainViewController().
+// Back: the swipe gesture from the left edge.
 
 private val container: IosContainer by lazy {
-    Plattform.init(Plattform.standardOrdner())
+    Plattform.init(Plattform.defaultDataDir())
     IosContainer().also { it.state.start() }
 }
 
@@ -64,13 +64,16 @@ fun MainViewController(): UIViewController = ComposeUIViewController(configure =
     IosApp(container)
 }
 
-// Wie AppContainer auf Android, Dateien im Datenordner der App.
+// Like AppContainer on Android, files in the app's data folder.
 class IosContainer(ordner: File = Plattform.daten) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { File(ordner, "settings.preferences_pb").path.toPath() })
+    val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath(
+        // As on Android: with a damaged file the defaults apply, instead of every access to the settings failing.
+        corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
+    ) { File(ordner, "settings.preferences_pb").path.toPath() })
 
-    // Sprache und Erscheinungsbild muessen vor dem ersten Bild feststehen, daher einmal blockierend lesen.
-    val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(Settings())
+    // Language and appearance must be settled before the first frame, hence read once blocking.
+    val initialSettings = runCatching { runBlocking { settings.readInitialSettings() } }.getOrDefault(Settings())
 
     val store = Store(ordner, scope)
     val api = MarketApi()
@@ -94,11 +97,11 @@ fun IosApp(c: IosContainer) {
     val settings by c.state.settingsFlow.collectAsState()
     val account by c.state.account.collectAsState()
     val system = isSystemInDarkTheme()
-    val dark = Erscheinung.dunkel(settings.appearance, system)
-    val sepia = Erscheinung.sepia(settings.appearance)
+    val dark = Erscheinung.isDark(settings.appearance, system)
+    val sepia = Erscheinung.isSepia(settings.appearance)
 
-    // Wie auf Android: Kurse nur abfragen, solange die App zu sehen ist. Beim Wechsel in den Hintergrund sichern,
-    // denn iOS beendet Apps im Hintergrund ohne Vorwarnung.
+    // As on Android: query prices only while the app is visible. Save when switching to the background,
+    // because iOS ends apps in the background without warning.
     val lebenszyklus = LocalLifecycleOwner.current
     DisposableEffect(lebenszyklus) {
         val beobachter = LifecycleEventObserver { _, ereignis ->
@@ -106,7 +109,7 @@ fun IosApp(c: IosContainer) {
                 Lifecycle.Event.ON_RESUME -> c.state.resume()
                 Lifecycle.Event.ON_PAUSE -> {
                     c.state.pause()
-                    c.scope.launch { runCatching { c.state.sichern() } }
+                    c.scope.launch { runCatching { c.state.backUp() } }
                 }
                 else -> {}
             }
@@ -115,7 +118,7 @@ fun IosApp(c: IosContainer) {
         onDispose { lebenszyklus.lifecycle.removeObserver(beobachter) }
     }
 
-    // Bestehende Depots, etwa nach einem Import, ueberspringen die Einrichtung.
+    // Existing portfolios, for example after an import, skip the setup.
     val alreadyUsed = account.positions.isNotEmpty() || account.transactions.size > 1 || account.plans.isNotEmpty()
     LaunchedEffect(alreadyUsed, settings.onboarded) {
         if (alreadyUsed && !settings.onboarded) c.settings.update { it.copy(onboarded = true) }
@@ -124,8 +127,8 @@ fun IosApp(c: IosContainer) {
         if (settings.onboarded) I18n.lang = settings.sprache
     }
 
-    // Randgeste: an den zuletzt angemeldeten Empfaenger, wie Escape am Desktop
-    BackHandler(enabled = true) { ZurueckVerteiler.zurueck() }
+    // Edge gesture: to the most recently registered receiver, like Escape on the desktop
+    BackHandler(enabled = true) { ZurueckVerteiler.navigateBack() }
 
     CompositionLocalProvider(LocalUriHandler provides Browser) {
         TryfolioTheme(dark = dark, coloredChart = settings.coloredChart, sepia = sepia) {
@@ -133,7 +136,7 @@ fun IosApp(c: IosContainer) {
                 Box(Modifier.fillMaxSize()) {
                     key(if (settings.onboarded) I18n.lang else null) {
                         when {
-                            !settings.onboarded && !alreadyUsed -> EinrichtungSeite(c.state, onLanguage = { c.state.setLanguage(it, auto = it == app.tryfolio.data.Lang.system()) })
+                            !settings.onboarded && !alreadyUsed -> SetupPage(c.state, onLanguage = { c.state.setLanguage(it, auto = it == app.tryfolio.data.Lang.system()) })
                             settings.guidePending -> GuideScreen(initial = settings.ownerName, state = c.state) {
                                 c.scope.launch { c.settings.update { it.copy(guidePending = false) } }
                             }

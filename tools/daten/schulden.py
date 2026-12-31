@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-# Baut die verdichtete Datei fuer den Abschnitt "Schuldentragfaehigkeit" des Laenderblatts:
+# Builds the condensed file for the section "Schuldentragfaehigkeit" (debt sustainability) of the country sheet:
 #
-#   app/src/main/assets/globus/schulden.json   je Land der juengste Wert von fuenf Groessen der Staatsfinanzen
+#   app/src/main/assets/globus/schulden.json   per country the latest value of five public finance measures
 #
-# Quelle und Bedingungen:
-#   - Weltbank, World Development Indicators (https://data.worldbank.org/), CC BY 4.0. Die Lizenz je Reihe steht in den
-#     Metadaten der Schnittstelle (License_Type) und wird beim Holen mitgeladen und beim Bauen geprueft: Eine Reihe mit
-#     anderer Lizenz als "CC BY-4.0" bricht den Bau ab. Liefert die Schnittstelle fuer eine Reihe keine Metadaten (leere
-#     Antwort), meldet der Bau sie als ungeprueft; dann vor einer Veroeffentlichung erneut holen.
-#       GC.REV.XGRT.GD.ZS   Einnahmen des Zentralstaats ohne Zuschuesse in % des BIP
-#       GC.XPN.INTP.RV.ZS   Zinsausgaben in % der Einnahmen
-#       NY.GDP.MKTP.CN      BIP in Landeswaehrung zu laufenden Preisen (daraus das nominale Wachstum zum Vorjahr)
-#       NY.GDP.MKTP.CD      BIP in US-Dollar zu laufenden Preisen
-#       FI.RES.TOTL.CD      Waehrungsreserven mit Gold in US-Dollar (daraus die Reserven in % des BIP)
-#       DT.DOD.DSTC.IR.ZS   kurzfristige Auslandsschulden in % der Reserven
+# Source and terms:
+#   - World Bank, World Development Indicators (https://data.worldbank.org/), CC BY 4.0. The license per series is in the
+#     metadata of the interface (License_Type) and is downloaded on fetch and checked on build: a series with a
+#     license other than "CC BY-4.0" aborts the build. If the interface returns no metadata for a series (empty
+#     response), the build reports it as unchecked; then fetch again before a publication.
+#       GC.REV.XGRT.GD.ZS   central government revenue excluding grants in % of GDP
+#       GC.XPN.INTP.RV.ZS   interest payments in % of revenue
+#       NY.GDP.MKTP.CN      GDP in local currency at current prices (from this the nominal growth over the previous year)
+#       NY.GDP.MKTP.CD      GDP in US dollars at current prices
+#       FI.RES.TOTL.CD      currency reserves including gold in US dollars (from this the reserves in % of GDP)
+#       DT.DOD.DSTC.IR.ZS   short-term external debt in % of reserves
 #
-# Aufruf:
-#   python tools/daten/schulden.py holen <Ordner>                      laedt die Tabellen (Browserkennung, kein Konto)
-#   python tools/daten/schulden.py bauen <Ordner> --stand=JJJJ-MM-TT   liest die Tabellen aus dem Ordner
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python tools/daten/schulden.py holen <Ordner>                      downloads the tables (browser user agent, no account)
+#   python tools/daten/schulden.py bauen <Ordner> --stand=JJJJ-MM-TT   reads the tables from the folder
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 
 import json
 import os
@@ -32,7 +32,7 @@ WB_LAENDER = "https://api.worldbank.org/v2/country?format=json&per_page=400"
 WB_META = "https://api.worldbank.org/v2/sources/2/series/%s/metadata?format=json"
 
 BIS = 2026
-# So viele Jahre zurueck darf der juengste Wert eines Landes liegen
+# This many years back the latest value of a country may lie
 MAX_ALTER = 6
 EINNAHMEN = "GC.REV.XGRT.GD.ZS"
 ZINSEN = "GC.XPN.INTP.RV.ZS"
@@ -42,7 +42,7 @@ RESERVEN = "FI.RES.TOTL.CD"
 KURZFRISTIG = "DT.DOD.DSTC.IR.ZS"
 REIHEN = [EINNAHMEN, ZINSEN, BIP_LW, BIP_USD, RESERVEN, KURZFRISTIG]
 LIZENZ = "CC BY-4.0"
-# Kuerzel der Weltbank -> Kuerzel der Karte
+# World Bank codes -> codes of the map
 UMBENANNT = {"XKX": "KOS"}
 
 
@@ -51,7 +51,7 @@ def repo():
 
 
 def holen_datei(url, ziel):
-    # Schon geladene Tabellen bleiben (ein zweiter Lauf holt nur, was fehlt)
+    # Already downloaded tables remain (a second run only fetches what is missing)
     if os.path.exists(ziel) and os.path.getsize(ziel) > 0:
         return
     time.sleep(3)
@@ -74,7 +74,7 @@ def rund(x, stellen=4):
 
 
 def laender(ordner):
-    # Nur Laender und Gebiete, keine Regionen und Einkommensgruppen
+    # Only countries and territories, no regions and income groups
     aus = set()
     for e in lesen_json(os.path.join(ordner, "wb-laender.json"))[1]:
         if e["region"]["id"] != "NA" and len(e["id"]) == 3:
@@ -83,7 +83,7 @@ def laender(ordner):
 
 
 def wb_reihe(ordner, kennung, gueltig):
-    # {Land: {Jahr: Wert}}
+    # {country: {year: value}}
     aus = {}
     for e in lesen_json(os.path.join(ordner, "wb-%s.json" % kennung))[1] or []:
         code = e.get("countryiso3code") or ""
@@ -94,7 +94,7 @@ def wb_reihe(ordner, kennung, gueltig):
 
 
 def lizenz(ordner, kennung):
-    # License_Type aus den Metadaten der Reihe
+    # License_Type from the series metadata
     pfad = os.path.join(ordner, "wb-meta-%s.json" % kennung)
     if not os.path.exists(pfad) or os.path.getsize(pfad) == 0:
         return ""
@@ -109,7 +109,7 @@ def lizenz(ordner, kennung):
 
 
 def juengster(jahre, ab):
-    # [Jahr, Wert] des juengsten Jahres ab der Altersgrenze
+    # [year, value] of the latest year from the age limit on
     j = max((x for x in jahre if x >= ab), default=None)
     return None if j is None else [j, rund(jahre[j])]
 
@@ -130,8 +130,8 @@ def bauen(ordner, stand):
             w = juengster(je[kennung].get(land, {}), ab)
             if w is not None and w[1] >= 0:
                 o[feld] = w
-        # Nominales Wachstum: im Jahr der Zinsausgaben (beide werden gegeneinander gestellt), sonst das juengste Jahr,
-        # dessen Vorjahr ebenfalls einen Wert hat
+        # Nominal growth: in the year of the interest payments (both are set against each other), otherwise the latest year
+        # whose previous year also has a value
         lw = je[BIP_LW].get(land, {})
         jahre = sorted((x for x in lw if x >= ab), reverse=True)
         if "z" in o:
@@ -140,7 +140,7 @@ def bauen(ordner, stand):
             if lw.get(j - 1, 0) > 0 and lw.get(j, 0) > 0:
                 o["w"] = [j, rund((lw[j] / lw[j - 1] - 1) * 100)]
                 break
-        # Reserven in % des BIP: juengstes Jahr mit beiden Werten
+        # Reserves in % of GDP: latest year with both values
         res = je[RESERVEN].get(land, {})
         usd = je[BIP_USD].get(land, {})
         for j in sorted((x for x in res if x >= ab), reverse=True):

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte im Rahmen der SVG-Schaubilder (Verflechtungen, Organigramme): Titel, Stand, Quelle, Legende. Ein Schluessel je Text,
-// Platzhalter {0}. Der Test vergleicht beide Sprachen.
+// Texts in the frame of the SVG diagrams (interconnections, org charts): title, as-of date, source, legend. One key per text,
+// placeholders {0}. The test compares both languages.
 internal object GrafikRahmenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ internal object GrafikRahmenTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "marke" to "Tryfolio",
@@ -24,7 +24,7 @@ internal object GrafikRahmenTexte {
         "erstellt" to "Erstellt am {0}",
         "datenstand" to "Datenstand {0}",
         "legende" to "Legende",
-        // Netz
+        // Network
         "netz.titel" to "Verflechtungen  {0}",
         "netz.unter" to "{0} Knoten, {1} Verbindungen. Auswahl: je Schritt die 12 wichtigsten Nachbarn nach Betrag",
         "netz.guete" to "Stufe der Quelle: A Primärdokument gelesen, B Presse oder Auswertung mit Link, C automatisch gelesen",
@@ -36,7 +36,7 @@ internal object GrafikRahmenTexte {
         "netz.plus" to "Plus am Namen: weitere Nachbarn",
         "netz.start" to "Hervorgehoben: Ausgangspunkt",
         "netz.farbe" to "Linienfarbe: Art der Verbindung",
-        // Organigramme
+        // Org charts
         "org.konzern" to "Konzern und Leitung  {0}",
         "org.konzern.unter" to "Organe, Leitung und Tochterunternehmen nach Ländern",
         "org.konzernOhne" to "Tochterunternehmen nach Ländern  {0}",

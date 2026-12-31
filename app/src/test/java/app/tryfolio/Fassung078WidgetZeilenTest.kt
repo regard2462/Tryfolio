@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Widget-Zeilen: Trenner nur zwischen Teilen mit Inhalt, grosser Betrag mit Waehrungszeichen ohne Umbruch, Namen ohne
-// Abschneiden, Kursspalte faellt vor den Namen weg.
+// Widget rows: separators only between parts with content, large amount with currency symbol without wrapping, names without
+// clipping, the price column drops out before the names.
 class Fassung078WidgetZeilenTest {
 
     private val res = listOf("src/main/res", "../app/src/main/res").map { File(it) }.first { it.exists() }
@@ -16,88 +16,88 @@ class Fassung078WidgetZeilenTest {
 
     private fun layout(name: String) = File(res, "layout/$name.xml").readText()
 
-    // Alle TextView-Bloecke einer Layoutdatei
+    // All TextView blocks of a layout file
     private fun textViews(xml: String) = Regex("<TextView.*?/>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { it.value }.toList()
 
     @Test
-    fun trennerNurZwischenTeilenMitInhalt() {
-        assertEquals("−127,00 €  −0,76 %", WidgetSpalten.mitTrenner("−127,00 €", "−0,76 %"))
-        assertEquals("−127,00 €", WidgetSpalten.mitTrenner("−127,00 €", ""))
-        assertEquals("−0,76 %", WidgetSpalten.mitTrenner("", "−0,76 %"))
-        assertEquals("a  c", WidgetSpalten.mitTrenner("a", "  ", "c"))
-        assertEquals("", WidgetSpalten.mitTrenner("", " "))
+    fun separatorOnlyBetweenPartsWithContent() {
+        assertEquals("−127,00 €  −0,76 %", WidgetSpalten.joinWithSeparator("−127,00 €", "−0,76 %"))
+        assertEquals("−127,00 €", WidgetSpalten.joinWithSeparator("−127,00 €", ""))
+        assertEquals("−0,76 %", WidgetSpalten.joinWithSeparator("", "−0,76 %"))
+        assertEquals("a  c", WidgetSpalten.joinWithSeparator("a", "  ", "c"))
+        assertEquals("", WidgetSpalten.joinWithSeparator("", " "))
     }
 
     @Test
-    fun aenderungOhneLosenTrenner() {
+    fun changeWithoutDanglingSeparator() {
         for (breite in listOf(0, 90, 104, 160, 300)) {
-            val a = WidgetSpalten.aenderung("−127,00 €", "−0,76 %", breite)
+            val a = WidgetSpalten.changeOf("−127,00 €", "−0,76 %", breite)
             for (z in listOf(a.erste, a.zweite)) {
                 assertFalse("loser Trenner bei $breite: $z", z != z.trim())
             }
-            // Beide Angaben sind immer da: in einer Zeile oder untereinander
+            // Both details are always there: on one line or one below the other
             val alles = a.erste + a.zweite
             assertTrue(alles.contains("127,00")); assertTrue(alles.contains("0,76"))
         }
-        // Fehlt ein Teil, steht der andere allein
-        assertEquals("−0,76 %".replace(" ", nbsp), WidgetSpalten.aenderung("", "−0,76 %", 104).erste)
-        assertEquals("", WidgetSpalten.aenderung("", "−0,76 %", 104).zweite)
-        assertEquals("−127,00 €".replace(" ", nbsp), WidgetSpalten.aenderung("−127,00 €", " ", 104).erste)
+        // If one part is missing, the other stands alone
+        assertEquals("−0,76 %".replace(" ", nbsp), WidgetSpalten.changeOf("", "−0,76 %", 104).erste)
+        assertEquals("", WidgetSpalten.changeOf("", "−0,76 %", 104).zweite)
+        assertEquals("−127,00 €".replace(" ", nbsp), WidgetSpalten.changeOf("−127,00 €", " ", 104).erste)
     }
 
     @Test
-    fun aenderungSchmalUntereinanderBreitInEinerZeile() {
-        val schmal = WidgetSpalten.aenderung("−127,00 €", "−0,76 %", 104)
+    fun changeStacksWhenNarrowAndSharesLineWhenWide() {
+        val schmal = WidgetSpalten.changeOf("−127,00 €", "−0,76 %", 104)
         assertTrue(schmal.zweite.isNotEmpty())
         assertFalse(schmal.erste.contains("  "))
-        val breit = WidgetSpalten.aenderung("−127,00 €", "−0,76 %", 300)
+        val breit = WidgetSpalten.changeOf("−127,00 €", "−0,76 %", 300)
         assertEquals("", breit.zweite)
         assertTrue(breit.erste.contains("  "))
     }
 
     @Test
-    fun grosserBetragMitWaehrungszeichenOhneUmbruch() {
+    fun largeAmountWithCurrencySymbolDoesNotWrap() {
         val voll = "16.607,77 €"
         val kurz = "16.608 €"
-        // Schmal: die Schreibweise ohne Nachkommastellen, nie verkleinert und nie ohne Zeichen
-        val schmal = WidgetSpalten.betragWahl(listOf(voll, kurz), 104, 22f)
+        // Narrow: the notation without decimals, never shrunk and never without symbol
+        val schmal = WidgetSpalten.chooseAmountLabel(listOf(voll, kurz), 104, 22f)
         assertEquals(kurz.replace(" ", nbsp), schmal)
         assertTrue(schmal.endsWith("€"))
-        // Breit: mit Nachkommastellen
-        assertEquals(voll.replace(" ", nbsp), WidgetSpalten.betragWahl(listOf(voll, kurz), 220, 22f))
-        // Keine gewoehnliche Leerstelle, also keine Umbruchstelle
+        // Wide: with decimals
+        assertEquals(voll.replace(" ", nbsp), WidgetSpalten.chooseAmountLabel(listOf(voll, kurz), 220, 22f))
+        // Not an ordinary space, so no break point
         assertFalse(schmal.contains(' '))
-        // Unbekannte Breite: die ausfuehrliche Schreibweise
-        assertEquals(voll.replace(" ", nbsp), WidgetSpalten.betragWahl(listOf(voll, kurz), 0, 22f))
-        assertEquals("", WidgetSpalten.betragWahl(listOf("", " "), 104, 22f))
+        // Unknown width: the detailed notation
+        assertEquals(voll.replace(" ", nbsp), WidgetSpalten.chooseAmountLabel(listOf(voll, kurz), 0, 22f))
+        assertEquals("", WidgetSpalten.chooseAmountLabel(listOf("", " "), 104, 22f))
     }
 
     @Test
-    fun kursspalteFaelltVorDenNamenWeg() {
+    fun priceColumnDropsBeforeNames() {
         val namen = listOf("Nasdaq", "Bitcoin", "Dow Jones")
         val kurse = listOf("19.234,56 $", "88.100,00 €", "41.000,12 $")
         val proz = listOf("+1,23 %", "−0,45 %", "+0,05 %")
-        // Schmal: Kurs weg, damit die Namen ganz stehen
-        assertFalse(WidgetSpalten.kursSichtbar(namen, kurse, proz, 132, 1f))
-        // Breit: Kurs bleibt
-        assertTrue(WidgetSpalten.kursSichtbar(namen, kurse, proz, 300, 1f))
-        // Unbekannte Breite: nichts streichen
-        assertTrue(WidgetSpalten.kursSichtbar(namen, kurse, proz, 0, 1f))
-        // Grosse Systemschrift braucht mehr Platz
-        assertFalse(WidgetSpalten.kursSichtbar(namen, kurse, proz, 300, 2f))
-        // Ohne Kurse gibt es nichts zu streichen
-        assertTrue(WidgetSpalten.kursSichtbar(namen, listOf("", "", ""), proz, 132, 1f))
+        // Narrow: price gone, so that the names stand in full
+        assertFalse(WidgetSpalten.isPriceVisible(namen, kurse, proz, 132, 1f))
+        // Wide: price stays
+        assertTrue(WidgetSpalten.isPriceVisible(namen, kurse, proz, 300, 1f))
+        // Unknown width: remove nothing
+        assertTrue(WidgetSpalten.isPriceVisible(namen, kurse, proz, 0, 1f))
+        // A large system font needs more room
+        assertFalse(WidgetSpalten.isPriceVisible(namen, kurse, proz, 300, 2f))
+        // Without prices there is nothing to remove
+        assertTrue(WidgetSpalten.isPriceVisible(namen, listOf("", "", ""), proz, 132, 1f))
     }
 
     @Test
-    fun keinLayoutKuerztNamenMitEllipse() {
+    fun noLayoutTruncatesNamesWithEllipsis() {
         val dateien = File(res, "layout").listFiles { f -> f.name.startsWith("widget_") && f.name.endsWith(".xml") }!!
         assertTrue(dateien.isNotEmpty())
         dateien.forEach { assertFalse("ellipsize in ${it.name}", it.readText().contains("ellipsize")) }
     }
 
     @Test
-    fun namensspaltenDuerfenUmbrechen() {
+    fun nameColumnsMayWrap() {
         val namen = mapOf(
             "widget_listenzeile" to listOf("zeile_name"),
             "widget_werte" to (1..6).map { "name$it" },
@@ -116,10 +116,10 @@ class Fassung078WidgetZeilenTest {
     }
 
     @Test
-    fun listenzeileHatKursUndWertSpaltenOhneUmbruchZwang() {
+    fun listRowHasPriceAndValueColumnsWithoutForcedWrap() {
         val xml = layout("widget_listenzeile")
         val bloecke = textViews(xml)
-        // Der Name nimmt den Rest (Gewicht), Kurs und Wert nur ihre Breite
+        // The name takes the rest (weight), price and value only their width
         val name = bloecke.first { it.contains("zeile_name") }
         assertTrue(name.contains("android:layout_weight=\"1\""))
         assertTrue(bloecke.first { it.contains("zeile_kurs") }.contains("wrap_content"))
@@ -127,7 +127,7 @@ class Fassung078WidgetZeilenTest {
     }
 
     @Test
-    fun depotLayoutHatZweiteAenderungszeile() {
+    fun portfolioLayoutHasSecondChangeRow() {
         val xml = layout("widget_depot")
         assertTrue(xml.contains("@+id/widget_aenderung2"))
         val zweite = textViews(xml).first { it.contains("widget_aenderung2") }

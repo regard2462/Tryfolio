@@ -22,15 +22,15 @@ import app.tryfolio.i18n.DatenschutzTexte
 import app.tryfolio.i18n.I18n
 import app.tryfolio.market.Quellen
 
-// Route der Datenschutzseite
+// Route of the privacy page
 const val DATENSCHUTZ = "datenschutz"
 
 private fun t(k: String): String = DatenschutzTexte.text(I18n.lang == Lang.DE, k)
 
-// Datenschutz: Kernaussage oben, vier Abschnitte eingeklappt (auf dem Geraet, Abrufe, mitgelieferte Personendaten,
-// Widerspruch und Loeschung). Texte in i18n/DatenschutzTexte.kt, Adressen aus dem Quellen-Buendel.
+// Privacy: core statement at the top, four sections collapsed (on the device, fetches, bundled personal data,
+// objection and deletion). Texts in i18n/DatenschutzTexte.kt, addresses from the source bundle.
 @Composable
-fun DatenschutzScreen(onBack: () -> Unit, oeffnen: (String) -> Unit) {
+fun PrivacyScreen(onBack: () -> Unit, oeffnen: (String) -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
     val liste = rememberScrollState()
     val links = appLinks()
@@ -40,9 +40,9 @@ fun DatenschutzScreen(onBack: () -> Unit, oeffnen: (String) -> Unit) {
         Text(t("kern"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         DatenschutzTexte.ABSCHNITTE.forEach { id ->
             val auf = id in offen
-            MitTrenner(true) {
+            WithDivider(true) {
                 Column {
-                    AufklappZeile(t("$id.t"), t("$id.k"), auf) { offen = if (auf) offen - id else offen + id }
+                    ExpandRow(t("$id.t"), t("$id.k"), auf) { offen = if (auf) offen - id else offen + id }
                     if (auf) {
                         t("$id.b").split('|').forEach { absatz ->
                             Text(absatz, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -52,7 +52,7 @@ fun DatenschutzScreen(onBack: () -> Unit, oeffnen: (String) -> Unit) {
                             val issues = Quellen.link("issues", Quellenbuendel.EINGEBAUT.links.getValue("issues"))
                             Text(
                                 t("recht.link"), style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
-                                modifier = Modifier.textKlick(20.dp) { runCatching { links.openUri(issues) } }.padding(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier.textClick(20.dp) { runCatching { links.openUri(issues) } }.padding(horizontal = 20.dp, vertical = 10.dp),
                             )
                         }
                         Spacer(Modifier.height(8.dp))

@@ -2,16 +2,16 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Region
 
-// Einstiege Indizes, Rohstoffe, Waehrungen und Krypto der Suche: Gruppe je Wert und gepflegte Zusatzlisten neben den
-// Basiswerten des Katalogs. Alle Kuerzel sind die der Kursquelle; Stand der Listen 12.11.2026.
+// Entry points indices, commodities, currencies and crypto of the search: group per security and maintained additional lists besides
+// the underlyings of the catalogue. All tickers are those of the price source; lists as of 12.11.2026.
 object Suchgruppen {
 
-    // land: ISO-Code des Heimatmarkts (nur Indizes); waehrung: Handelswaehrung laut Kursquelle.
+    // land: ISO code of the home market (indices only); waehrung: trading currency according to the price source.
     class Wert(val symbol: String, val de: String, val en: String = de, val land: String = "", val waehrung: String = "EUR")
 
-    // ------------------------------------------------------------ Indizes
+    // ------------------------------------------------------------ Indices
 
-    // Reihenfolge der Regionen in der Auswahl.
+    // Order of the regions in the selection.
     val REGIONEN = listOf("DEUTSCHLAND", "EUROPA", "NORDAMERIKA", "ASIEN_PAZIFIK", "SCHWELLENLAENDER")
 
     val INDIZES = listOf(
@@ -44,15 +44,15 @@ object Suchgruppen {
         Wert("^TA125.TA", "TA-125", land = "IL", waehrung = "ILS"),
     )
 
-    // Region eines Index: die des Katalogs, sonst die des Heimatmarkts; Indizes ueber mehrere Laender Europas zaehlen
-    // zu Europa. Ohne Angabe „GLOBAL“.
+    // Region of an index: that of the catalogue, otherwise that of the home market; indices across several European countries count
+    // as Europe. Without information „GLOBAL“.
     fun indexRegion(land: String, katalogRegion: String = ""): String = when {
         katalogRegion.isNotBlank() && katalogRegion != "GLOBAL" -> katalogRegion
         land == "EU" -> "EUROPA"
         else -> Region.ofCountry(land)
     }
 
-    // ------------------------------------------------------------ Rohstoffe
+    // ------------------------------------------------------------ Commodities
 
     val ROHSTOFF_GRUPPEN = listOf("EDELMETALLE", "ENERGIE", "INDUSTRIEMETALLE", "AGRAR")
 
@@ -78,10 +78,10 @@ object Suchgruppen {
         listOf("ZW", "ZC", "ZS", "ZL", "ZM", "ZO", "ZR", "KC", "CC", "SB", "CT", "OJ", "LE", "HE").forEach { put(it, "AGRAR") }
     }
 
-    // Gruppe eines Rohstoff-Futures nach seinem Kuerzel („GC=F“); leer, wenn er in keiner Gruppe gefuehrt ist.
-    fun rohstoffGruppe(symbol: String): String = ROHSTOFF_GRUPPE[symbol.substringBefore('=').uppercase()].orEmpty()
+    // Group of a commodity future by its ticker („GC=F“); empty if it is not listed in any group.
+    fun commodityGroup(symbol: String): String = ROHSTOFF_GRUPPE[symbol.substringBefore('=').uppercase()].orEmpty()
 
-    // ------------------------------------------------------------ Waehrungen
+    // ------------------------------------------------------------ Currencies
 
     val WAEHRUNGS_GRUPPEN = listOf("HAUPT", "NEBEN", "SCHWELLEN", "OHNE_EURO")
 
@@ -91,10 +91,10 @@ object Suchgruppen {
 
     val WAEHRUNGEN: List<Wert> = (listOf("AUD", "CAD", "NZD") + NEBEN + SCHWELLEN).map { Wert("EUR$it=X", "EUR/$it", waehrung = it) }
 
-    // Gruppe eines Waehrungspaars („EURUSD=X“) aus Sicht des Euro: Hauptpaare mit den meistgehandelten Waehrungen,
-    // Nebenpaare mit weiteren Waehrungen entwickelter Laender, Schwellenlaender; Paare ohne Euro eigene Gruppe.
-    // Leer bei unbekannter Gegenwaehrung oder unlesbarem Kuerzel.
-    fun waehrungsGruppe(symbol: String): String {
+    // Group of a currency pair („EURUSD=X“) from the euro's point of view: major pairs with the most traded currencies,
+    // minor pairs with other currencies of developed countries, emerging markets; pairs without the euro form their own group.
+    // Empty for an unknown counter currency or unreadable ticker.
+    fun currencyGroup(symbol: String): String {
         val paar = symbol.substringBefore('=').uppercase()
         if (paar.length != 6) return ""
         val a = paar.take(3)
@@ -108,26 +108,26 @@ object Suchgruppen {
         }
     }
 
-    // Gruppe in der Liste Handeln > Waehrungen (866): Hauptpaare sind die Paare der sieben Hauptwaehrungen mit dem Dollar
-    // (EUR/USD, USD/JPY, GBP/USD, USD/CHF, AUD/USD, USD/CAD, NZD/USD), Kreuze der Hauptwaehrungen ohne Dollar (EUR/GBP, EUR/CHF)
-    // zaehlen zu den Nebenpaaren. Die Spannen im Handel richten sich weiter nach waehrungsGruppe.
-    fun listenGruppe(symbol: String): String {
+    // Group in the list Handeln > Waehrungen (Trade > Currencies) (866): major pairs are the pairs of the seven major currencies with the dollar
+    // (EUR/USD, USD/JPY, GBP/USD, USD/CHF, AUD/USD, USD/CAD, NZD/USD), crosses of the major currencies without the dollar (EUR/GBP, EUR/CHF)
+    // count among the minor pairs. Trading spreads are still based on currencyGroup.
+    fun listGroup(symbol: String): String {
         val paar = symbol.substringBefore('=').uppercase()
-        if (paar.length != 6) return waehrungsGruppe(symbol)
+        if (paar.length != 6) return currencyGroup(symbol)
         val a = paar.take(3)
         val b = paar.drop(3)
         val gross = HAUPT + "EUR"
         if (a in gross && b in gross && a != b) return if (a == "USD" || b == "USD") "HAUPT" else "NEBEN"
-        return waehrungsGruppe(symbol)
+        return currencyGroup(symbol)
     }
 
-    // Paar mit der Waehrung der Anzeige (Dollar bei Land USA) zuerst, sonst die Reihenfolge der Gruppen
-    fun paarMitWaehrung(symbol: String, waehrung: String): Boolean {
+    // Pair with the currency of the display (dollar for country USA) first, otherwise the order of the groups
+    fun isPairWithCurrency(symbol: String, waehrung: String): Boolean {
         val paar = symbol.substringBefore('=').uppercase()
         return paar.length == 6 && waehrung.isNotEmpty() && (paar.take(3) == waehrung || paar.drop(3) == waehrung)
     }
 
-    // ------------------------------------------------------------ Krypto
+    // ------------------------------------------------------------ Crypto
 
     val KRYPTO_KATEGORIEN = listOf("LAYER1", "ZAHLUNG", "STABLECOIN", "DEFI", "INFRASTRUKTUR", "MEME")
 
@@ -141,29 +141,29 @@ object Suchgruppen {
     )
 
     private val KRYPTO_KATEGORIE: Map<String, String> = buildMap {
-        // Eigene Basisnetze mit Smart Contracts oder eigener Kette
+        // Own base networks with smart contracts or own chain
         listOf("BTC", "ETH", "SOL", "ADA", "DOT", "AVAX", "BNB", "TRX", "ETC", "ATOM", "ALGO", "HBAR", "ICP", "XTZ", "EOS", "VET", "CRO").forEach { put(it, "LAYER1") }
         listOf("XRP", "LTC", "BCH", "XLM", "XMR").forEach { put(it, "ZAHLUNG") }
         listOf("USDT", "USDC", "DAI").forEach { put(it, "STABLECOIN") }
         listOf("AAVE", "MKR", "UNI", "CRV").forEach { put(it, "DEFI") }
-        // Orakel, Speicher, zweite Ebene
+        // Oracles, storage, second layer
         listOf("LINK", "FIL", "POL").forEach { put(it, "INFRASTRUKTUR") }
         listOf("DOGE", "SHIB").forEach { put(it, "MEME") }
     }
 
-    // Kuerzel der Muenze aus dem Kurskuerzel: „UNI7083-EUR“ wird „UNI“ (die Kursquelle haengt bei mehrdeutigen Kuerzeln
-    // eine Nummer an).
-    fun kryptoKuerzel(symbol: String): String = symbol.substringBefore('-').uppercase().trimEnd { it.isDigit() }
+    // Coin ticker from the price ticker: „UNI7083-EUR“ becomes „UNI“ (the price source appends a number to
+    // ambiguous tickers).
+    fun cryptoTicker(symbol: String): String = symbol.substringBefore('-').uppercase().trimEnd { it.isDigit() }
 
-    // Kategorie einer Kryptowaehrung; leer, wenn sie in keiner gefuehrt ist.
-    fun kryptoKategorie(symbol: String): String = KRYPTO_KATEGORIE[kryptoKuerzel(symbol)].orEmpty()
+    // Category of a cryptocurrency; empty if it is not listed in any.
+    fun cryptoCategory(symbol: String): String = KRYPTO_KATEGORIE[cryptoTicker(symbol)].orEmpty()
 
-    // ------------------------------------------------------------ Listen der Krypto-Seite
+    // ------------------------------------------------------------ Lists of the crypto page
 
     enum class KryptoListe { MARKTWERT, GEWINNER, VERLIERER, UMSATZ, HOCH }
 
-    // tag und woche: Veraenderung in Prozent; marktwert und umsatz (24 Stunden) in Euro; hoch52: 52-Wochen-Hoch in Euro.
-    // 0 oder null heisst unbekannt.
+    // tag and woche: change in percent; marktwert and umsatz (24 hours) in euros; hoch52: 52-week high in euros.
+    // 0 or null means unknown.
     data class KryptoZeile(
         val symbol: String,
         val name: String,
@@ -174,35 +174,35 @@ object Suchgruppen {
         val umsatz: Double = 0.0,
         val hoch52: Double = 0.0,
     ) {
-        val kategorie: String get() = kryptoKategorie(symbol)
-        // Abstand zum 52-Wochen-Hoch in Prozent (0 am Hoch); null ohne Kurs oder Hoch.
+        val kategorie: String get() = cryptoCategory(symbol)
+        // Distance to the 52-week high in percent (0 at the high); null without price or high.
         val unterHoch: Double? get() = if (kurs > 0 && hoch52 > 0) ((hoch52 - kurs) / hoch52 * 100.0).coerceAtLeast(0.0) else null
     }
 
-    // Zeilen einer Liste in ihrer Reihenfolge; Werte ohne die noetige Angabe fallen weg. Gewinner sind nur Werte im
-    // Plus, Verlierer nur Werte im Minus. wochenweise waehlt bei Gewinnern und Verlierern die Woche statt des Tages.
-    // kategorie leer: alle.
-    fun kryptoListe(zeilen: List<KryptoZeile>, liste: KryptoListe, wochenweise: Boolean = false, kategorie: String = ""): List<KryptoZeile> {
+    // Rows of a list in their order; securities without the required information are dropped. Winners are only securities in
+    // the plus, losers only securities in the minus. wochenweise selects the week instead of the day for winners and losers.
+    // kategorie empty: all.
+    fun cryptoList(zeilen: List<KryptoZeile>, liste: KryptoListe, wochenweise: Boolean = false, kategorie: String = ""): List<KryptoZeile> {
         val z0 = if (kategorie.isEmpty()) zeilen else zeilen.filter { it.kategorie == kategorie }
-        // Stablecoins sind an den Dollar gebunden und bewegen sich kaum: sie führen weder Gewinner noch Verlierer noch den Abstand
-        // zum Hoch an, außer in der eigenen Kategorie (871)
+        // Stablecoins are pegged to the dollar and hardly move: they lead neither winners nor losers nor the distance
+        // to the high, except in their own category (871)
         val z = if (kategorie != "STABLECOIN" && liste in setOf(KryptoListe.GEWINNER, KryptoListe.VERLIERER, KryptoListe.HOCH)) z0.filter { it.kategorie != "STABLECOIN" } else z0
-        fun aenderung(k: KryptoZeile): Double? = (if (wochenweise) k.woche else k.tag)?.takeIf { it.isFinite() }
+        fun changeOf(k: KryptoZeile): Double? = (if (wochenweise) k.woche else k.tag)?.takeIf { it.isFinite() }
         return when (liste) {
             KryptoListe.MARKTWERT -> z.filter { it.marktwert > 0 }.sortedByDescending { it.marktwert }
             KryptoListe.UMSATZ -> z.filter { it.umsatz > 0 }.sortedByDescending { it.umsatz }
-            KryptoListe.GEWINNER -> z.filter { (aenderung(it) ?: 0.0) > 0 }.sortedByDescending { aenderung(it) }
-            KryptoListe.VERLIERER -> z.filter { (aenderung(it) ?: 0.0) < 0 }.sortedBy { aenderung(it) }
+            KryptoListe.GEWINNER -> z.filter { (changeOf(it) ?: 0.0) > 0 }.sortedByDescending { changeOf(it) }
+            KryptoListe.VERLIERER -> z.filter { (changeOf(it) ?: 0.0) < 0 }.sortedBy { changeOf(it) }
             KryptoListe.HOCH -> z.filter { it.unterHoch != null }.sortedBy { it.unterHoch }
         }
     }
 
-    // Anteil von Bitcoin am Marktwert der gefuehrten Muenzen in Prozent und die Zahl der Muenzen mit Marktwert. Nur
-    // wenn fuer mindestens vier Fuenftel der Liste ein Marktwert vorliegt, sonst null. Das ist nicht die Dominanz am
-    // ganzen Markt: Muenzen ausserhalb der Liste fehlen in der Summe.
-    fun bitcoinAnteil(zeilen: List<KryptoZeile>): Pair<Double, Int>? {
+    // Bitcoin's share of the market value of the listed coins in percent and the number of coins with a market value. Only
+    // if a market value is available for at least four fifths of the list, otherwise null. This is not the dominance in the
+    // whole market: coins outside the list are missing from the sum.
+    fun bitcoinDominance(zeilen: List<KryptoZeile>): Pair<Double, Int>? {
         val mit = zeilen.filter { it.marktwert > 0 }
-        val btc = mit.firstOrNull { kryptoKuerzel(it.symbol) == "BTC" } ?: return null
+        val btc = mit.firstOrNull { cryptoTicker(it.symbol) == "BTC" } ?: return null
         if (zeilen.isEmpty() || mit.size * 5 < zeilen.size * 4) return null
         return btc.marktwert / mit.sumOf { it.marktwert } * 100.0 to mit.size
     }

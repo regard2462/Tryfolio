@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte zu den Staatsanleihen der Position (ui/AnleiheScreen.kt, engine/Anleihen.kt). Ein Schluessel je Text, Platzhalter
-// {0}, {1} ... fuer Werte.
+// Texts on the government bonds of the position (ui/AnleiheScreen.kt, engine/Anleihen.kt). One key per text, placeholders
+// {0}, {1} ... for values.
 internal object AnleihenTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -10,19 +10,19 @@ internal object AnleihenTexte {
         return t
     }
 
-    // Gruppenname: feste Texte, sonst der Landesname des Ausstellers
-    fun gruppe(deutsch: Boolean, key: String): String =
-        text(deutsch, "gruppe.$key").ifEmpty { app.tryfolio.engine.Anleihen.aussteller(key.removePrefix("BOND_"))?.landName(deutsch).orEmpty() }
+    // Group name: fixed texts, otherwise the country name of the issuer
+    fun groupFor(deutsch: Boolean, key: String): String =
+        text(deutsch, "gruppe.$key").ifEmpty { app.tryfolio.engine.Anleihen.issuerByCode(key.removePrefix("BOND_"))?.countryNameOf(deutsch).orEmpty() }
 
-    // Art unter dem Titel: Tageskurven mit eigenem Text, Monatswerte mit Landesname und Waehrung
-    fun art(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
-        if (a.taeglich || !a.zusatz) text(deutsch, "art." + a.code) else text(deutsch, "art.monat", listOf(a.landName(deutsch), a.waehrung))
+    // Type below the title: daily curves with their own text, monthly values with country name and currency
+    fun kindFor(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
+        if (a.taeglich || !a.zusatz) text(deutsch, "art." + a.code) else text(deutsch, "art.monat", listOf(a.countryNameOf(deutsch), a.waehrung))
 
-    // Quelle der Kurve fuer den Rechenweg
-    fun kurve(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
+    // Source of the curve for the calculation steps
+    fun curveFor(deutsch: Boolean, a: app.tryfolio.engine.Anleihen.Aussteller): String =
         if (a.taeglich) text(deutsch, "kurve." + a.code) else text(deutsch, "kurve.monat")
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Anleihen",

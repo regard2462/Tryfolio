@@ -1,7 +1,7 @@
 /* ============================================================
-   ansichten.js - die Bildschirme des Finanzwissen-Bereichs.
-   Zum Lesen und Nachschlagen: Themen, Lektionen, Nachschlagewerk,
-   Rechner, Suche. Kein Quiz, kein Fortschritt, keine Lernpfade.
+   ansichten.js - the screens of the financial knowledge area.
+   For reading and looking things up: topics, lessons, reference,
+   calculators, search. No quiz, no progress, no learning paths.
    ============================================================ */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
 
   function abschnitt(text, klein) { return el('div', { class: 'abschnitt-titel' + (klein ? ' klein' : ''), text: text }); }
 
-  /** Zeile wie in den Listen der Depot-App: Symbol links, Titel und Untertitel, rechts Text und Chevron. */
+  /** Row as in the lists of the portfolio app: icon on the left, title and subtitle, on the right text and chevron. */
   function zeile(o) {
     var z = el('button', { class: 'zeile' });
     if (o.links) z.appendChild(o.links);
@@ -37,24 +37,24 @@
   var MONATE = K.en
     ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
     : ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-  /** "2026-09" -> "September 2026"; anderes bleibt, wie es ist. */
+  /** "2026-09" -> "September 2026"; anything else stays as it is. */
   function standText(s) {
     var m = String(s).match(/^(\d{4})-(\d{2})$/);
     return m ? MONATE[parseInt(m[2], 10) - 1] + ' ' + m[1] : (s || MONATE[8] + ' 2026');
   }
 
-  /** "2026-09-01" oder "2026-09" -> "09/2026" */
+  /** "2026-09-01" or "2026-09" -> "09/2026" */
   function standKurz(s) {
     var m = String(s).match(/^(\d{4})-(\d{2})/);
     return m ? m[2] + '/' + m[1] : String(s);
   }
 
-  /** Stufe eines Themas oder einer Lektion: Der Datenwert bleibt deutsch ("Grundlagen", "Aufbau", "Profi"), angezeigt wird er uebersetzt. */
+  /** Level of a topic or a lesson: the data value stays German ("Grundlagen", "Aufbau", "Profi"), it is displayed translated. */
   function stufeText(stufe) { return K.t(stufe); }
 
   function punkt(text, klein) { return el('div', { class: 'punkt' + (klein ? ' klein' : ''), text: String(text) }); }
 
-  /* Titel und Texte sind die deutschen Schluessel; die Anzeige geht ueber K.t. */
+  /* Titles and texts are the German keys; the display goes via K.t. */
   var NACHSCHLAGEN = [
     { id: 'glossar', titel: 'Glossar', text: 'Fachbegriffe von A bis Z' },
     { id: 'formeln', titel: 'Formelsammlung', text: 'Formeln nach Themen, mit Beispielen' },
@@ -65,7 +65,7 @@
   ];
 
   /* ============================================================
-     START: Themen, Nachschlagen, Rechner
+     START: topics, reference, calculators
      ============================================================ */
   A.start = function () {
     var d = el('div');
@@ -75,7 +75,7 @@
 
     d.appendChild(titelZeile(K.t('Finanzwissen'), K.t('{0} Themen mit {1} Lektionen, dazu Nachschlagewerk und Rechner.', module.length, lektionen)));
 
-    // Fremde Region: Lektionen beschreiben Deutschland und sind so gekennzeichnet; mit angepasster Fassung (USA) nur die meisten
+    // Foreign region: lessons describe Germany and are marked as such; with an adapted version (USA) only most of them
     if (K.fremdeRegion()) d.appendChild(el('p', { class: 'still', style: 'margin:0 0 6px', text: K.regional() ? K.t('Die meisten Lektionen beschreiben Deutschland und sind mit „Deutschland“ gekennzeichnet.') : K.t('Alle Lektionen beschreiben Deutschland und sind mit „Deutschland“ gekennzeichnet.') }));
     d.appendChild(abschnitt(K.t('Themen')));
     module.forEach(function (m) {
@@ -123,7 +123,7 @@
   };
 
   /* ============================================================
-     REGION: welche Lektionen fuer die Region des Nutzers angepasst sind und was daran anders ist
+     REGION: which lessons are adapted for the user's region and what is different about them
      ============================================================ */
   A.regional = function () {
     var d = el('div');
@@ -144,8 +144,8 @@
   };
 
   /* ============================================================
-     KANAELE: feste, gepruefte Liste mit Links (seit 3.0). Die Seite laedt selbst nichts von YouTube;
-     erst ein Tipp oeffnet YouTube oder die Webseite (in der App im Browser bzw. in der YouTube-App).
+     CHANNELS: fixed, checked list with links (since 3.0). The page itself loads nothing from YouTube;
+     only a tap opens YouTube or the website (in the app in the browser or in the YouTube app).
      ============================================================ */
   A.kanaele = function () {
     var d = el('div');
@@ -186,7 +186,7 @@
   };
 
   /* ============================================================
-     THEMA (Modul) mit Lektionsliste
+     TOPIC (module) with lesson list
      ============================================================ */
   A.modul = function (par) {
     var m = App.modul(par.id);
@@ -224,10 +224,10 @@
   };
 
   /* ============================================================
-     LEKTION: Text, Kaesten, Diagramme, das Wichtigste, Quellen, weiter
+     LESSON: text, boxes, charts, the key points, sources, next
      ============================================================ */
-  /* Beispielzeile mit dem heutigen Wert einer echten Aktie unter Lektionen, die eine Kennzahl erklaeren. Die App liefert
-     die Werte unter data/beispiele.json; ohne Werte (kein Netz) entsteht keine Zeile. */
+  /* Example row with today's value of a real stock below lessons that explain a metric. The app supplies
+     the values under data/beispiele.json; without values (no network) no row is created. */
   var HEUTE = {
     'm07-l02': ['pe'], 'm10-l03': ['pe'], 'm06-l05': ['pe', 'div'], 'm06-l08': ['div'], 'm10-l04': ['div'],
     'm01-l05': ['vol'], 'm08-l04': ['beta'], 'm08-l05': ['beta', 'vol'], 'm06-l03': ['marge']
@@ -266,7 +266,7 @@
         return;
       }
       K.wzSetzen(false);   // Lektionen bleiben in Euro, auch wenn zwischendurch ein Rechner offen war
-      // Zuletzt geoeffnete Lektion merken: Das Widget zeigt von dort aus die naechsten (kein Abhaken, kein Fortschritt)
+      // Remember the last opened lesson: the widget shows the next ones from there (no ticking off, no progress)
       if (K.st.zuletzt !== par.id) { K.st.zuletzt = par.id; K.sichern(); K.meldeFortschritt(); }
       var kopf = el('div', { class: 'lekt-kopf' });
       if (stelle) kopf.appendChild(el('div', { class: 'brotkrumen', text: stelle.m.titel + ' · ' + K.t('Lektion {0} von {1}', stelle.i + 1, (stelle.m.lektionen || []).length) }));
@@ -274,9 +274,9 @@
       if (L.kurz) kopf.appendChild(el('p', { class: 'seiten-unter', style: 'margin-bottom:0', html: Mark.inline(L.kurz) }));
       var meta = el('div', { class: 'lekt-meta' });
       if (L.minuten) meta.appendChild(el('span', { class: 'marke', text: K.t('{0} Min. Lesezeit', L.minuten) }));
-      // Die Farbe richtet sich nach dem deutschen Datenwert, der Text nach der Sprache
+      // The colour follows the German data value, the text follows the language
       if (L.stufe) meta.appendChild(el('span', { class: 'marke ' + (L.stufe === 'Grundlagen' ? 'gruen' : L.stufe === 'Profi' ? 'rot' : 'blau'), text: stufeText(L.stufe) }));
-      // Schlagworte ohne Doppelte und ohne die Stufe (z. B. "Grundlagen" steht schon als farbige Marke da)
+      // Keywords without duplicates and without the level (e.g. "Grundlagen" is already shown as a coloured tag)
       var gezeigt = {};
       if (L.stufe) gezeigt[stufeText(L.stufe).toLowerCase()] = true;
       (L.marken || []).forEach(function (t) {
@@ -288,7 +288,7 @@
       kopf.appendChild(meta);
       d.appendChild(kopf);
 
-      // Rechtsstand: ab dem 1. Januar des Folgejahres der Hinweis, dass Gesetze und Jahreswerte sich geaendert haben koennen
+      // Legal status: from 1 January of the following year the note that laws and annual values may have changed
       if (L.rechtsstand && R.rechtsstandAlt(L.rechtsstand)) {
         var rk = el('div', { class: 'kasten warn' });
         rk.appendChild(el('div', { class: 'kasten-titel', text: K.t('Rechtsstand {0}', standKurz(L.rechtsstand)) }));
@@ -296,7 +296,7 @@
         d.appendChild(rk);
       }
 
-      // Angepasste Fassung fuer die Region: offen sagen, was anders ist, und die deutsche Fassung anbieten
+      // Version adapted for the region: say openly what is different, and offer the German version
       var ang = K.angepasst(par.id);
       if (ang) {
         var orig = K.original(par.id);
@@ -309,14 +309,14 @@
         d.appendChild(hk);
       }
 
-      // Keine angepasste Fassung: offen sagen, dass Steuern, Recht und Einrichtungen die deutschen sind
+      // No adapted version: say openly that taxes, law and institutions are the German ones
       if (stelle && K.beschreibtDeutschland(stelle.l)) {
         var dk = el('div', { class: 'kasten info' });
         dk.appendChild(el('div', { class: 'kasten-titel', text: K.t('Beschreibt Deutschland') }));
         dk.appendChild(el('p', { text: K.t('Steuer- und Rechtsangaben in dieser Lektion gelten für Deutschland, Beträge sind meist in Euro. Für dein Land gibt es keine angepasste Fassung.') }));
         d.appendChild(dk);
       }
-      // Hinweis der Region auf eine andere Lektion (Lektion ohne eigene Fassung, aber mit Widerspruch zu einer angepassten)
+      // Region's note pointing to another lesson (lesson without its own version, but contradicting an adapted one)
       var kh = K.kopfhinweis(par.id);
       if (kh) {
         var hb = el('div', { class: 'kasten warn' });
@@ -332,7 +332,7 @@
       }
 
       var inhalt = Bloecke.bauen(L.bloecke);
-      // Inhaltsübersicht: ab drei Zwischenüberschriften eine Liste mit Sprung zu jeder (lange Lektionen lassen sich so überfliegen)
+      // Table of contents: from three subheadings on, a list with a jump to each (long lessons can be skimmed this way)
       var zwischen = [].slice.call(inhalt.querySelectorAll('h2'));
       if (zwischen.length >= 3) {
         var ik = el('div', { class: 'kasten inhaltsuebersicht' });
@@ -378,7 +378,7 @@
         d.appendChild(q);
       }
 
-      // Weiter zur naechsten Lektion - ohne Abhaken, nur ein Weg weiter
+      // On to the next lesson - without ticking off, just a way onward
       if (stelle && stelle.naechste) {
         d.appendChild(abschnitt(K.t('Weiter'), true));
         d.appendChild(zeile({
@@ -393,7 +393,7 @@
   };
 
   /* ============================================================
-     RECHNER
+     CALCULATORS
      ============================================================ */
   A.werkzeuge = function () {
     var d = el('div');
@@ -401,9 +401,9 @@
     var nachKat = {}, reihenfolge = [], andere = [];
     Werkzeuge.reihenfolge.forEach(function (id) {
       var t = Werkzeuge.liste[id];
-      // Rechner fuer die Regeln eines Landes stehen nur dort vorn; fuer jedes andere Land unter "Andere Länder"
+      // Calculators for one country's rules are at the front only there; for every other country under "Andere Länder" (other countries)
       if (!Werkzeuge.sichtbarFuer(t, K.region)) { andere.push(t); return; }
-      // Kategorie, Titel und Untertitel uebersetzt die Rechnerdatei selbst
+      // Category, title and subtitle are translated by the calculator file itself
       var kat = t.kategorie || K.t('Weiteres');
       if (!nachKat[kat]) { nachKat[kat] = []; reihenfolge.push(kat); }
       nachKat[kat].push(t);
@@ -431,12 +431,12 @@
     if (t.land && K.fremdeRegion()) d.appendChild(el('p', { class: 'still', style: 'margin:0 0 8px', text: K.t('Deutschland: rechnet nach deutschem Recht und in Euro.') }));
     var w = el('div', { class: 'werk' });
     d.appendChild(w);
-    // Die Bedienelemente holen gemerkte Eingaben selbst (Werkzeuge.aktiv, o.name) und merken jede Aenderung
+    // The controls fetch remembered inputs themselves (Werkzeuge.aktiv, o.name) and remember every change
     Werkzeuge.aktiv = t.id;
-    // Rechner ohne deutsches Recht zeigen das Zeichen der Anzeigewaehrung, die deutschen bleiben in Euro
+    // Calculators without German law show the symbol of the display currency, the German ones stay in euros
     var folgt = Werkzeuge.folgtAnzeigewaehrung(t);
     K.wzSetzen(folgt);
-    // Auch spaeter, wenn eine Eingabe die Ergebnisse neu rechnet (die Ansicht bleibt beim Zurueckgehen erhalten)
+    // Also later, when an input recomputes the results (the view is preserved when going back)
     ['input', 'change', 'click'].forEach(function (ereignis) { w.addEventListener(ereignis, function () { K.wzSetzen(folgt); }, true); });
     try { t.bauen(w, {}); }
     catch (e) { console.warn(e); w.appendChild(el('div', { class: 'still', text: K.t('Der Rechner konnte nicht aufgebaut werden.') })); }
@@ -456,12 +456,12 @@
   };
 
   /* ============================================================
-     NACHSCHLAGEN
+     REFERENCE
      ============================================================ */
   A.glossar = function () {
     var d = el('div');
     var alle = window.GLOSSAR || [];
-    // Das englische Glossar steht in der Reihenfolge der deutschen Stichwoerter: fuer die Liste von A bis Z neu sortieren
+    // The English glossary is in the order of the German headwords: re-sort for the A to Z list
     if (K.en) {
       var vergleich;
       try { vergleich = new Intl.Collator('en', { sensitivity: 'base', ignorePunctuation: true }).compare; }
@@ -471,7 +471,7 @@
     d.appendChild(titelZeile(K.t('Glossar'), K.t('{0} Begriffe', alle.length)));
     var such = el('input', { class: 'suchfeld', type: 'search', placeholder: K.t('Begriff suchen …') });
     d.appendChild(such);
-    // Buchstabenleiste: jeder Begriff ist ueber seinen Anfangsbuchstaben erreichbar
+    // Letter bar: every term can be reached via its initial letter
     function anfang(x) {
       var c = String(x.begriff).trim().charAt(0).toUpperCase();
       c = c.replace(/[ÄÀÁÂ]/, 'A').replace(/[ÖÒÓÔ]/, 'O').replace(/[ÜÙÚÛ]/, 'U').replace(/É|È/, 'E');
@@ -497,7 +497,7 @@
     var SCHRITT = 150;
     var treffer = [], gezeigt = 0, letzter = '';
     function namenVon(x) { return [String(x.begriff)].concat(x.alias || []).map(function (n) { return n.toLowerCase(); }); }
-    // Rang eines Treffers: genauer Begriff vor Wortanfang vor Teilwort vor Beschreibungstext
+    // Rank of a hit: exact term before start of word before part of word before description text
     function rang(x, q) {
       var ns = namenVon(x), r = 0;
       ns.forEach(function (n, k) {
@@ -517,7 +517,7 @@
       else if (x.land === 'us') z.appendChild(el('span', { class: 'marke', style: 'margin:0 0 5px;display:inline-block', text: K.t('USA') }));
       z.appendChild(el('p', { html: Mark.inline(x.text) }));
       if (x.siehe) {
-        // Jeder Begriff mit eigenem Eintrag ist antippbar und oeffnet ihn
+        // Every term with its own entry is tappable and opens it
         var sa = el('div', { class: 'siehe-auch' });
         sa.appendChild(el('span', { class: 'still', text: K.t('Siehe auch: ').trim() }));
         [].concat(x.siehe).forEach(function (n) {
@@ -547,7 +547,7 @@
         box.appendChild(k);
       }
     }
-    // Bearbeitungsabstand (Einfuegen, Loeschen, Ersetzen, Vertauschen zweier Nachbarn) zwischen Suchwort und einem Wort
+    // Edit distance (insert, delete, replace, swap two neighbours) between search word and a word
     function abstand(a, b, grenze) {
       if (Math.abs(a.length - b.length) > grenze) return grenze + 1;
       var v = [], w = [], i, j;
@@ -562,7 +562,7 @@
       }
       return w[b.length];
     }
-    // Kleinster Abstand des Suchworts zu einem Namen des Eintrags oder zu einem Wort darin; -1, wenn zu weit
+    // Smallest distance of the search word to a name of the entry or to a word in it; -1 if too far
     function abstandZu(x, q) {
       var grenze = q.length >= 7 ? 2 : 1, best = grenze + 1;
       namenVon(x).forEach(function (n) {
@@ -585,7 +585,7 @@
         var gesamt = g;
         g = gesamt.map(function (x) { return { x: x, r: rang(x, q) }; }).filter(function (r) { return r.r > 0; })
           .sort(function (a, b) { return b.r - a.r; }).map(function (r) { return r.x; });
-        // Ohne Treffer: Begriffe mit ein bis zwei Tippfehlern (vertauschte, fehlende, falsche Buchstaben)
+        // Without hits: terms with one or two typos (swapped, missing, wrong letters)
         if (!g.length && q.length >= 4) {
           g = gesamt.map(function (x) { return { x: x, r: abstandZu(x, q) }; }).filter(function (r) { return r.r >= 0; })
             .sort(function (a, b) { return a.r - b.r; }).slice(0, 12).map(function (r) { return r.x; });
@@ -656,7 +656,7 @@
             kk.appendChild(el('div', { html: Mark.inline(x.lehre) }));
             b.appendChild(kk);
           }
-          // Verweis in die passende Lektion
+          // Link to the matching lesson
           var st = x.lektion ? App.lektionStelle(x.lektion) : null;
           if (st) {
             var lk = el('button', { class: 'inhalt-sprung', style: 'margin-top:12px', text: K.t('Lektion: {0}', st.l.titel) });
@@ -697,7 +697,7 @@
       var k = el('div', { class: 'karte' });
       k.appendChild(el('div', { style: 'font-size:18px;font-weight:600;line-height:1.45', html: Mark.inline(m.satz) }));
       if (m.land === 'de' && K.fremdeRegion()) k.appendChild(el('span', { class: 'marke', style: 'margin-top:8px;display:inline-block', text: K.t('Deutschland') }));
-      // Begründung und Quelle hinter dem Merksatz, damit die Karte kurz bleibt
+      // Reasoning and source behind the memory aid, so that the card stays short
       if (m.warum || m.von) {
         var mehr = el('details', { class: 'karte-mehr' });
         mehr.appendChild(el('summary', { text: K.t('Begründung') }));
@@ -713,7 +713,7 @@
   A.fehler = function () {
     var d = el('div');
     d.appendChild(titelZeile(K.t('Fehlerkatalog'), K.t('Häufige Fehler bei Geldanlage und Finanzplanung, jeweils mit dem besseren Vorgehen.')));
-    // Fremde Region: Einträge mit deutschen Zahlen, Steuern und Einrichtungen tragen die Marke „Deutschland“
+    // Foreign region: entries with German numbers, taxes and institutions carry the tag „Deutschland“
     if (K.fremdeRegion()) d.appendChild(el('p', { class: 'still', style: 'margin:0 0 10px', text: K.t('Einträge mit der Marke „Deutschland“ nennen deutsche Steuern, Zinsen und Einrichtungen, Beträge meist in Euro.') }));
     (window.FEHLER || []).forEach(function (f) {
       var k = el('div', { class: 'karte' });
@@ -732,7 +732,7 @@
   };
 
   /* ============================================================
-     SUCHE
+     SEARCH
      ============================================================ */
   A.suche = function () {
     var d = el('div');
@@ -741,7 +741,7 @@
     d.appendChild(inp);
     var box = el('div');
     d.appendChild(box);
-    // Anriss fuer die Trefferliste: an einer Wortgrenze enden; k zeigt an, dass er gekuerzt ist (dann folgt die Blende)
+    // Teaser for the hit list: end at a word boundary; k indicates that it is shortened (then the fade follows)
     function anriss(s, n) {
       s = String(s || '');
       if (s.length <= n) return { t: s, k: false };
@@ -753,7 +753,7 @@
       box.innerHTML = '';
       if (q.length < 2) { box.appendChild(el('div', { class: 'leer', text: K.t('Mindestens zwei Zeichen.') })); return; }
       var treffer = [];
-      // Glossarbegriffe (auch ihre anderen Schreibweisen), die zur Eingabe passen; ihre Positionen helfen, Lektionen zu finden
+      // Glossary terms (also their other spellings) that match the input; their positions help to find lessons
       var gTreffer = {};
       (window.GLOSSAR || []).forEach(function (gl, gi) {
         var ns = [String(gl.begriff)].concat(gl.alias || []);
@@ -768,7 +768,7 @@
         if (x.t.toLowerCase().indexOf(q) >= 0) pkt += 10;
         if ((x.s || '').toLowerCase().indexOf(q) >= 0) pkt += 4;
         if ((x.w || '').toLowerCase().indexOf(q) >= 0) pkt += 1;
-        // Feld g: Glossarbegriffe im vollen Lektionstext, nicht nur im Anfang (w)
+        // Field g: glossary terms in the full lesson text, not only in the beginning (w)
         if (x.g && x.g.some(function (gi) { return gTreffer[gi]; })) pkt += 3;
         if (pkt) treffer.push({ x: x, pkt: pkt });
       });
@@ -780,7 +780,7 @@
       treffer.slice(0, 40).forEach(function (t) {
         var z = el('button', { class: 'treffer' });
         z.appendChild(el('b', { text: t.x.t }));
-        // Vorne die Art des Treffers: Glossar, ein einzelner Rechner oder das Thema der Lektion
+        // At the front the kind of hit: glossary, a single calculator or the topic of the lesson
         var kurz = anriss(t.x.s, 110);
         var auszug = el('span', { class: 'auszug', text: t.x.art === 'glossar' ? K.t('Glossar · {0}', kurz.t) : t.x.art === 'werkzeug' ? K.t('Rechner · {0}', kurz.t) : (t.x.m || '') + ' · ' + kurz.t });
         if (kurz.k) auszug.appendChild(el('i', { class: 'blende', 'aria-hidden': 'true' }));

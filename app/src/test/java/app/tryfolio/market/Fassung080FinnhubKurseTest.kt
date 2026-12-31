@@ -11,12 +11,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Finnhub als Rueckfall hinter Yahoo und die Referenzkurse der EZB fuer Wechselkurse. Die Quote-Antworten und die
-// Fehlerantwort stammen vom 14.11.2026 (Testschluessel), die EZB-Zeilen sind echte Zeilen der Reihe EXR vom selben Tag
-// (Spalten gekuerzt auf die vorhandenen Felder); Profil, Kennzahlen, Suche und Kerzen sind nach der Dokumentation aufgebaut
-// mit gesetzten Werten.
+// Finnhub as fallback behind Yahoo and the ECB reference rates for exchange rates. The quote responses and the
+// error response are from 14.11.2026 (test key), the ECB rows are real rows of the series EXR from the same day
+// (columns shortened to the fields present); profile, metrics, search and candles are built following the documentation
+// with set values.
 class Fassung080FinnhubKurseTest {
-    // 13.11.2026, 22 Uhr UTC; t der Beispielantwort liegt eine Stunde davor
+    // 13.11.2026, 22:00 UTC; t of the sample response is one hour before
     private val jetzt = 1_794_607_200_000L
 
     private val aapl = """{"c":356.27,"d":1.39,"dp":0.3917,"h":360.83,"l":355.75,"o":357.96,"pc":354.88,"t":1794603600}"""
@@ -34,7 +34,7 @@ class Fassung080FinnhubKurseTest {
         {"description":"APPLE INC","displaySymbol":"AAPL","symbol":"AAPL","type":"Common Stock"}]}"""
     private val kerzen = """{"c":[231.6,234.0],"h":[232.0,235.1],"l":[229.9,231.2],"o":[230.0,231.5],"s":"ok","t":[1794528000,1794614400],"v":[40000000,41000000]}"""
 
-    // Anbieter im Test: antwortet je nach Pfad der Adresse; merkt sich Adressen und Kopfzeilen
+    // Provider in the test: answers depending on the path of the address; remembers addresses and headers
     private class Netz {
         var quote: Pair<Int, String> = 200 to ""
         var profil: Pair<Int, String> = 200 to ""
@@ -55,59 +55,59 @@ class Fassung080FinnhubKurseTest {
             }
             MarketApi.Antwort(r.first, r.second)
         }
-        fun anzahl(teil: String) = adressen.count { teil in it }
+        fun countOf(teil: String) = adressen.count { teil in it }
     }
 
-    // Hauptquelle der Kette im Test: liefert oder bleibt leer
+    // Main source of the chain in the test: delivers or stays empty
     private class Haupt(var liefert: Boolean) : KursQuelle {
         override val praefix = ""
         override val waehrung = ""
-        override suspend fun kurse(kennungen: List<String>): Map<String, Quote> =
+        override suspend fun pricesOf(kennungen: List<String>): Map<String, Quote> =
             if (liefert) kennungen.associateWith { Quote(it, name = "haupt", price = 1.0) } else emptyMap()
-        override suspend fun kerzen(kennung: String, range: String, interval: String): Series = Series(emptyList())
-        override suspend fun kerzenZwischen(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series = Series(emptyList())
-        override suspend fun dividenden(kennung: String): List<MarketApi.DividendEvent> = emptyList()
+        override suspend fun candlesFor(kennung: String, range: String, interval: String): Series = Series(emptyList())
+        override suspend fun candlesInRange(kennung: String, vonMs: Long, bisMs: Long, interval: String): Series = Series(emptyList())
+        override suspend fun dividendsOf(kennung: String): List<MarketApi.DividendEvent> = emptyList()
         override suspend fun splits(kennung: String): List<Splits.Split> = emptyList()
         override suspend fun suche(text: String): List<MarketApi.SearchHit> = emptyList()
-        override suspend fun wechselkurse(): Map<String, Double> = emptyMap()
+        override suspend fun exchangeRates(): Map<String, Double> = emptyMap()
     }
 
-    // Uhr im Test: jede Ablesung ist 300 Millisekunden spaeter, damit der Mindestabstand der Gruppe Finnhub nie wartet
-    private fun uhr(): () -> Long { var t = jetzt; return { t += 300L; t } }
+    // Clock in the test: every reading is 300 milliseconds later, so that the minimum interval of the Finnhub group never waits
+    private fun clockText(): () -> Long { var t = jetzt; return { t += 300L; t } }
 
-    private fun netz(): Netz = Netz().also { it.quote = 200 to aapl; it.profil = 200 to profil; it.metrik = 200 to metrik; it.suche = 200 to suche }
+    private fun networkOf(): Netz = Netz().also { it.quote = 200 to aapl; it.profil = 200 to profil; it.metrik = 200 to metrik; it.suche = 200 to suche }
 
     @Test
-    fun symbolAbbildung() {
-        assertEquals("AAPL", FinnhubKurse.abbilden("AAPL")!!.symbol)
-        assertEquals("BRK.B", FinnhubKurse.abbilden("BRK-B")!!.symbol)
-        assertEquals("SPY", FinnhubKurse.abbilden("SPY")!!.symbol)
-        val usd = FinnhubKurse.abbilden("BTC-USD")!!
+    fun symbolMapping() {
+        assertEquals("AAPL", FinnhubKurse.mapHoldings("AAPL")!!.symbol)
+        assertEquals("BRK.B", FinnhubKurse.mapHoldings("BRK-B")!!.symbol)
+        assertEquals("SPY", FinnhubKurse.mapHoldings("SPY")!!.symbol)
+        val usd = FinnhubKurse.mapHoldings("BTC-USD")!!
         assertEquals("BINANCE:BTCUSDT", usd.symbol)
         assertTrue(usd.krypto)
         assertFalse(usd.euro)
-        val eur = FinnhubKurse.abbilden("BTC-EUR")!!
+        val eur = FinnhubKurse.mapHoldings("BTC-EUR")!!
         assertEquals("BINANCE:BTCUSDT", eur.symbol)
         assertTrue(eur.euro)
         for (s in listOf("SAP.DE", "^GSPC", "EURUSD=X", "GC=F", "MOEX:GAZP", "7203.T", "aapl", "", "ABCDEF", "BTC-GBP", "BT-A.L")) {
-            assertNull(s, FinnhubKurse.abbilden(s))
+            assertNull(s, FinnhubKurse.mapHoldings(s))
         }
     }
 
     @Test
-    fun adressenOhneSchluessel() {
-        assertEquals("https://finnhub.io/api/v1/quote?symbol=AAPL", FinnhubKurse.quoteAdresse("AAPL"))
-        assertEquals("https://finnhub.io/api/v1/quote?symbol=BINANCE:BTCUSDT", FinnhubKurse.quoteAdresse("BINANCE:BTCUSDT"))
-        assertEquals("https://finnhub.io/api/v1/stock/profile2?symbol=AAPL", FinnhubKurse.profilAdresse("AAPL"))
-        assertEquals("https://finnhub.io/api/v1/stock/metric?symbol=AAPL&metric=all", FinnhubKurse.metrikAdresse("AAPL"))
-        assertEquals("https://finnhub.io/api/v1/search?q=apple+inc", FinnhubKurse.sucheAdresse(" apple inc "))
-        assertEquals(mapOf("X-Finnhub-Token" to "geheim"), FinnhubKurse.kopf("geheim"))
-        // Alle Finnhub-Abrufe der App: kein Schluessel in der Adresse
+    fun urlsWithoutKey() {
+        assertEquals("https://finnhub.io/api/v1/quote?symbol=AAPL", FinnhubKurse.quoteUrl("AAPL"))
+        assertEquals("https://finnhub.io/api/v1/quote?symbol=BINANCE:BTCUSDT", FinnhubKurse.quoteUrl("BINANCE:BTCUSDT"))
+        assertEquals("https://finnhub.io/api/v1/stock/profile2?symbol=AAPL", FinnhubKurse.profileUrl("AAPL"))
+        assertEquals("https://finnhub.io/api/v1/stock/metric?symbol=AAPL&metric=all", FinnhubKurse.metricUrl("AAPL"))
+        assertEquals("https://finnhub.io/api/v1/search?q=apple+inc", FinnhubKurse.searchAddress(" apple inc "))
+        assertEquals(mapOf("X-Finnhub-Token" to "geheim"), FinnhubKurse.headerOf("geheim"))
+        // All Finnhub fetches of the app: no key in the address
         val tag = java.time.LocalDate.of(2026, 11, 13)
-        assertFalse(IpoKalender.finnhubAdresse(tag, tag).contains("token"))
-        assertFalse(Quartalszahlen.finnhubAdresse(tag, tag).contains("token"))
-        assertFalse(NachrichtenApis.finnhubListe("general").contains("token"))
-        val q = Rss.mitSchluessel("", "geheim", "")
+        assertFalse(IpoKalender.finnhubIpoUrl(tag, tag).contains("token"))
+        assertFalse(Quartalszahlen.finnhubIpoUrl(tag, tag).contains("token"))
+        assertFalse(NachrichtenApis.finnhubNewsUrl("general").contains("token"))
+        val q = Rss.keyedSources("", "geheim", "")
         assertEquals(4, q.size)
         for (x in q) {
             assertFalse(x.adresse.contains("geheim"))
@@ -117,8 +117,8 @@ class Fassung080FinnhubKurseTest {
     }
 
     @Test
-    fun quoteLeser() {
-        val q = FinnhubKurse.quoteLesen("AAPL", aapl, jetzt)!!
+    fun quoteParser() {
+        val q = FinnhubKurse.parseQuote("AAPL", aapl, jetzt)!!
         assertEquals(356.27, q.price, 1e-9)
         assertEquals(354.88, q.prevClose, 1e-9)
         assertEquals(357.96, q.open, 1e-9)
@@ -129,210 +129,210 @@ class Fassung080FinnhubKurseTest {
         assertEquals(1_794_603_600_000L, q.marketTime)
         assertEquals("USD", q.nativeCurrency)
         assertEquals(FinnhubKurse.NAME, q.exchange)
-        // Krypto in Euro: Dollar je Euro
-        val e = FinnhubKurse.quoteLesen("BTC-EUR", btc, jetzt, 1.25)!!
+        // Crypto in euros: dollars per euro
+        val e = FinnhubKurse.parseQuote("BTC-EUR", btc, jetzt, 1.25)!!
         assertEquals(119000.5 / 1.25, e.price, 1e-6)
         assertEquals(119500.75 / 1.25, e.prevClose, 1e-6)
         assertEquals("EUR", e.nativeCurrency)
-        assertNull(FinnhubKurse.quoteLesen("BTC-EUR", btc, jetzt, 0.0))
-        // Fehlerantwort (403), unbekannter Wert mit Nullen, anderes
-        assertNull(FinnhubKurse.quoteLesen("SAP.DE", verboten, jetzt))
-        assertNull(FinnhubKurse.quoteLesen("XYZ", unbekannt, jetzt))
-        assertNull(FinnhubKurse.quoteLesen("AAPL", "<html>", jetzt))
-        assertNull(FinnhubKurse.quoteLesen("AAPL", "[]", jetzt))
+        assertNull(FinnhubKurse.parseQuote("BTC-EUR", btc, jetzt, 0.0))
+        // Error response (403), unknown security with zeros, other
+        assertNull(FinnhubKurse.parseQuote("SAP.DE", verboten, jetzt))
+        assertNull(FinnhubKurse.parseQuote("XYZ", unbekannt, jetzt))
+        assertNull(FinnhubKurse.parseQuote("AAPL", "<html>", jetzt))
+        assertNull(FinnhubKurse.parseQuote("AAPL", "[]", jetzt))
     }
 
     @Test
-    fun fehlerLeser() {
-        assertEquals("You don't have access to this resource.", FinnhubKurse.fehlerLesen(verboten))
-        assertNull(FinnhubKurse.fehlerLesen(aapl))
-        assertNull(FinnhubKurse.fehlerLesen("<html>"))
-        assertNull(FinnhubKurse.fehlerLesen(null))
+    fun errorParser() {
+        assertEquals("You don't have access to this resource.", FinnhubKurse.parseApiError(verboten))
+        assertNull(FinnhubKurse.parseApiError(aapl))
+        assertNull(FinnhubKurse.parseApiError("<html>"))
+        assertNull(FinnhubKurse.parseApiError(null))
     }
 
     @Test
-    fun profilUndMetrikErgaenzenDenKurs() {
-        val p = FinnhubKurse.profilLesen(profil)!!
+    fun profileAndMetricsSupplementPrice() {
+        val p = FinnhubKurse.parseEtfProfile(profil)!!
         assertEquals("Apple Inc", p.name)
         assertEquals(3_450_000.5e6, p.marktwert, 1.0)
-        assertNull(FinnhubKurse.profilLesen("{}"))
-        assertNull(FinnhubKurse.profilLesen(verboten))
-        val s = FinnhubKurse.metrikLesen(metrik)!!
+        assertNull(FinnhubKurse.parseEtfProfile("{}"))
+        assertNull(FinnhubKurse.parseEtfProfile(verboten))
+        val s = FinnhubKurse.parseYearRange(metrik)!!
         assertEquals(372.5, s.hoch, 1e-9)
         assertEquals(201.3, s.tief, 1e-9)
-        assertNull(FinnhubKurse.metrikLesen("""{"metric":{},"metricType":"all"}"""))
-        assertNull(FinnhubKurse.metrikLesen(verboten))
-        val q = FinnhubKurse.ergaenzen(FinnhubKurse.quoteLesen("AAPL", aapl, jetzt)!!, p, s)
+        assertNull(FinnhubKurse.parseYearRange("""{"metric":{},"metricType":"all"}"""))
+        assertNull(FinnhubKurse.parseYearRange(verboten))
+        val q = FinnhubKurse.supplement(FinnhubKurse.parseQuote("AAPL", aapl, jetzt)!!, p, s)
         assertEquals("Apple Inc", q.name)
         assertEquals(3_450_000.5e6, q.marketCap, 1.0)
         assertEquals(372.5, q.weekHigh52, 1e-9)
         assertEquals(201.3, q.weekLow52, 1e-9)
-        // Ohne Angaben bleibt der Kurs, wie er ist
-        val roh = FinnhubKurse.quoteLesen("AAPL", aapl, jetzt)!!
-        assertEquals(roh, FinnhubKurse.ergaenzen(roh, null, null))
+        // Without data the price stays as it is
+        val roh = FinnhubKurse.parseQuote("AAPL", aapl, jetzt)!!
+        assertEquals(roh, FinnhubKurse.supplement(roh, null, null))
     }
 
     @Test
-    fun suchfilter() {
-        val t = FinnhubKurse.sucheLesen(suche)
+    fun searchFilter() {
+        val t = FinnhubKurse.parseSearchHits(suche)
         assertEquals(listOf("AAPL", "SPY"), t.map { it.symbol })
         assertEquals(listOf("EQUITY", "ETF"), t.map { it.type })
         assertEquals("APPLE INC", t[0].name)
-        assertTrue(FinnhubKurse.sucheLesen(verboten).isEmpty())
-        assertTrue(FinnhubKurse.sucheLesen("<html>").isEmpty())
+        assertTrue(FinnhubKurse.parseSearchHits(verboten).isEmpty())
+        assertTrue(FinnhubKurse.parseSearchHits("<html>").isEmpty())
     }
 
     @Test
-    fun kerzenLeser() {
-        val k = FinnhubKurse.kerzenLesen(kerzen)!!
+    fun candleParser() {
+        val k = FinnhubKurse.parseCandles(kerzen)!!
         assertEquals(2, k.size)
         assertEquals(1_794_528_000_000L, k[0].t)
         assertEquals(231.6, k[0].close, 1e-9)
         assertEquals(41_000_000.0, k[1].volume, 1e-9)
-        assertEquals(emptyList<Any>(), FinnhubKurse.kerzenLesen("""{"s":"no_data"}"""))
-        assertNull(FinnhubKurse.kerzenLesen(verboten))
-        assertNull(FinnhubKurse.kerzenLesen("<html>"))
+        assertEquals(emptyList<Any>(), FinnhubKurse.parseCandles("""{"s":"no_data"}"""))
+        assertNull(FinnhubKurse.parseCandles(verboten))
+        assertNull(FinnhubKurse.parseCandles("<html>"))
     }
 
     @Test
-    fun ketteHauptquelleLeerDannFinnhub() = runBlocking {
-        val n = netz()
+    fun chainFinnhubWhenMainSourceEmpty() = runBlocking {
+        val n = networkOf()
         val haupt = Haupt(true)
-        val finnhub = FinnhubQuelle(n.abruf, { " geheim " }, uhr = uhr())
+        val finnhub = FinnhubQuelle(n.abruf, { " geheim " }, uhr = clockText())
         val kette = KursQuellenKette(listOf(haupt, finnhub))
-        // Yahoo liefert: kein Abruf bei Finnhub
-        assertEquals("haupt", kette.kurse(listOf("AAPL")).getValue("AAPL").name)
+        // Yahoo delivers: no fetch at Finnhub
+        assertEquals("haupt", kette.pricesOf(listOf("AAPL")).getValue("AAPL").name)
         assertEquals(0, n.adressen.size)
-        // Yahoo bleibt leer: Finnhub antwortet mit Kurs, Name, Boersenwert und Jahresspanne
+        // Yahoo stays empty: Finnhub answers with price, name, market capitalization and yearly range
         haupt.liefert = false
-        val q = kette.kurse(listOf("AAPL")).getValue("AAPL")
+        val q = kette.pricesOf(listOf("AAPL")).getValue("AAPL")
         assertEquals(1, kette.zuletztAntwortete)
         assertEquals(356.27, q.price, 1e-9)
         assertEquals("Apple Inc", q.name)
         assertEquals(372.5, q.weekHigh52, 1e-9)
         assertEquals(3, n.adressen.size)
-        // Der Schluessel steht nur in der Kopfzeile
+        // The key is only in the header
         assertTrue(n.adressen.none { it.contains("geheim") })
         assertTrue(n.koepfe.all { it == mapOf("X-Finnhub-Token" to "geheim") })
-        // Zwischenspeicher: Kurs 30 Sekunden, Name und Spanne bleiben laenger
-        kette.kurse(listOf("AAPL"))
+        // Cache: price 30 seconds, name and range stay longer
+        kette.pricesOf(listOf("AAPL"))
         assertEquals(3, n.adressen.size)
         assertNull(finnhub.meldung)
     }
 
     @Test
-    fun nurWasDerTarifLiefert() = runBlocking {
-        val n = netz()
-        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = uhr())
-        for (s in listOf("SAP.DE", "^GSPC", "EURUSD=X", "GC=F", "MOEX:GAZP")) assertTrue(s, finnhub.kurse(listOf(s)).isEmpty())
+    fun onlyWhatThePlanDelivers() = runBlocking {
+        val n = networkOf()
+        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = clockText())
+        for (s in listOf("SAP.DE", "^GSPC", "EURUSD=X", "GC=F", "MOEX:GAZP")) assertTrue(s, finnhub.pricesOf(listOf(s)).isEmpty())
         assertEquals(0, n.adressen.size)
-        // Kerzen, Dividenden, Splits: ohne Abruf leer, wo es sie nie gibt
-        assertTrue(finnhub.dividenden("AAPL").isEmpty())
+        // Candles, dividends, splits: empty without fetch where they never exist
+        assertTrue(finnhub.dividendsOf("AAPL").isEmpty())
         assertTrue(finnhub.splits("AAPL").isEmpty())
-        assertTrue(finnhub.kerzen("BTC-USD", "1y", "1d").candles.isEmpty())
-        assertTrue(finnhub.kerzen("AAPL", "1d", "2m").candles.isEmpty())
+        assertTrue(finnhub.candlesFor("BTC-USD", "1y", "1d").candles.isEmpty())
+        assertTrue(finnhub.candlesFor("AAPL", "1d", "2m").candles.isEmpty())
         assertEquals(0, n.adressen.size)
-        // Ohne Schluessel fragt nichts
-        val stumm = FinnhubQuelle(n.abruf, { "" }, uhr = uhr())
-        assertTrue(stumm.kurse(listOf("AAPL")).isEmpty())
+        // Without a key nothing asks
+        val stumm = FinnhubQuelle(n.abruf, { "" }, uhr = clockText())
+        assertTrue(stumm.pricesOf(listOf("AAPL")).isEmpty())
         assertTrue(stumm.suche("apple").isEmpty())
         assertEquals(0, n.adressen.size)
     }
 
     @Test
-    fun kryptoInUsdUndEuro() = runBlocking {
-        val n = netz()
+    fun cryptoInUsdAndEuro() = runBlocking {
+        val n = networkOf()
         n.quote = 200 to btc
-        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, usdJeEuro = { 1.25 }, uhr = uhr())
-        val aus = finnhub.kurse(listOf("BTC-USD", "BTC-EUR"))
+        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, usdJeEuro = { 1.25 }, uhr = clockText())
+        val aus = finnhub.pricesOf(listOf("BTC-USD", "BTC-EUR"))
         assertEquals(119000.5, aus.getValue("BTC-USD").price, 1e-6)
         assertEquals("USD", aus.getValue("BTC-USD").nativeCurrency)
         assertEquals(119000.5 / 1.25, aus.getValue("BTC-EUR").price, 1e-6)
         assertEquals("EUR", aus.getValue("BTC-EUR").nativeCurrency)
-        // Krypto hat weder Profil noch Kennzahlen: nur Kursabrufe
+        // Crypto has neither profile nor metrics: only price fetches
         assertEquals(2, n.adressen.size)
         assertTrue(n.adressen.all { "symbol=BINANCE:BTCUSDT" in it })
-        // Ohne Eurokurs entfaellt BTC-EUR
-        val ohne = FinnhubQuelle(n.abruf, { "geheim" }, usdJeEuro = { null }, uhr = uhr())
-        assertEquals(listOf("BTC-USD"), ohne.kurse(listOf("BTC-USD", "BTC-EUR")).keys.toList())
+        // Without euro rate BTC-EUR is dropped
+        val ohne = FinnhubQuelle(n.abruf, { "geheim" }, usdJeEuro = { null }, uhr = clockText())
+        assertEquals(listOf("BTC-USD"), ohne.pricesOf(listOf("BTC-USD", "BTC-EUR")).keys.toList())
     }
 
     @Test
-    fun verbotenUnbekanntUndKontingent() = runBlocking {
-        val n = netz()
+    fun forbiddenUnknownAndQuota() = runBlocking {
+        val n = networkOf()
         n.quote = 403 to verboten
-        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = uhr())
-        assertTrue(finnhub.kurse(listOf("ABC")).isEmpty())
-        assertTrue(finnhub.kurse(listOf("ABC")).isEmpty())
-        // 403 kennt der Tarif nicht: kein zweiter Abruf, keine Meldung
+        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = clockText())
+        assertTrue(finnhub.pricesOf(listOf("ABC")).isEmpty())
+        assertTrue(finnhub.pricesOf(listOf("ABC")).isEmpty())
+        // 403 means unknown to the plan: no second fetch, no message
         assertEquals(1, n.adressen.size)
         assertNull(finnhub.meldung)
-        // Abgelehnter Schluessel: Meldung, kein zweiter Versuch
-        val n2 = netz()
+        // Rejected key: message, no second attempt
+        val n2 = networkOf()
         n2.quote = 401 to """{"error":"Invalid API key"}"""
-        val f2 = FinnhubQuelle(n2.abruf, { "falsch" }, uhr = uhr())
-        assertTrue(f2.kurse(listOf("AAPL")).isEmpty())
+        val f2 = FinnhubQuelle(n2.abruf, { "falsch" }, uhr = clockText())
+        assertTrue(f2.pricesOf(listOf("AAPL")).isEmpty())
         assertEquals(NewsRepository.SCHLUESSEL, f2.meldung)
-        f2.kurse(listOf("MSFT"))
+        f2.pricesOf(listOf("MSFT"))
         assertEquals(1, n2.adressen.size)
-        // Limit des Anbieters: Pause
-        val n3 = netz()
+        // Provider's limit: pause
+        val n3 = networkOf()
         n3.quote = 429 to """{"error":"API limit reached."}"""
-        val f3 = FinnhubQuelle(n3.abruf, { "geheim" }, uhr = uhr())
-        assertTrue(f3.kurse(listOf("AAPL")).isEmpty())
+        val f3 = FinnhubQuelle(n3.abruf, { "geheim" }, uhr = clockText())
+        assertTrue(f3.pricesOf(listOf("AAPL")).isEmpty())
         assertEquals(NewsRepository.LIMIT, f3.meldung)
-        // Unbekannter Wert (Nullen): leer und zehn Minuten nicht erneut gefragt
-        val n4 = netz()
+        // Unknown security (zeros): empty and not asked again for ten minutes
+        val n4 = networkOf()
         n4.quote = 200 to unbekannt
-        val f4 = FinnhubQuelle(n4.abruf, { "geheim" }, uhr = uhr())
-        assertTrue(f4.kurse(listOf("XYZ")).isEmpty())
-        assertTrue(f4.kurse(listOf("XYZ")).isEmpty())
+        val f4 = FinnhubQuelle(n4.abruf, { "geheim" }, uhr = clockText())
+        assertTrue(f4.pricesOf(listOf("XYZ")).isEmpty())
+        assertTrue(f4.pricesOf(listOf("XYZ")).isEmpty())
         assertEquals(1, n4.adressen.size)
-        // Fast aufgebrauchtes Kontingent: der Kurs kommt, Profil und Kennzahlen entfallen (zehn Abrufe bleiben frei)
-        val n5 = netz()
-        val gemeinsam = uhr()
+        // Quota almost used up: the price comes, profile and metrics are dropped (ten fetches stay free)
+        val n5 = networkOf()
+        val gemeinsam = clockText()
         val kontingent = Abrufkontingent(null, gemeinsam)
-        repeat(45) { kontingent.buchen(Abrufkontingent.FINNHUB) }
+        repeat(45) { kontingent.bookEntry(Abrufkontingent.FINNHUB) }
         val f5 = FinnhubQuelle(n5.abruf, { "geheim" }, { kontingent }, uhr = gemeinsam)
-        val q = f5.kurse(listOf("AAPL")).getValue("AAPL")
+        val q = f5.pricesOf(listOf("AAPL")).getValue("AAPL")
         assertEquals(356.27, q.price, 1e-9)
         assertEquals(1, n5.adressen.size)
         assertEquals(0.0, q.weekHigh52, 0.0)
-        // Ist es ganz aufgebraucht, antwortet die Quelle nicht
-        repeat(4) { kontingent.buchen(Abrufkontingent.FINNHUB) }
-        assertTrue(f5.kurse(listOf("MSFT")).isEmpty())
+        // If it is completely used up, the source does not answer
+        repeat(4) { kontingent.bookEntry(Abrufkontingent.FINNHUB) }
+        assertTrue(f5.pricesOf(listOf("MSFT")).isEmpty())
         assertEquals(1, n5.adressen.size)
     }
 
     @Test
-    fun kerzenEinVersuchJeSitzung() = runBlocking {
-        val n = netz()
-        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = uhr())
-        // Freier Tarif: 403, danach kein Abruf mehr
-        assertTrue(finnhub.kerzen("AAPL", "1y", "1d").candles.isEmpty())
-        assertTrue(finnhub.kerzen("MSFT", "1y", "1d").candles.isEmpty())
-        assertTrue(finnhub.kerzenZwischen("AAPL", 0L, jetzt, "1d").candles.isEmpty())
-        assertEquals(1, n.anzahl("/stock/candle?"))
+    fun candlesOneAttemptPerSession() = runBlocking {
+        val n = networkOf()
+        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = clockText())
+        // Free plan: 403, afterwards no more fetch
+        assertTrue(finnhub.candlesFor("AAPL", "1y", "1d").candles.isEmpty())
+        assertTrue(finnhub.candlesFor("MSFT", "1y", "1d").candles.isEmpty())
+        assertTrue(finnhub.candlesInRange("AAPL", 0L, jetzt, "1d").candles.isEmpty())
+        assertEquals(1, n.countOf("/stock/candle?"))
         assertTrue(n.adressen.none { it.contains("geheim") })
-        // Bezahlter Tarif: Kerzen kommen und werden gemerkt
-        val n2 = netz()
+        // Paid plan: candles come and are remembered
+        val n2 = networkOf()
         n2.kerzen = 200 to kerzen
-        val bezahlt = FinnhubQuelle(n2.abruf, { "geheim" }, uhr = uhr())
-        assertEquals(2, bezahlt.kerzen("AAPL", "1y", "1d").candles.size)
-        // Die zweite Kerze liegt nach jetzt, daher reicht der Zeitraum zwei Tage weiter
-        assertEquals(2, bezahlt.kerzenZwischen("AAPL", 0L, jetzt + 2 * 86_400_000L, "1d").candles.size)
-        assertEquals(1, n2.anzahl("/stock/candle?"))
+        val bezahlt = FinnhubQuelle(n2.abruf, { "geheim" }, uhr = clockText())
+        assertEquals(2, bezahlt.candlesFor("AAPL", "1y", "1d").candles.size)
+        // The second candle lies after now, so the period extends two days further
+        assertEquals(2, bezahlt.candlesInRange("AAPL", 0L, jetzt + 2 * 86_400_000L, "1d").candles.size)
+        assertEquals(1, n2.countOf("/stock/candle?"))
     }
 
     @Test
-    fun sucheNurUsTreffer() = runBlocking {
-        val n = netz()
-        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = uhr())
+    fun searchOnlyUsHits() = runBlocking {
+        val n = networkOf()
+        val finnhub = FinnhubQuelle(n.abruf, { "geheim" }, uhr = clockText())
         assertEquals(listOf("AAPL", "SPY"), finnhub.suche("apple").map { it.symbol })
         assertTrue(n.adressen.single().contains("/search?q=apple"))
     }
 
-    // ------------------------------------------------------------------ EZB
+    // ------------------------------------------------------------------ ECB
 
     private val kopf = "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,OBS_PRE_BREAK,OBS_COM," +
         "TIME_FORMAT,BREAKS,COLLECTION,COMPILING_ORG,DISS_ORG,DOM_SER_IDS,PUBL_ECB,PUBL_MU,PUBL_PUBLIC,UNIT_INDEX_BASE,COMPILATION,COVERAGE," +
@@ -354,64 +354,64 @@ class Fassung080FinnhubKurseTest {
     private val tag13 = java.time.LocalDate.of(2026, 11, 13).toEpochDay()
 
     @Test
-    fun ezbCsvLeser() {
-        val s = EzbKurse.csvLesen(csv)!!
-        // Eingestellte Reihen (Peso, Lew) fallen weg, die Anfuehrungszeichen mit Komma im Titel stoeren nicht
+    fun ecbCsvParser() {
+        val s = EzbKurse.parseEcbCsv(csv)!!
+        // Discontinued series (peso, lev) are dropped, the quotes with comma in the title do not interfere
         assertEquals(setOf("JPY", "USD", "ZAR"), s.saetze.keys)
         assertEquals(1.1052, s.saetze.getValue("USD").wert, 1e-9)
         assertEquals(1.1081, s.saetze.getValue("USD").davor!!, 1e-9)
         assertEquals(tag13, s.saetze.getValue("USD").tag)
         assertNull(s.saetze.getValue("ZAR").davor)
         assertEquals(tag13, s.neuesterTag)
-        assertNull(EzbKurse.csvLesen("<html>"))
-        assertNull(EzbKurse.csvLesen(""))
-        assertNull(EzbKurse.csvLesen(kopf + "\n"))
-        assertNull(EzbKurse.csvLesen("A,B\n1,2\n"))
-        assertEquals(listOf("a", "b,c", "d\"e", ""), EzbKurse.felder("a,\"b,c\",\"d\"\"e\","))
+        assertNull(EzbKurse.parseEcbCsv("<html>"))
+        assertNull(EzbKurse.parseEcbCsv(""))
+        assertNull(EzbKurse.parseEcbCsv(kopf + "\n"))
+        assertNull(EzbKurse.parseEcbCsv("A,B\n1,2\n"))
+        assertEquals(listOf("a", "b,c", "d\"e", ""), EzbKurse.fieldsOf("a,\"b,c\",\"d\"\"e\","))
     }
 
     @Test
-    fun ezbKurseAlsQuote() {
-        val s = EzbKurse.csvLesen(csv)!!
+    fun ecbRatesAsQuote() {
+        val s = EzbKurse.parseEcbCsv(csv)!!
         val q = EzbKurse.quote("EURUSD=X", s, jetzt)!!
         assertEquals(1.1052, q.price, 1e-9)
         assertEquals(1.1081, q.prevClose, 1e-9)
         assertEquals("USD", q.nativeCurrency)
         assertEquals(EzbKurse.NAME, q.exchange)
         assertEquals(tag13 * 86_400_000L + 13 * 3_600_000L + 15 * 60_000L, q.marketTime)
-        // Umgekehrt und Kreuzkurs ueber den Euro
+        // Reversed and cross rate via the euro
         assertEquals(1.0 / 1.1052, EzbKurse.quote("USDEUR=X", s, jetzt)!!.price, 1e-9)
         assertEquals(176.83 / 1.1052, EzbKurse.quote("USDJPY=X", s, jetzt)!!.price, 1e-9)
         assertEquals(176.96 / 1.1081, EzbKurse.quote("USDJPY=X", s, jetzt)!!.prevClose, 1e-9)
-        // Ohne Vortag keine Tagesaenderung
+        // Without previous day no daily change
         val z = EzbKurse.quote("EURZAR=X", s, jetzt)!!
         assertEquals(19.5, z.price, 1e-9)
         assertEquals(z.price, z.prevClose, 0.0)
         assertEquals(0.0, z.changePct, 0.0)
-        // Unbekannte Waehrung, gleiche Waehrung, andere Kuerzel
+        // Unknown currency, same currency, other codes
         assertNull(EzbKurse.quote("EURXYZ=X", s, jetzt))
         assertNull(EzbKurse.quote("EUREUR=X", s, jetzt))
         assertNull(EzbKurse.quote("AAPL", s, jetzt))
         assertNull(EzbKurse.quote("^GSPC", s, jetzt))
-        assertNull(EzbKurse.paar("EURUSD"))
-        assertEquals("EUR" to "USD", EzbKurse.paar("EURUSD=X"))
+        assertNull(EzbKurse.pairOf("EURUSD"))
+        assertEquals("EUR" to "USD", EzbKurse.pairOf("EURUSD=X"))
     }
 
     @Test
-    fun ezbStandUeberlebtDenNeustart() {
-        val s = EzbKurse.csvLesen(csv)!!
-        val text = EzbKurse.kodieren(s)
+    fun ecbStateSurvivesRestart() {
+        val s = EzbKurse.parseEcbCsv(csv)!!
+        val text = EzbKurse.encodeText(s)
         assertFalse(text.contains('\n'))
-        val z = EzbKurse.dekodieren(text)!!
+        val z = EzbKurse.decodeText(text)!!
         assertEquals(s.saetze.keys, z.saetze.keys)
         assertEquals(1.1081, z.saetze.getValue("USD").davor!!, 1e-9)
         assertNull(z.saetze.getValue("ZAR").davor)
-        assertNull(EzbKurse.dekodieren(""))
-        assertNull(EzbKurse.dekodieren("muell"))
+        assertNull(EzbKurse.decodeText(""))
+        assertNull(EzbKurse.decodeText("muell"))
     }
 
     @Test
-    fun ezbQuelleLaedtEinmalUndLiestVomGeraet() = runBlocking {
+    fun ecbSourceLoadsOnceAndReadsFromDevice() = runBlocking {
         var t = jetzt
         var gespeichert: StandSpeicher.Eintrag? = null
         var abrufe = 0
@@ -422,77 +422,77 @@ class Fassung080FinnhubKurseTest {
             antwort
         }
         val quelle = EzbQuelle(abruf, { gespeichert }, { gespeichert = StandSpeicher.Eintrag(t, it) }, { t })
-        // Viele Kuerzel, ein Abruf; Werte ohne Wechselkurs-Kuerzel fragen nicht
-        assertTrue(quelle.kurse(listOf("AAPL")).isEmpty())
+        // Many tickers, one fetch; securities without exchange rate ticker do not ask
+        assertTrue(quelle.pricesOf(listOf("AAPL")).isEmpty())
         assertEquals(0, abrufe)
-        val aus = quelle.kurse(listOf("EURUSD=X", "EURJPY=X", "EURXYZ=X", "AAPL"))
+        val aus = quelle.pricesOf(listOf("EURUSD=X", "EURJPY=X", "EURXYZ=X", "AAPL"))
         assertEquals(setOf("EURUSD=X", "EURJPY=X"), aus.keys)
         assertEquals(1, abrufe)
         assertNotNull(gespeichert)
-        assertEquals(1.1052, quelle.jeEuro("USD")!!, 1e-9)
+        assertEquals(1.1052, quelle.perEuro("USD")!!, 1e-9)
         assertEquals(1, abrufe)
-        // Nach zwoelf Stunden wieder; schlaegt es fehl, bleibt der alte Stand und eine halbe Stunde Ruhe
+        // After twelve hours again; if it fails, the old state stays and half an hour of rest
         t += 13 * 3_600_000L
         antwort = MarketApi.Antwort(0, null)
-        assertEquals(1.1052, quelle.jeEuro("USD")!!, 1e-9)
+        assertEquals(1.1052, quelle.perEuro("USD")!!, 1e-9)
         assertEquals(2, abrufe)
-        quelle.jeEuro("USD")
+        quelle.perEuro("USD")
         assertEquals(2, abrufe)
-        // Neustart ohne Netz: der Stand vom Geraet genuegt
+        // Restart without network: the state from the device is enough
         val neu = EzbQuelle(abruf, { gespeichert }, {}, { t })
-        assertEquals(1.1052, neu.kurse(listOf("EURUSD=X")).getValue("EURUSD=X").price, 1e-9)
-        // Ganz ohne Stand und ohne Netz: leer, und nicht bei jeder Anfrage neu probieren
+        assertEquals(1.1052, neu.pricesOf(listOf("EURUSD=X")).getValue("EURUSD=X").price, 1e-9)
+        // Without any state and without network: empty, and do not retry on every request
         val leer = EzbQuelle(abruf, { null }, {}, { t })
-        assertTrue(leer.kurse(listOf("EURUSD=X")).isEmpty())
+        assertTrue(leer.pricesOf(listOf("EURUSD=X")).isEmpty())
         val vorher = abrufe
-        assertTrue(leer.kurse(listOf("EURJPY=X")).isEmpty())
+        assertTrue(leer.pricesOf(listOf("EURJPY=X")).isEmpty())
         assertEquals(vorher, abrufe)
-        // Kerzen, Dividenden, Splits, Suche gibt es nicht
-        assertTrue(quelle.kerzen("EURUSD=X", "1y", "1d").candles.isEmpty())
+        // Candles, dividends, splits, search do not exist
+        assertTrue(quelle.candlesFor("EURUSD=X", "1y", "1d").candles.isEmpty())
         assertTrue(quelle.suche("euro").isEmpty())
-        assertEquals(1.1052, quelle.wechselkurse().getValue("USD"), 1e-9)
+        assertEquals(1.1052, quelle.exchangeRates().getValue("USD"), 1e-9)
     }
 
-    // Ein Kurs aus dem gemerkten Stand ohne Abruf in dieser Sitzung ist nicht handelbar; mit Netz wird er bestaetigt
+    // A price from the remembered state without a fetch in this session is not tradable; with network it is confirmed
     @Test
-    fun ezbKursAusGemerktemStandIstNichtHandelbar() = runBlocking {
-        val gemerkt = StandSpeicher.Eintrag(jetzt - 6 * 3_600_000L, EzbKurse.kodieren(EzbKurse.csvLesen(csv)!!))
+    fun ecbRateFromCachedStateIsNotTradable() = runBlocking {
+        val gemerkt = StandSpeicher.Eintrag(jetzt - 6 * 3_600_000L, EzbKurse.encodeText(EzbKurse.parseEcbCsv(csv)!!))
         var t = jetzt
-        // Ohne Netz: Kurs da, Abrufzeit ist die alte Zeit des Stands
+        // Without network: price there, fetch time is the old time of the state
         val ohne = EzbQuelle({ _, _ -> MarketApi.Antwort(0, null) }, { gemerkt }, {}, { t })
-        val alt = ohne.kurse(listOf("EURUSD=X")).getValue("EURUSD=X")
+        val alt = ohne.pricesOf(listOf("EURUSD=X")).getValue("EURUSD=X")
         assertEquals(gemerkt.t, alt.updatedAt)
         assertFalse(app.tryfolio.engine.Trading.isQuoteFresh(alt, t))
-        // Mit Netz: bestaetigt, handelbar; nach vier Minuten ohne neuen Abruf nicht mehr
+        // With network: confirmed, tradable; after four minutes without new fetch no longer
         var abrufe = 0
         val mit = EzbQuelle({ _, _ -> abrufe++; MarketApi.Antwort(200, csv) }, { gemerkt }, {}, { t })
-        val neu = mit.kurse(listOf("EURUSD=X")).getValue("EURUSD=X")
+        val neu = mit.pricesOf(listOf("EURUSD=X")).getValue("EURUSD=X")
         assertEquals(t, neu.updatedAt)
         assertTrue(app.tryfolio.engine.Trading.isQuoteFresh(neu, t))
         t += 60_000L
-        mit.kurse(listOf("EURUSD=X"))
+        mit.pricesOf(listOf("EURUSD=X"))
         assertEquals(1, abrufe)
         t += 3 * 60_000L
-        assertEquals(t, mit.kurse(listOf("EURUSD=X")).getValue("EURUSD=X").updatedAt)
+        assertEquals(t, mit.pricesOf(listOf("EURUSD=X")).getValue("EURUSD=X").updatedAt)
         assertEquals(2, abrufe)
     }
 
     @Test
-    fun ketteWechselkursFaelltAufEzbZurueck() = runBlocking {
+    fun exchangeRateChainFallsBackToEcb() = runBlocking {
         val haupt = Haupt(false)
         val ezb = EzbQuelle({ _, _ -> MarketApi.Antwort(200, csv) }, uhr = { jetzt })
-        val finnhub = FinnhubQuelle({ _, _ -> MarketApi.Antwort(200, aapl) }, { "geheim" }, uhr = uhr())
+        val finnhub = FinnhubQuelle({ _, _ -> MarketApi.Antwort(200, aapl) }, { "geheim" }, uhr = clockText())
         val kette = KursQuellenKette(listOf(haupt, finnhub, ezb))
-        val q = kette.kurse(listOf("EURUSD=X")).getValue("EURUSD=X")
+        val q = kette.pricesOf(listOf("EURUSD=X")).getValue("EURUSD=X")
         assertEquals(1.1052, q.price, 1e-9)
         assertEquals(2, kette.zuletztAntwortete)
     }
 
-    // 403 heisst bei Finnhub „nicht im Tarif“ und pausiert die Gruppe nicht; andere Hosts bleiben bei der Sperre
-    @Test fun tarif403NurBeiFinnhub() {
-        assertTrue(Quellen.nurTarif403("finnhub.io"))
-        assertTrue(Quellen.nurTarif403("api.finnhub.io"))
-        assertFalse(Quellen.nurTarif403("content.guardianapis.com"))
-        assertFalse(Quellen.nurTarif403("fakefinnhub.io"))
+    // 403 means „not in plan“ at Finnhub and does not pause the group; other hosts keep the block
+    @Test fun plan403OnlyForFinnhub() {
+        assertTrue(Quellen.isPlanOnly403("finnhub.io"))
+        assertTrue(Quellen.isPlanOnly403("api.finnhub.io"))
+        assertFalse(Quellen.isPlanOnly403("content.guardianapis.com"))
+        assertFalse(Quellen.isPlanOnly403("fakefinnhub.io"))
     }
 }

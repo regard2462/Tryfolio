@@ -1,7 +1,7 @@
 package app.tryfolio.engine
 
-// Zuordnung von Rohstoff-Kuerzeln (Terminkontrakte) und Rohstoff-ETCs/ETFs des Katalogs zu einer Erklaerung
-// (Texte je Sprache in i18n/RohstoffTexte.kt). null, wenn es fuer den Wert keine gibt.
+// Mapping of commodity tickers (futures contracts) and commodity ETCs/ETFs of the catalog to an explanation
+// (texts per language in i18n/RohstoffTexte.kt). null if there is none for the security.
 object Rohstoffe {
     private val ZUORDNUNG = mapOf(
         "GC=F" to "GOLD", "4GLD.DE" to "GOLD", "PPFB.DE" to "GOLD", "XAD5.DE" to "GOLD", "8PSG.DE" to "GOLD", "GLDA.DE" to "GOLD",
@@ -15,8 +15,8 @@ object Rohstoffe {
         "IS0E.DE" to "MINEN", "G2X.DE" to "MINEN",
     )
 
-    fun schluessel(symbol: String): String? = ZUORDNUNG[symbol.uppercase()]
+    fun keyOf(symbol: String): String? = ZUORDNUNG[symbol.uppercase()]
 
-    // Kurs ist ein Terminkontrakt (Kuerzel mit =F): dazu gehoert der Hinweis auf Rollkosten.
-    fun istTermin(symbol: String): Boolean = symbol.endsWith("=F")
+    // Price is a futures contract (ticker with =F): the note about roll costs belongs with it.
+    fun isFutureSymbol(symbol: String): Boolean = symbol.endsWith("=F")
 }

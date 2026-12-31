@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu Hebelprodukten auf der Watchlist (0.84). Ein Schlüssel je Text.
+// Texts on leveraged products on the watchlist (0.84). One key per text.
 internal object Hebel084Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,7 +13,7 @@ internal object Hebel084Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "hb.kopf" to "Hebelprodukte",

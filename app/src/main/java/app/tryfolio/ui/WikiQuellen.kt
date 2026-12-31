@@ -6,22 +6,22 @@ import app.tryfolio.data.Lang
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.NetzTexte
 
-// Angaben, die Wikimedia fuer Text aus Wikipedia (CC BY-SA 4.0) und Bilder von Commons verlangt: Titel des Artikels mit
-// Link, Lizenz mit Link auf den Lizenztext, Hinweis auf die Kuerzung, bei Bildern Urheber und Lizenz mit Link auf die Dateiseite.
+// Details Wikimedia requires for text from Wikipedia (CC BY-SA 4.0) and images from Commons: title of the article with
+// link, license with link to the license text, note on the shortening, for images author and license with link to the file page.
 internal object WikiQuellen {
     const val LIZENZ_DE = "https://creativecommons.org/licenses/by-sa/4.0/deed.de"
     const val LIZENZ_EN = "https://creativecommons.org/licenses/by-sa/4.0/deed.en"
 
-    private fun deutsch() = I18n.lang == Lang.DE
+    private fun inGerman() = I18n.lang == Lang.DE
 
-    // Titel eines Artikels aus seiner Adresse (.../wiki/Nvidia_Corporation -> "Nvidia Corporation"); null ohne Titel
-    fun titelAusAdresse(url: String?): String? {
+    // Title of an article from its address (.../wiki/Nvidia_Corporation -> "Nvidia Corporation"); null without a title
+    fun titleFromUrl(url: String?): String? {
         val roh = url?.substringAfter("/wiki/", "")?.substringBefore('#')?.substringBefore('?').orEmpty()
-        return entkodiert(roh).replace('_', ' ').trim().takeIf { it.isNotEmpty() }
+        return urlDecoded(roh).replace('_', ' ').trim().takeIf { it.isNotEmpty() }
     }
 
-    // Prozent-Kodierung (UTF-8) auflösen; ungültige Folgen bleiben stehen
-    internal fun entkodiert(s: String): String {
+    // Resolve percent encoding (UTF-8); invalid sequences remain as they are
+    internal fun urlDecoded(s: String): String {
         if ('%' !in s) return s
         val bytes = ArrayList<Byte>(s.length)
         var i = 0
@@ -35,25 +35,25 @@ internal object WikiQuellen {
         return bytes.toByteArray().decodeToString()
     }
 
-    // Name des Eintrags im Anhang: mit Titel, Lizenz und (bei Auszuegen) dem Hinweis auf die Kuerzung
-    fun name(titel: String?, gekuerzt: Boolean, deutsch: Boolean = deutsch()): String {
+    // Name of the entry in the appendix: with title, license and (for excerpts) the note on the shortening
+    fun name(titel: String?, gekuerzt: Boolean, deutsch: Boolean = inGerman()): String {
         val t = titel?.takeIf { it.isNotBlank() }
         val schluessel = "quelle.wikipedia" + (if (t != null) ".titel" else "") + (if (gekuerzt) "" else ".ganz")
         return NetzTexte.text(deutsch, schluessel, listOfNotNull(t))
     }
 
-    fun lizenz(deutsch: Boolean = deutsch()): QuelleLink =
+    fun licenseText(deutsch: Boolean = inGerman()): QuelleLink =
         QuelleLink(NetzTexte.text(deutsch, "quelle.lizenz", listOf("CC BY-SA 4.0")), if (deutsch) LIZENZ_DE else LIZENZ_EN)
 
-    // Wikipedia-Text: Eintrag mit Titel und Link auf den Artikel, dazu der Link auf den Lizenztext
-    fun artikel(url: String?, titel: String? = null, gekuerzt: Boolean = true, deutsch: Boolean = deutsch()): List<QuelleLink> =
+    // Wikipedia text: entry with title and link to the article, plus the link to the license text
+    fun wikiArticleSourceLink(url: String?, titel: String? = null, gekuerzt: Boolean = true, deutsch: Boolean = inGerman()): List<QuelleLink> =
         listOf(
-            QuelleLink(name(titel?.takeIf { it.isNotBlank() } ?: titelAusAdresse(url), gekuerzt, deutsch), url?.ifBlank { null }),
-            lizenz(deutsch),
+            QuelleLink(name(titel?.takeIf { it.isNotBlank() } ?: titleFromUrl(url), gekuerzt, deutsch), url?.ifBlank { null }),
+            licenseText(deutsch),
         )
 
-    // Commons-Bild: "Bild: Urheber, Lizenz" mit Link auf die Dateiseite, dazu der Link auf den Lizenztext, wenn es ihn gibt
-    fun bild(urheber: String, lizenz: String, lizenzUrl: String, seite: String, deutsch: Boolean = deutsch()): List<QuelleLink> {
+    // Commons image: "Bild: author, license" with link to the file page, plus the link to the license text if there is one
+    fun pictureOf(urheber: String, lizenz: String, lizenzUrl: String, seite: String, deutsch: Boolean = inGerman()): List<QuelleLink> {
         if (lizenz.isBlank()) return emptyList()
         val name = if (urheber.isBlank()) NetzTexte.text(deutsch, "quelle.commons.bild.ohne", listOf(lizenz))
         else NetzTexte.text(deutsch, "quelle.commons.bild", listOf(urheber, lizenz))
@@ -64,10 +64,10 @@ internal object WikiQuellen {
     }
 }
 
-// Meldet Wikipedia-Text mit allen verlangten Angaben an den Quellenanhang des Blatts (keine Zeile im Abschnitt).
+// Reports Wikipedia text with all required details to the sheet's source appendix (no line in the section).
 @Composable
-internal fun WikiQuellenMelden(url: String?, titel: String? = null, gekuerzt: Boolean = true) {
+internal fun ReportWikiSources(url: String?, titel: String? = null, gekuerzt: Boolean = true) {
     val sammler = LocalQuellenSammler.current ?: return
-    val neu = WikiQuellen.artikel(url, titel, gekuerzt)
+    val neu = WikiQuellen.wikiArticleSourceLink(url, titel, gekuerzt)
     SideEffect { for (q in neu) if (sammler.none { it.name == q.name }) sammler.add(q) }
 }

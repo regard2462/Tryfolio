@@ -3,13 +3,13 @@ package app.tryfolio.engine
 import java.io.File
 import java.util.Locale
 
-// Sichere lokale Speicher- und Cache-Verwaltung (0.85):
-// Misst den Platzbedarf der lokalen Caches nach Kategorie und erlaubt gezieltes Leeren.
-// Es zaehlt und loescht nur, was auf der Positivliste steht (Dateien und Ordner, die die App ohne Zutun des Nutzers wieder aus dem
-// Netz holt und in denen sich nichts ansammelt, was sich nicht neu laden laesst). Alles Unbekannte bleibt unberuehrt. Nie angefasst
-// werden unter anderem Depots (account*.json, depots/), Einstellungen, Sperre, Tresor, eigene Kursdateien und Importe (kursdateien/,
-// importe/), Rueckblicke, Verlaeufe (trends.json, ter-verlauf.json), Alarm- und Melderlisten, Salz, gemeldete Nachrichten und die
-// Pausen nach abgelehnten Abrufen.
+// Safe local storage and cache management (0.85):
+// measures the space used by the local caches per category and allows targeted clearing.
+// It counts and deletes only what is on the allowlist (files and folders that the app fetches again from the network without
+// the user's doing and in which nothing accumulates that cannot be reloaded). Everything unknown stays untouched. Never
+// touched are among others portfolios (account*.json, depots/), settings, lock, vault, own price files and imports (kursdateien/,
+// importe/), reviews, histories (trends.json, ter-verlauf.json), alert and detector lists, salt, reported news and the
+// pauses after rejected fetches.
 object SpeicherVerwaltung085 {
 
     enum class Kategorie(val schluessel: String) {
@@ -18,7 +18,7 @@ object SpeicherVerwaltung085 {
         LAENDER("laender"),
         INSIDER("insider"),
         SONSTIGE("sonstige"),
-        // [0.86] Selbst aufgezeichnete Tagesschlusskurse: nicht neu ladbar, darum nie in "alle leeren"
+        // [0.86] Self-recorded daily closing prices: cannot be reloaded, hence never part of "alle leeren" (clear all)
         AUFZEICHNUNG("aufzeichnung"),
     }
 
@@ -28,14 +28,14 @@ object SpeicherVerwaltung085 {
         val dateien: Int,
     )
 
-    // Cache-Eintraege im Datenordner nach Name (klein geschrieben). Ordner werden samt Inhalt gezaehlt und geleert.
+    // Cache entries in the data folder by name (lowercase). Folders are counted and emptied including their content.
     private val EXAKT: Map<String, Kategorie> = mapOf(
         // Logos
         "logos" to Kategorie.LOGOS,
-        // ETF-Bestaende der Anbieter und Positionen aus dem Rueckwaertsabruf
+        // ETF holdings of the providers and positions from the reverse fetch
         "etf-anbieter" to Kategorie.ETF,
         "etf-positionen.json" to Kategorie.ETF,
-        // Laender- und Weltdaten
+        // Country and world data
         "globus" to Kategorie.LAENDER,
         "globus-markt" to Kategorie.LAENDER,
         "globus-mehr" to Kategorie.LAENDER,
@@ -55,7 +55,7 @@ object SpeicherVerwaltung085 {
         "imf-weo.json" to Kategorie.LAENDER,
         "herkunft.json" to Kategorie.LAENDER,
         "netz_auto.json" to Kategorie.LAENDER,
-        // Insider-, Register- und Firmendaten aus offenen Quellen
+        // Insider, register and company data from open sources
         "bafin.json" to Kategorie.INSIDER,
         "sec.json" to Kategorie.INSIDER,
         "sec_formen.json" to Kategorie.INSIDER,
@@ -66,9 +66,9 @@ object SpeicherVerwaltung085 {
         "fca-aktuell.csv" to Kategorie.INSIDER,
         "fca-historisch.csv" to Kategorie.INSIDER,
         "copytrading" to Kategorie.INSIDER,
-        // Aufzeichnung der Tagesschlusskurse (market/Kursspur.kt)
+        // Recording of the daily closing prices (market/Kursspur.kt)
         "kursspur" to Kategorie.AUFZEICHNUNG,
-        // Kurse, Nachrichten und Datenbuendel
+        // Prices, news and data bundles
         "stand" to Kategorie.SONSTIGE,
         "zweitnotiz.json" to Kategorie.SONSTIGE,
         "finder-bilanz.json" to Kategorie.SONSTIGE,
@@ -78,48 +78,48 @@ object SpeicherVerwaltung085 {
         "ipo-sperrfristen.txt" to Kategorie.SONSTIGE,
     )
 
-    // Cache-Eintraege nach Namensanfang: Landesdateien der Register und je Wert abgelegte Firmendaten
+    // Cache entries by name prefix: country files of the registers and company data stored per security
     private val PRAEFIX: List<Pair<String, Kategorie>> = listOf(
         "insider_" to Kategorie.INSIDER,
         "leerpositionen_" to Kategorie.INSIDER,
         "firma-" to Kategorie.INSIDER,
     )
 
-    // Dateien in Cache-Ordnern, die nie geloescht werden: vom Nutzer im Browser geholte Seiten (globus/selbst_<land>.txt)
-    private fun istGeschuetztInnen(ordnerName: String, dateiName: String): Boolean =
+    // Files in cache folders that are never deleted: pages the user fetched in the browser (globus/selbst_<land>.txt)
+    private fun isProtectedInside(ordnerName: String, dateiName: String): Boolean =
         ordnerName.lowercase(Locale.ROOT) == "globus" && dateiName.lowercase(Locale.ROOT).startsWith("selbst_")
 
-    // Kategorie eines Eintrags im Datenordner; null, wenn er nicht auf der Positivliste steht (dann bleibt er unberuehrt).
-    internal fun kategorieVon(name: String): Kategorie? {
+    // Category of an entry in the data folder; null if it is not on the allowlist (then it stays untouched).
+    internal fun fileCategoryOf(name: String): Kategorie? {
         val n = name.lowercase(Locale.ROOT)
         EXAKT[n]?.let { return it }
         for ((p, k) in PRAEFIX) if (n.startsWith(p)) return k
         return null
     }
 
-    private fun groesseUndAnzahl(f: File, elternName: String? = null): Pair<Long, Int> {
+    private fun sizeAndCount(f: File, elternName: String? = null): Pair<Long, Int> {
         if (!f.exists()) return 0L to 0
         if (f.isFile) return f.length() to 1
         var bytes = 0L
         var count = 0
         val kinder = f.listFiles() ?: return 0L to 0
         for (k in kinder) {
-            if (istGeschuetztInnen(f.name, k.name)) continue
-            val (b, c) = groesseUndAnzahl(k, f.name)
+            if (isProtectedInside(f.name, k.name)) continue
+            val (b, c) = sizeAndCount(k, f.name)
             bytes += b
             count += c
         }
         return bytes to count
     }
 
-    fun messen(ordner: File, zusatzCache: File? = null): List<Stand> {
+    fun measureUp(ordner: File, zusatzCache: File? = null): List<Stand> {
         val summen = Kategorie.entries.associateWith { 0L to 0 }.toMutableMap()
         val wurzeln = listOfNotNull(ordner, zusatzCache?.takeIf { it.absolutePath != ordner.absolutePath })
         for (w in wurzeln) {
             val kinder = w.listFiles() ?: continue
             for (k in kinder) {
-                val kat = kategorieVon(k.name) ?: continue
-                val (b, c) = groesseUndAnzahl(k)
+                val kat = fileCategoryOf(k.name) ?: continue
+                val (b, c) = sizeAndCount(k)
                 val alt = summen.getValue(kat)
                 summen[kat] = (alt.first + b) to (alt.second + c)
             }
@@ -130,14 +130,14 @@ object SpeicherVerwaltung085 {
         }
     }
 
-    // Loescht den Inhalt eines Cache-Ordners, ohne geschuetzte Dateien darin; leere Ordner bleiben (die App legt sie bei Bedarf neu an).
-    private fun ordnerLeeren(ordner: File): Long {
+    // Deletes the content of a cache folder, without protected files in it; empty folders remain (the app recreates them when needed).
+    private fun clearFolder(ordner: File): Long {
         var frei = 0L
         val kinder = ordner.listFiles() ?: return 0L
         for (k in kinder) {
-            if (istGeschuetztInnen(ordner.name, k.name)) continue
+            if (isProtectedInside(ordner.name, k.name)) continue
             if (k.isDirectory) {
-                frei += ordnerLeeren(k)
+                frei += clearFolder(k)
                 runCatching { k.delete() }
             } else {
                 val b = k.length()
@@ -147,20 +147,20 @@ object SpeicherVerwaltung085 {
         return frei
     }
 
-    // Loescht gezielt eine Kategorie oder alle Cache-Kategorien (kategorie == null); liefert freigegebene Bytes.
-    fun leeren(ordner: File, kategorie: Kategorie? = null, zusatzCache: File? = null): Long {
+    // Deletes one category deliberately or all cache categories (kategorie == null); returns the bytes freed.
+    fun clearAll(ordner: File, kategorie: Kategorie? = null, zusatzCache: File? = null): Long {
         var frei = 0L
         val wurzeln = listOfNotNull(ordner, zusatzCache?.takeIf { it.absolutePath != ordner.absolutePath })
         for (w in wurzeln) {
             val kinder = w.listFiles() ?: continue
             for (k in kinder) {
-                val kat = kategorieVon(k.name) ?: continue
+                val kat = fileCategoryOf(k.name) ?: continue
                 if (kategorie != null && kat != kategorie) continue
-                // Die Aufzeichnung lässt sich nicht neu laden: nur auf ausdrücklichen Wunsch (kategorie = AUFZEICHNUNG)
+                // The recording cannot be reloaded: only on explicit request (kategorie = AUFZEICHNUNG)
                 if (kategorie == null && kat == Kategorie.AUFZEICHNUNG) continue
                 if (k.isDirectory) {
-                    frei += ordnerLeeren(k)
-                    // Der Ordner selbst nur, wenn nichts Geschuetztes darin blieb
+                    frei += clearFolder(k)
+                    // The folder itself only if nothing protected remained in it
                     runCatching { k.delete() }
                 } else {
                     val b = k.length()
@@ -171,7 +171,7 @@ object SpeicherVerwaltung085 {
         return frei
     }
 
-    fun formatGroesse(bytes: Long, deutsch: Boolean): String {
+    fun formatFileSize(bytes: Long, deutsch: Boolean): String {
         val b = bytes.coerceAtLeast(0L)
         val loc = if (deutsch) Locale.GERMAN else Locale.US
         return when {

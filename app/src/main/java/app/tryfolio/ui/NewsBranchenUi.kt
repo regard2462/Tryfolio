@@ -40,37 +40,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-// Nachrichten nach Branche oder Thema (0.86): eine Pille in der Pillenzeile der Nachrichten mit Auswahlblatt, die Zuordnung
-// der Schlagzeilen im Hintergrund (engine/NewsBranchen) und die Zahl je Thema fuer die Zeile "Nachrichten" in den Trends.
+// News by industry or theme (0.86): a pill in the news pill row with a selection sheet, the assignment
+// of the headlines in the background (engine/NewsBranchen) and the count per theme for the "Nachrichten" (news) row in the trends.
 
-private fun deutsch() = I18n.lang == Lang.DE
+private fun inGerman() = I18n.lang == Lang.DE
 
-// Name wie in den Trends und der Branchenphase: Zeile der Trends, sonst der Name der Branche
-internal fun brancheName(id: String, deutsch: Boolean): String {
-    val t = NewsBranchen.thema(id) ?: return id
-    val e = t.trend?.let { TrendListe.eintrag(it) } ?: return if (deutsch) t.de else t.en
+// Name as in the trends and the industry phase: row of the trends, otherwise the name of the industry
+internal fun peerIndustryName(id: String, deutsch: Boolean): String {
+    val t = NewsBranchen.topicOf(id) ?: return id
+    val e = t.trend?.let { TrendListe.entryFor(it) } ?: return if (deutsch) t.de else t.en
     return TrendListe.name(e, deutsch)
-        ?: Themenkoerbe.KOERBE.indexOfFirst { it.schluessel == e.korb }.takeIf { it >= 0 }?.let { S.korbName(it) } ?: e.id
+        ?: Themenkoerbe.KOERBE.indexOfFirst { it.schluessel == e.korb }.takeIf { it >= 0 }?.let { S.basketName(it) } ?: e.id
 }
 
-// Schluessel fuer die Sortierung nach dem Namen: Umlaute wie ihr Grundbuchstabe
-private fun sortSchluessel(s: String): String =
+// Key for sorting by name: umlauts like their base letter
+private fun sortKey(s: String): String =
     s.lowercase().replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace("ß", "ss")
 
-// Zuordnung der Schlagzeilen zu den Themen, im Hintergrund gerechnet. fuer: die Liste, fuer die sie gilt.
+// Assignment of the headlines to the themes, computed in the background. fuer: the list it applies to.
 internal class BrancheZuordnung(val je: Map<String, Set<String>>, val fuer: List<Rss.Eintrag>?) {
-    fun fertig(liste: List<Rss.Eintrag>) = fuer === liste
+    fun finishedState(liste: List<Rss.Eintrag>) = fuer === liste
 }
 
 @Composable
-internal fun rememberBrancheZuordnung(aktiv: Boolean, liste: List<Rss.Eintrag>): BrancheZuordnung {
+internal fun rememberIndustryMapping(aktiv: Boolean, liste: List<Rss.Eintrag>): BrancheZuordnung {
     var aus by remember { mutableStateOf(BrancheZuordnung(emptyMap(), null)) }
     LaunchedEffect(aktiv, liste) {
         if (!aktiv) return@LaunchedEffect
         val m = withContext(Dispatchers.Default) {
             val aus = HashMap<String, Set<String>>()
-            // Pausen zwischen den Meldungen, damit die Oberflaeche fluessig bleibt
-            for ((i, e) in liste.withIndex()) { aus[e.id] = NewsBranchenListe.themen(e); if (i % 20 == 0) yield() }
+            // Pauses between the items, so the UI stays smooth
+            for ((i, e) in liste.withIndex()) { aus[e.id] = NewsBranchenListe.topicsOf(e); if (i % 20 == 0) yield() }
             aus
         }
         aus = BrancheZuordnung(m, liste)
@@ -78,72 +78,72 @@ internal fun rememberBrancheZuordnung(aktiv: Boolean, liste: List<Rss.Eintrag>):
     return aus
 }
 
-// Nur Schlagzeilen mit dem Thema; null = alle. Schlagzeilen ohne Zuordnung fallen weg.
-internal fun newsBrancheFilter(liste: List<Rss.Eintrag>, id: String?, z: BrancheZuordnung): List<Rss.Eintrag> =
+// Only headlines with the theme; null = all. Headlines without an assignment are dropped.
+internal fun newsIndustryFilter(liste: List<Rss.Eintrag>, id: String?, z: BrancheZuordnung): List<Rss.Eintrag> =
     if (id == null) liste else liste.filter { id in z.je[it.id].orEmpty() }
 
-// Zahl der Schlagzeilen je Thema aus den geladenen Nachrichten (Zeile "Nachrichten" in den Trends); null, solange nichts da ist
+// Number of headlines per theme from the loaded news ("Nachrichten" row in the trends); null as long as there is nothing
 @Composable
-internal fun rememberNewsBranchenZahlen(state: AppState): Map<String, Int>? {
+internal fun rememberNewsIndustryCounts(state: AppState): Map<String, Int>? {
     val stand by state.news.stand.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { if (stand.eintraege.isEmpty()) runCatching { state.newsLaden() } }
+    LaunchedEffect(Unit) { if (stand.eintraege.isEmpty()) runCatching { state.loadNews() } }
     var zahlen by remember { mutableStateOf<Map<String, Int>?>(null) }
-    // Neu gerechnet wird nur bei neuen Meldungen (Anzahl oder neuester Zeitstempel), nicht bei jedem Abruf mit gleichem Inhalt
-    val stand0 = remember(stand.eintraege) { NewsBranchenListe.standSchluessel(stand.eintraege) }
+    // Recomputed only on new items (count or latest timestamp), not on every fetch with the same content
+    val stand0 = remember(stand.eintraege) { NewsBranchenListe.newsStateKey(stand.eintraege) }
     LaunchedEffect(stand0) {
         if (stand.eintraege.isEmpty()) return@LaunchedEffect
-        zahlen = withContext(Dispatchers.Default) { zaehlenMitPausen(stand.eintraege) }
+        zahlen = withContext(Dispatchers.Default) { countWithPauses(stand.eintraege) }
     }
     return zahlen
 }
 
-// Zaehlung mit Pausen zwischen den Meldungen (Zuordnung ist rechenintensiv, die Oberflaeche soll fluessig bleiben)
-private suspend fun zaehlenMitPausen(liste: List<Rss.Eintrag>): Map<String, Int> {
-    // Je Nachrichtenstand einmal: ohne neue Meldung kommt das Ergebnis aus dem Speicher
-    val schluessel = NewsBranchenListe.standSchluessel(liste)
-    NewsBranchenListe.gemerkteZaehlung(schluessel)?.let { return it }
+// Count with pauses between the items (assignment is compute-intensive, the UI should stay smooth)
+private suspend fun countWithPauses(liste: List<Rss.Eintrag>): Map<String, Int> {
+    // Once per news state: without a new item the result comes from memory
+    val schluessel = NewsBranchenListe.newsStateKey(liste)
+    NewsBranchenListe.cachedCount(schluessel)?.let { return it }
     val paare = ArrayList<Pair<Rss.Eintrag, Set<String>>>()
-    for ((i, e) in NewsBranchenListe.zuZaehlen(liste).withIndex()) { paare += e to NewsBranchenListe.themen(e); if (i % 20 == 0) yield() }
-    return NewsBranchenListe.zaehlenAus(paare).also { NewsBranchenListe.zaehlungMerken(schluessel, it) }
+    for ((i, e) in NewsBranchenListe.countableEntries(liste).withIndex()) { paare += e to NewsBranchenListe.topicsOf(e); if (i % 20 == 0) yield() }
+    return NewsBranchenListe.countByTopic(paare).also { NewsBranchenListe.cacheCount(schluessel, it) }
 }
 
-// Pille der Pillenzeile: "Branche", nach der Wahl der Name des Themas. Ein Tipp oeffnet das Auswahlblatt.
+// Pill of the pill row: "Branche" (industry), after the choice the name of the theme. A tap opens the selection sheet.
 @Composable
-internal fun NewsBranchenPille(wahl: String?, eintraege: List<Rss.Eintrag>, onWahl: (String?) -> Unit, rollen: androidx.compose.foundation.ScrollState? = null) {
-    var offen by rememberBlattOffen("NewsBranchenUi:offen#1")
-    val de = deutsch()
-    // Die gewaehlte Pille rollt ganz in den sichtbaren Teil der Pillenzeile, auch beim Oeffnen mit gewaehltem Thema. Nur die eigene
-    // Zeile rollt (nicht bringIntoView: das wuerde auch den Pager der Reiter verschieben).
+internal fun NewsIndustryPill(wahl: String?, eintraege: List<Rss.Eintrag>, onWahl: (String?) -> Unit, rollen: androidx.compose.foundation.ScrollState? = null) {
+    var offen by rememberSheetOpen("NewsBranchenUi:offen#1")
+    val de = inGerman()
+    // The selected pill scrolls fully into the visible part of the pill row, also on opening with a selected theme. Only its own
+    // row scrolls (not bringIntoView: that would also move the tab pager).
     var links by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     val rand = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
     LaunchedEffect(wahl, links) { if (wahl != null && links >= 0 && rollen != null) rollen.scrollTo((links - rand).coerceAtLeast(0)) }
     Box(Modifier.onGloballyPositioned { links = it.positionInParent().x.toInt() }) {
-        Chip(wahl?.let { brancheName(it, de) } ?: NewsBranchenTexte.t(de, "bn.pille"), active = wahl != null) { offen = true }
+        Chip(wahl?.let { peerIndustryName(it, de) } ?: NewsBranchenTexte.t(de, "bn.pille"), active = wahl != null) { offen = true }
     }
-    if (offen) NewsBranchenBlatt(wahl, eintraege, onWahl) { offen = false }
+    if (offen) NewsIndustrySheet(wahl, eintraege, onWahl) { offen = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewsBranchenBlatt(wahl: String?, eintraege: List<Rss.Eintrag>, onWahl: (String?) -> Unit, onDismiss: () -> Unit) {
+private fun NewsIndustrySheet(wahl: String?, eintraege: List<Rss.Eintrag>, onWahl: (String?) -> Unit, onDismiss: () -> Unit) {
     var zahlen by remember { mutableStateOf<Map<String, Int>?>(null) }
-    val stand1 = remember(eintraege) { NewsBranchenListe.standSchluessel(eintraege) }
-    LaunchedEffect(stand1) { zahlen = withContext(Dispatchers.Default) { zaehlenMitPausen(eintraege) } }
+    val stand1 = remember(eintraege) { NewsBranchenListe.newsStateKey(eintraege) }
+    LaunchedEffect(stand1) { zahlen = withContext(Dispatchers.Default) { countWithPauses(eintraege) } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustandHier(),
+        sheetState = localSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        NewsBranchenInhalt(wahl, zahlen, onWahl, onDismiss)
+        NewsIndustryContent(wahl, zahlen, onWahl, onDismiss)
     }
 }
 
-// Inhalt des Auswahlblatts (auch fuer die Bildtests): alle Branchen und Themen nach Namen, rechts die Zahl der Schlagzeilen
+// Content of the selection sheet (also for the image tests): all industries and themes by name, on the right the number of headlines
 @Composable
-internal fun NewsBranchenInhalt(wahl: String?, zahlen: Map<String, Int>?, onWahl: (String?) -> Unit, onDismiss: () -> Unit) {
-    val de = deutsch()
-    val namen = remember(de) { NewsBranchen.THEMEN.map { it.id to brancheName(it.id, de) }.sortedBy { sortSchluessel(it.second) } }
+internal fun NewsIndustryContent(wahl: String?, zahlen: Map<String, Int>?, onWahl: (String?) -> Unit, onDismiss: () -> Unit) {
+    val de = inGerman()
+    val namen = remember(de) { NewsBranchen.THEMEN.map { it.id to peerIndustryName(it.id, de) }.sortedBy { sortKey(it.second) } }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
         Text(NewsBranchenTexte.t(de, "bn.titel"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         BrancheZeile(NewsBranchenTexte.t(de, "bn.alle"), null, wahl == null) { onWahl(null); onDismiss() }

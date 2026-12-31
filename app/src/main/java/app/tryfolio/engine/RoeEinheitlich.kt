@@ -1,23 +1,23 @@
 package app.tryfolio.engine
 
-// [3011] Eine Berechnung der Eigenkapitalrendite (ROE) fuer die ganze App: Jahresgewinn des letzten Geschaeftsjahrs durch das
-// Eigenkapital der letzten Jahresbilanz (in Prozent), dieselbe Rechnung wie die DuPont-Zerlegung (Nettomarge x Kapitalumschlag x
-// Finanzhebel). Die Rendite der letzten zwoelf Monate der Datenquelle dient nur als Rueckfall, wenn kein Abschluss vorliegt oder das
-// Eigenkapital nicht positiv ist. Reine Rechnung ohne Netz.
+// [3011] One calculation of return on equity (ROE) for the whole app: annual earnings of the last fiscal year divided by the
+// equity of the last annual balance sheet (in percent), the same calculation as the DuPont decomposition (net margin x asset turnover x
+// financial leverage). The data source's trailing twelve month return serves only as fallback when there is no statement or the
+// equity is not positive. Pure calculation without network.
 object RoeEinheitlich {
 
-    // Prozent oder null ohne brauchbaren Abschluss.
-    fun ausAbschluss(jahresgewinn: Double, eigenkapital: Double): Double? {
+    // Percent or null without a usable statement.
+    fun roeFromStatement(jahresgewinn: Double, eigenkapital: Double): Double? {
         if (!jahresgewinn.isFinite() || !eigenkapital.isFinite() || eigenkapital <= 0.0) return null
         if (jahresgewinn == 0.0) return null
         return (jahresgewinn / eigenkapital * 100.0).takeIf { it.isFinite() }
     }
 
-    // Abschlusswert, sonst der Rueckfall der Quelle (Prozent, 0 heisst keine Angabe).
-    // Weicht der Abschlusswert um mehr als das Zehnfache oder im Vorzeichen von der Rendite der Quelle ab, liegen Gewinn und
-    // Eigenkapital vermutlich in verschiedenen Waehrungen (Hinterlegungsscheine): dann gilt die Rendite der Quelle.
-    fun prozent(jahresgewinn: Double, eigenkapital: Double, rueckfallProzent: Double): Double {
-        val a = ausAbschluss(jahresgewinn, eigenkapital) ?: return rueckfallProzent
+    // Statement value, otherwise the source's fallback (percent, 0 means not available).
+    // If the statement value differs by more than tenfold or in sign from the source's return, earnings and
+    // equity are presumably in different currencies (depositary receipts): then the source's return applies.
+    fun percentOf(jahresgewinn: Double, eigenkapital: Double, rueckfallProzent: Double): Double {
+        val a = roeFromStatement(jahresgewinn, eigenkapital) ?: return rueckfallProzent
         if (rueckfallProzent != 0.0 && rueckfallProzent.isFinite()) {
             val q = a / rueckfallProzent
             if (q < 0.1 || q > 10.0) return rueckfallProzent

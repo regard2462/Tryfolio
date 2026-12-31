@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 18: Erklaerungen der Kennzahlen von ETFs und Kryptowerten, die von den Aktien-Erklaerungen abweichen (3716, 3717).
-// Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of round 18: explanations of the metrics of ETFs and crypto assets that differ from the stock explanations (3716, 3717).
+// One key per text, placeholders {0}, {1}.
 object Runde18Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ object Runde18Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "ter" to "Die jährlichen Kosten des Fonds in Prozent des Fondsvermögens.\n\n• 0,2 % heißt: Von 10.000 angelegt gehen etwa 20 im Jahr ab.\n• Sie sind schon im Fondskurs verrechnet, du zahlst sie nicht extra.",

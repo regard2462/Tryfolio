@@ -1,8 +1,8 @@
-# Firmennamen aus dem Katalog mit Namen in Behoerdendaten abgleichen (Lobbying, Entlassungsmeldungen).
+# Match company names from the catalog with names in government data (lobbying, layoff notices).
 import json
 import re
 
-# Rechtsformen und Zusaetze, die am Ende eines Firmennamens stehen duerfen
+# Legal forms and suffixes that may stand at the end of a company name
 ZUSAETZE = {
     "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "COMPANIES", "LLC", "LP", "LTD", "LIMITED", "PLC",
     "HOLDINGS", "HOLDING", "GROUP", "THE", "USA", "US", "AMERICA", "NORTH", "AMERICAS", "AND", "ITS", "AFFILIATES",
@@ -10,7 +10,7 @@ ZUSAETZE = {
     "OF", "TECHNOLOGIES", "SYSTEMS", "CLASS", "B", "COM", "DBA", "OPERATIONS", "STORES", "LOGISTICS", "CLIENT", "VARIOUS",
 }
 
-# Firmen, die in Behoerdendaten anders heissen als im Katalog
+# Companies that are named differently in government data than in the catalog
 ANDERE_NAMEN = {
     "GOOGL": ["GOOGLE"], "GOOG": ["GOOGLE"], "META": ["FACEBOOK", "META PLATFORMS"], "BRK-B": ["BERKSHIRE HATHAWAY"],
     "BRK-A": ["BERKSHIRE HATHAWAY"], "MMM": ["3M"], "UNH": ["UNITEDHEALTH GROUP", "UNITEDHEALTHCARE"],
@@ -19,7 +19,7 @@ ANDERE_NAMEN = {
     "JNJ": ["JOHNSON & JOHNSON"], "MCD": ["MCDONALD'S", "MCDONALDS"], "WMT": ["WALMART", "WAL-MART"],
 }
 
-# Bekannte Toechter, die in Meldungen unter eigenem Namen auftreten (Name der Tochter, Kuerzel der Mutter)
+# Known subsidiaries that appear in reports under their own name (name of the subsidiary, ticker of the parent)
 TOECHTER = {
     "AMZN": ["WHOLE FOODS MARKET", "ZAPPOS"], "WMT": ["SAM'S CLUB", "SAMS CLUB"], "MSFT": ["LINKEDIN", "ACTIVISION BLIZZARD"],
     "META": ["INSTAGRAM"], "CVS": ["AETNA", "CAREMARK"], "CI": ["EXPRESS SCRIPTS"], "UNH": ["OPTUM"],
@@ -57,7 +57,7 @@ def katalog_us(pfad):
 
 
 def index_aufbauen(firmen):
-    # Stamm -> Kuerzel; mehrdeutige Staemme (Alphabet A und C) behalten alle
+    # stem -> ticker; ambiguous stems (Alphabet A and C) keep all
     idx = {}
     for s, f in firmen.items():
         for st in f["staemme"]:
@@ -66,8 +66,8 @@ def index_aufbauen(firmen):
 
 
 def treffer(name, idx):
-    # Der Name passt, wenn er nach Abzug der Zusaetze genau einem Stamm entspricht oder mit einem Stamm beginnt und
-    # danach nur Zusaetze folgen. Kurze Staemme (bis 3 Zeichen) muessen genau passen.
+    # The name matches if, after removing the suffixes, it corresponds exactly to one stem, or begins with a stem and
+    # only suffixes follow. Short stems (up to 3 characters) must match exactly.
     w = grundform(name).split(" ")
     while len(w) > 1 and w[-1] in ZUSAETZE:
         w.pop()

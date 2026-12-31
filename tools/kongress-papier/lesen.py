@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Liest je Tabellenzeile die Kreuze (Pixel je Zelle) und den Text (Windows-OCR der Spaltenstreifen in bis zu drei
-Fassungen) und deutet die Zeile: Inhaber, Name, Art, Datum, Benachrichtigung, Betragsspalte.
-Ergebnis je Meldung: <cache>/zeilen/<id>.json mit allen Zeilen samt Rohwerten und Befund
+"""Reads per table row the crosses (pixels per cell) and the text (Windows OCR of the column strips in up to three
+versions) and interprets the row: owner, name, type, date, notification, amount column.
+Result per filing: <cache>/zeilen/<id>.json with all rows including raw values and finding
 (geschaeft, pruefen, kopf, beispiel, leer, zwischenzeile).
-Aufruf: python -I lesen.py <meldungen.json> <cache-ordner> [id ...]"""
+Invocation: python -I lesen.py <meldungen.json> <cache-ordner> [id ...]"""
 import collections
 import datetime
 import functools
@@ -21,18 +21,18 @@ import zellen as Z  # noqa: E402
 import ziffern as ZF  # noqa: E402
 
 RAND = 20
-# Fassungen der OCR-Streifen: Dateiendung -> Vergroesserung
+# Versions of the OCR strips: file suffix -> magnification
 FASSUNGEN = {"": 1.5, "_v2": 2.0, "_v3": 2.5}
-# Zellenblaetter aus zellen.py: Fassung -> Vergroesserung
+# Cell sheets from zellen.py: version -> magnification
 BLATT_FASSUNGEN = {"f2": 2.0, "f3": 3.0, "f3w": 3.0, "f4": 4.0}
 BETRAEGE = "ABCDEFGHIJK"
-# Mindestwerte fuer ein Kreuz: groesste zusammenhaengende Flaeche und Gesamtzahl dunkler Pixel (200 dpi)
+# Minimum values for a cross: largest connected area and total number of dark pixels (200 dpi)
 MIN_FLAECHE = 12
 MIN_TINTE = 40
 
 
 def ocr_woerter(pfad, faktor):
-    """Woerter eines OCR-Ergebnisses als (y-Mitte in Streifenpixeln ohne Rand und Vergroesserung, x0, Text)."""
+    """Words of an OCR result as (y center in strip pixels without margin and magnification, x0, text)."""
     if not os.path.exists(pfad):
         return None
     js = json.load(open(pfad, encoding="utf-8-sig"))
@@ -44,7 +44,7 @@ def ocr_woerter(pfad, faktor):
 
 
 def woerter_der_zeile(woerter, y_off, y0, y1):
-    """Text einer Tabellenzeile [y0, y1] (Seitenkoordinaten), Textzeilen von oben nach unten."""
+    """Text of a table row [y0, y1] (page coordinates), text lines from top to bottom."""
     if not woerter:
         return ""
     sel = sorted((ym + y_off, x0, t) for ym, x0, t in woerter if y0 - 2 <= ym + y_off <= y1 + 2)
@@ -65,8 +65,8 @@ MONATSFORM = re.compile(r"^(\d{1,2})\W?([A-Za-z]{3,5})\W?(\d{2}|\d{4})$")
 
 
 def monatsdatum(t):
-    """Schreibweise 15-Jan-25 (Tag, Monatskuerzel, Jahr). Das Monatskuerzel darf um einen Buchstaben abweichen,
-    wenn es dann nur zu einem Monat passt. Gibt ISO oder None."""
+    """Spelling 15-Jan-25 (day, month abbreviation, year). The month abbreviation may differ by one letter
+    if it then matches only one month. Returns ISO or None."""
     m = MONATSFORM.match(t)
     if not m:
         return None
@@ -88,9 +88,9 @@ TRENNER_LESEFEHLER = set("1lI|!]/7")
 
 
 def datum_kandidaten(text):
-    """Alle Lesarten eines OCR-Datums als (iso, guete). guete zaehlt echte Trenner; Zeichen, die oft fuer einen
-    Schraegstrich gelesen werden (1, l, I, |), duerfen Trenner sein, kosten aber Guete; fehlende Trenner zwischen
-    MMDD kosten mehr."""
+    """All readings of an OCR date as (iso, guete). guete counts real separators; characters often read for a
+    slash (1, l, I, |) may be separators but cost quality; missing separators between
+    MMDD cost more."""
     if not text:
         return []
     t = re.sub(r"\s+", "", text)
@@ -126,7 +126,7 @@ def datum_kandidaten(text):
         iso = dt.isoformat()
         aus[iso] = max(aus.get(iso, -99), guete)
 
-    # zwei Trennstellen i < k waehlen (echte Trenner oder Lesefehler-Zeichen)
+    # choose two separator positions i < k (real separators or misread characters)
     for i in range(1, n - 1):
         for k in range(i + 2, n):
             if zeichen[i][1] == 0 or zeichen[k][1] == 0:
@@ -137,7 +137,7 @@ def datum_kandidaten(text):
                 continue
             g = sum(4 if zeichen[x][1] == 2 else 1 for x in (i, k))
             pruefen(teile[0], teile[1], teile[2], g)
-    # ein Trenner fehlt: MMDD/YY oder MM/DDYY
+    # one separator missing: MMDD/YY or MM/DDYY
     for i in range(1, n):
         if zeichen[i][1] != 2:
             continue
@@ -149,7 +149,7 @@ def datum_kandidaten(text):
             pruefen(a[:-2], a[-2:], b, 1)
         if len(b) in (4, 6):
             pruefen(a, b[:2], b[2:], 1)
-    # ganz ohne Trenner: MMDDYY oder MMDDYYYY
+    # without any separator: MMDDYY or MMDDYYYY
     roh = "".join(c for c, _ in zeichen if c != "/")
     if len(roh) in (6, 8) and roh.isdigit():
         pruefen(roh[:2], roh[2:4], roh[4:], 0)
@@ -157,7 +157,7 @@ def datum_kandidaten(text):
 
 
 STRENG = re.compile(r"^\d{1,2}[/-]\d{1,2}[/-](\d{2}|\d{4})$|^\d{1,2}-[A-Z][a-z]{2}-\d{2}$")
-# Datumsangaben der vorgedruckten Beispielzeile (02/05/015 bzw. 02/05/24 und 03/07/15, 8/14/12)
+# Dates of the preprinted example row (02/05/015 or 02/05/24 and 03/07/15, 8/14/12)
 BEISPIEL_DATEN = {"0205015", "020515", "020524", "020520", "81412", "0307015", "030715", "030724", "030720"}
 
 
@@ -169,9 +169,9 @@ def beispiel_datum(r):
 
 
 def datum_abstimmen(texte, von, bis):
-    """texte: Rohtexte derselben Zelle aus mehreren OCR-Fassungen. Gibt (iso oder None, sicher, Begruendung).
-    Angenommen wird eine Lesart, die in mindestens zwei Fassungen vorn liegt und keiner anderen Spitzenlesung
-    unterliegt, oder die einzige Lesung, wenn ihr Rohtext sauber ist und die anderen Fassungen nichts liefern."""
+    """texte: raw texts of the same cell from several OCR versions. Returns (iso or None, certain, justification).
+    Accepted is a reading that leads in at least two versions and is not beaten by any other top
+    reading, or the only reading, if its raw text is clean and the other versions deliver nothing."""
     punkte = collections.Counter()
     spitzen = []
     sauber = set()
@@ -214,7 +214,7 @@ def inhaber_lesen(text):
 
 
 def kreuz_wahl(werte, schwelle=MIN_TINTE, faktor=2.2):
-    """werte: {spalte: (tinte, flaeche)}. Gibt (gewaehlt oder None, Liste aller Kandidaten ueber der Schwelle)."""
+    """werte: {column: (ink, area)}. Returns (chosen or None, list of all candidates above the threshold)."""
     kand = {k: v for k, v in werte.items() if v[1] >= min(MIN_FLAECHE, schwelle) and v[0] >= schwelle}
     if not kand:
         return None, []
@@ -228,7 +228,7 @@ def kreuz_wahl(werte, schwelle=MIN_TINTE, faktor=2.2):
 
 
 def schrift_maske(a, x0, x1, y0, y1, schwelle=150, min_teil=15):
-    """Schrift einer Zelle ohne Linien und Kruemel als Bool-Bild, auf die Schrift zugeschnitten (oder None)."""
+    """Writing of a cell without lines and crumbs as a bool image, cropped to the writing (or None)."""
     from scipy import ndimage
     t = Z.zelle(a, None, x0, x1, y0, y1)
     m = t < schwelle
@@ -237,7 +237,7 @@ def schrift_maske(a, x0, x1, y0, y1, schwelle=150, min_teil=15):
         groesse = np.bincount(lab.ravel())
         behalten = groesse >= min_teil
         behalten[0] = False
-        # Linienreste: duenne Teile, die den Zellrand beruehren
+        # Line remnants: thin parts that touch the cell edge
         h, w = m.shape
         for i, sl in enumerate(ndimage.find_objects(lab), start=1):
             if sl is None or not behalten[i]:
@@ -262,7 +262,7 @@ def normiert(m, groesse):
 
 
 def zelle_bild(a, x0, x1, y0, y1):
-    """Schrift der Inhaberzelle auf 16 x 32 gebracht und normiert (Vergleich der Kuerzel SP, DC, JT)."""
+    """Writing of the owner cell brought to 16 x 32 and normalized (comparison of the codes SP, DC, JT)."""
     m = schrift_maske(a, x0, x1, y0, y1)
     return normiert(m, (32, 16)) if m is not None else None
 
@@ -330,9 +330,9 @@ def seite_lesen(mid, s, g, zeilen_def, cache):
         for key in ("datum", "gemeldet"):
             r["_" + key + "_bild"] = datum_bild(a, sp[key][0], sp[key][1], z["y0"], z["y1"])
         zeilen.append(r)
-    # Schwelle fuer Kreuze je Seite: ueber dem Rauschen leerer Zellen (Kaestchenreste), mindestens 25 Pixel
-    # Rauschen je Zeile: groesster Wert der Betragszellen ohne den hoechsten (dort steht hoechstens ein Kreuz);
-    # Kopfzeilen mit Beschriftung in vielen Zellen zaehlen nicht
+    # Threshold for crosses per page: above the noise of empty cells (box remnants), at least 25 pixels
+    # Noise per row: largest value of the amount cells without the highest one (there is at most one cross there);
+    # header rows with labels in many cells do not count
     rauschen = []
     for r in zeilen:
         b = sorted((v[0] for v in r.get("betrag_tinte", {}).values()), reverse=True)
@@ -356,16 +356,16 @@ def deuten(r, eingang):
     schwelle = r.get("schwelle", MIN_TINTE)
     art, art_k = kreuz_wahl(haupt, schwelle)
     betrag, betrag_k = kreuz_wahl(r["betrag_tinte"], schwelle)
-    # Kopfzeile (Spaltenbeschriftung) oder vorgedrucktes Beispiel („Example: Mega Corp. Common Stock“)
+    # Header row (column labels) or preprinted example („Example: Mega Corp. Common Stock“)
     kopf = (re.search(r"(?i)provide|ticker|full\s*name|asset\s*name|name, not", name)
             or re.search(r"(?i)MM|DD|YY", datum_alle) or len(betrag_k) >= 5)
-    # vorgedrucktes Beispiel; die Datumsspalte enthaelt dort 02/05/24 bzw. 8/14/12
+    # preprinted example; the date column contains 02/05/24 or 8/14/12 there
     beispiel = ((re.search(r"(?i)\bmeg[ag]?\b|\bmep\b|mega\s*c|exam|xampl|ample:|\be\s*mpl", name)
                  and not re.search(r"(?i)megacorp|omega", name)) or beispiel_datum(r))
     pt = r["art_tinte"].get("PT")
     teil = bool(pt and pt[1] >= min(MIN_FLAECHE, schwelle) and pt[0] >= schwelle)
     d_ein = datetime.date.fromisoformat(eingang)
-    # Lesefenster drei Jahre vor der Einreichung; aelter als etwa 15 Monate wird zur Pruefung vorgelegt
+    # Reading window three years before the submission; older than about 15 months is presented for checking
     von = (d_ein - datetime.timedelta(days=3 * 365)).isoformat()
     grenze = (d_ein - datetime.timedelta(days=470)).isoformat()
     r["datum"], r["datum_sicher"], r["datum_grund"] = datum_abstimmen(r["datum_roh"], von, eingang)
@@ -382,7 +382,7 @@ def deuten(r, eingang):
     r["betrag"] = betrag
     leer = (not name.strip() and not art_k and not betrag_k and not datum_alle.strip()
             and r["name_tinte"] < 150 and r["datum_tinte"] < 150)
-    # ohne Namen und ohne lesbares Datum: Kruemel oder Haken in sonst leeren Zeilen (gedruckte Formulare)
+    # without name and without readable date: crumbs or ticks in otherwise empty rows (printed forms)
     leer = leer or (not name.strip() and not any(datum_kandidaten(t) for t in r["datum_roh"] if t)
                     and r["datum_tinte"] < 150)
     if kopf:
@@ -417,7 +417,7 @@ def deuten(r, eingang):
 
 
 def datum_bild(a, x0, x1, y0, y1):
-    """Schrift einer Datumszelle (ohne Linien), auf 24 x 96 gebracht und normiert."""
+    """Writing of a date cell (without lines), brought to 24 x 96 and normalized."""
     t = Z.zelle(a, None, x0, x1, y0, y1)
     m = t < 150
     if m.sum() < 25:
@@ -430,7 +430,7 @@ def datum_bild(a, x0, x1, y0, y1):
     return v / n if n else None
 
 
-# Verwechslungen der OCR bei Ziffern und Trennern (Kosten 0,3 statt 1)
+# OCR confusions with digits and separators (cost 0.3 instead of 1)
 VERWECHSLUNG = {"0": "ODQUoDu@", "1": "lIi|!]t[jJ7/", "2": "Zz", "3": "B8", "4": "AqY", "5": "Ss$", "6": "Gb&",
                 "7": "T?1/", "8": "B&3S", "9": "gq", "/": "1lIi|!t7(Jj\\"}
 
@@ -445,8 +445,8 @@ def zeichen_kosten(a, b):
 
 @functools.lru_cache(maxsize=500000)
 def lese_abstand(roh, ziel):
-    """Gewichteter Abstand zwischen OCR-Text und einer Schreibweise eines Datums (Einfuegen 1, Weglassen von
-    Leerzeichen und Satzzeichen 0,3)."""
+    """Weighted distance between OCR text and a spelling of a date (insertion 1, omission of
+    spaces and punctuation 0.3)."""
     a = re.sub(r"\s+", "", roh)
     n, m = len(a), len(ziel)
     d = [[0.0] * (m + 1) for _ in range(n + 1)]
@@ -477,7 +477,7 @@ def schreibweisen(t, formate=None):
 
 
 def formate_der_meldung(zeilen):
-    """Schreibweisen, in denen die sicher gelesenen Daten einer Meldung stehen (Anteil ab 10 Prozent)."""
+    """Spellings in which the reliably read dates of a filing appear (share of 10 percent or more)."""
     zaehl = collections.Counter()
     for r in zeilen:
         if not (r.get("datum") and r.get("datum_sicher")):
@@ -493,9 +493,9 @@ def formate_der_meldung(zeilen):
 
 
 def datum_woerterbuch(texte, von, bis, tage=None, formate=None):
-    """Liest ein Datum gegen alle Tage im Zeitfenster: Summe der Abstaende aller OCR-Fassungen zur besten
-    Schreibweise je Tag. Angenommen, wenn der beste Tag im Schnitt hoechstens 1,2 entfernt ist und der zweitbeste
-    in der Summe mindestens 1,0 schlechter abschneidet."""
+    """Reads a date against all days in the time window: sum of the distances of all OCR versions to the best
+    spelling per day. Accepted if the best day is on average at most 1.2 away and the second best
+    scores at least 1.0 worse in total."""
     texte = [t for t in texte if t and sum(ch.isalnum() for ch in t) >= 4]
     if len(texte) < 2:
         return None, None
@@ -519,9 +519,9 @@ def datum_woerterbuch(texte, von, bis, tage=None, formate=None):
 
 
 def ziffern_vergleichen(zeilen, mid, g, cache, eingang):
-    """Ziffernvergleich (ziffern.py) fuer Meldungen im Format MM/DD/YY: lernt aus sicher gelesenen Datums- und
-    Benachrichtigungszellen und liest die unsicheren. Widerspricht das Ergebnis allen Spitzenlesungen der OCR, muss
-    der Abstand zur zweitbesten Ziffer gross sein."""
+    """Digit comparison (ziffern.py) for filings in the format MM/DD/YY: learns from reliably read date and
+    notification cells and reads the uncertain ones. If the result contradicts all top readings of the OCR,
+    the distance to the second best digit must be large."""
     sicher = [r for r in zeilen if r.get("befund") in ("geschaeft", "pruefen") and r.get("datum_sicher")
               and (r.get("datum_grund") or "").split(":")[0] in ("einig", "mehrheit", "einzeln sauber")]
     roh = [t for r in sicher for t in r["datum_roh"] if t and STRENG.match(re.sub(r"\s+", "", t))]
@@ -556,7 +556,7 @@ def ziffern_vergleichen(zeilen, mid, g, cache, eingang):
                 continue
             iso, q = leser.lesen(bild(r, feld), unten or r["datum"], eingang, 0.72, 0.05)
             if nach_bild:
-                # Bildvergleich der ganzen Zelle gegen den Ziffernvergleich pruefen
+                # Check the image comparison of the whole cell against the digit comparison
                 if iso and iso != r["datum"]:
                     r["datum_sicher"], r["datum_grund"] = False, "widerspruch bild/ziffern"
                 continue
@@ -575,9 +575,9 @@ def ziffern_vergleichen(zeilen, mid, g, cache, eingang):
 
 
 def datum_vergleichen(zeilen, eingang):
-    """Daten ohne sichere OCR-Lesung ueber den Bildvergleich mit sicher gelesenen Zellen derselben Meldung: Die
-    Zelle muss einem Datum sehr aehnlich sein (Korrelation ab 0,90) und deutlich aehnlicher als jedem anderen
-    (Abstand ab 0,04). Bei OCR-Lesarten wird nur unter diesen gewaehlt."""
+    """Dates without a certain OCR reading via image comparison with reliably read cells of the same filing: the
+    cell must be very similar to one date (correlation 0.90 or more) and clearly more similar than to any other
+    (distance 0.04 or more). With OCR readings, the choice is made only among these."""
     for key in ("datum", "gemeldet"):
         beispiele = collections.defaultdict(list)
         for r in zeilen:
@@ -612,7 +612,7 @@ def datum_vergleichen(zeilen, eingang):
 
 
 def befund_neu(r, eingang, gemeldet_ueblich=None):
-    """Probleme nach dem Bildvergleich neu bestimmen."""
+    """Determine problems anew after the image comparison."""
     if r.get("befund") not in ("geschaeft", "pruefen"):
         return
     d_ein = datetime.date.fromisoformat(eingang)
@@ -635,7 +635,7 @@ def befund_neu(r, eingang, gemeldet_ueblich=None):
 
 
 def inhaber_vergleichen(zeilen):
-    """Inhaber ohne sichere OCR-Lesung ueber den Bildvergleich mit sicher gelesenen Zellen derselben Meldung."""
+    """Owner without a certain OCR reading via image comparison with reliably read cells of the same filing."""
     vorlagen = collections.defaultdict(list)
     for r in zeilen:
         if r.get("_inhaber_bild") is not None and r.get("inhaber") in ("SP", "DC", "JT"):
@@ -651,7 +651,7 @@ def inhaber_vergleichen(zeilen):
         if r.get("befund") not in ("geschaeft", "pruefen") or r.get("inhaber") in ("SP", "DC", "JT"):
             continue
         if b is None:
-            # keine Tinte in der Inhaberzelle: eigenes Depot
+            # no ink in the owner cell: own account
             r["inhaber"] = ""
             continue
         werte = sorted(((float((b * v).sum()), k) for k, v in mittel.items()), reverse=True)
@@ -681,11 +681,11 @@ def main():
         inhaber_vergleichen(alle)
         datum_vergleichen(alle, m["eingang"])
         ziffern_vergleichen(alle, m["id"], g, cache, m["eingang"])
-        # was danach noch offen ist: Abgleich gegen alle Tage im Zeitfenster
+        # what is still open after that: matching against all days in the time window
         d_ein = datetime.date.fromisoformat(m["eingang"])
         von = (d_ein - datetime.timedelta(days=470)).isoformat()
-        # Kandidaten: 45 Tage um den mittleren sicher gelesenen Tag (sonst die 120 Tage vor der Einreichung) und
-        # alle sicher gelesenen Tage der Meldung
+        # Candidates: 45 days around the median reliably read day (otherwise the 120 days before the submission) and
+        # all reliably read days of the filing
         sichere = sorted(datetime.date.fromisoformat(r[k]) for r in alle for k in ("datum", "gemeldet")
                          if r.get(k) and r.get(k + "_sicher"))
         if sichere:

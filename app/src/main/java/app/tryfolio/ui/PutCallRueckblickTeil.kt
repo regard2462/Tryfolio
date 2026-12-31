@@ -26,27 +26,27 @@ import androidx.compose.ui.unit.sp
 import app.tryfolio.AppState
 import app.tryfolio.engine.PutCallRueckblick
 
-// Rueckblick in der Put/Call-Kachel (0.78): wo der heutige Wert in der Verteilung der Handelstage des Cboe-Archivs liegt.
-// Eine Zeile mit dem Rang, darunter die Verteilung als Saeulen mit dem heutigen Wert als Marke. Ohne Archiv (kein Netz)
-// steht nichts da.
+// Look back in the put/call tile (0.78): where today's value lies in the distribution of the trading days of the Cboe archive.
+// A row with the rank, below it the distribution as columns with today's value as a mark. Without an archive (no network)
+// nothing is shown.
 @Composable
-internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
+internal fun PutCallReviewPart(state: AppState, heute: Double) {
     var archiv by remember { mutableStateOf<PutCallRueckblick.Archiv?>(null) }
-    LaunchedEffect(Unit) { archiv = state.putCallArchiv() }
+    LaunchedEffect(Unit) { archiv = state.putCallArchive() }
     val a = archiv ?: return
-    val rang = remember(a, heute) { PutCallRueckblick.rang(a, heute) }
-    val verteilung = remember(a) { PutCallRueckblick.verteilung(a) }
+    val rang = remember(a, heute) { PutCallRueckblick.rankOf(a, heute) }
+    val verteilung = remember(a) { PutCallRueckblick.distributionOf(a) }
     val akzent = MaterialTheme.colorScheme.primary
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val bahn = MaterialTheme.colorScheme.surfaceContainerHighest
     val marke = MaterialTheme.colorScheme.onSurface
-    val satz = forschungText("pc.rang", Fmt.pct(rang, 0), a.vonJahr.toString(), a.bisJahr.toString())
+    val satz = researchText("pc.rang", Fmt.pct(rang, 0), a.vonJahr.toString(), a.bisJahr.toString())
     Text(satz, style = MaterialTheme.typography.bodySmall, color = marke, modifier = Modifier.padding(top = 6.dp))
     val messer = rememberTextMeasurer()
     val klein = TextStyle(fontSize = 10.sp, color = grau)
     val max = verteilung.max().takeIf { it > 0 } ?: return
     val heuteText = Fmt.num(heute, 2)
-    val medianText = forschungText("pc.median", Fmt.num(PutCallRueckblick.median(a), 2))
+    val medianText = researchText("pc.median", Fmt.num(PutCallRueckblick.median(a), 2))
     Canvas(Modifier.fillMaxWidth().padding(top = 4.dp).height(84.dp).semantics { contentDescription = satz }) {
         val kopf = 14.dp.toPx()
         val fuss = 14.dp.toPx()
@@ -54,7 +54,7 @@ internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
         val breite = size.width / n
         val hoehe = size.height - kopf - fuss
         val luecke = 2.dp.toPx()
-        val eigene = PutCallRueckblick.klasse(heute)
+        val eigene = PutCallRueckblick.classFor(heute)
         for (i in 0 until n) {
             val h = (hoehe * (verteilung[i] / max)).toFloat().coerceAtLeast(1.dp.toPx())
             drawRoundRect(
@@ -62,7 +62,7 @@ internal fun PutCallRueckblickTeil(state: AppState, heute: Double) {
                 Offset(i * breite + luecke / 2, kopf + hoehe - h), Size(breite - luecke, h), CornerRadius(1.5.dp.toPx()),
             )
         }
-        // Heutiger Wert ueber seiner Saeule, Achse mit drei Werten darunter
+        // Today's value above its column, axis with three values below
         val t = messer.measure(heuteText, klein.copy(color = akzent), maxLines = 1, softWrap = false)
         val x = ((eigene + 0.5f) * breite - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
         drawText(t, topLeft = Offset(x, 0f))

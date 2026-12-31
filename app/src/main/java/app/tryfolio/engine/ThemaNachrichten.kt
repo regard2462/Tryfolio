@@ -1,17 +1,17 @@
 package app.tryfolio.engine
 
-// Aktuelle Nachrichten je Thema und je Konflikt in Maerkte (0.88), nach dem Vorbild der Durchbrueche: Suche bei Google News mit
-// Zeitfenster, eine Stunde gespeichert (AppState.themaMeldungen), Anzeige wie die Zeilen „Neu“ der Durchbrueche (ui/AktuelleNachrichten).
-// Dieses Objekt kennt kein Netz: Suchbegriffe je Thema der Lage und je Konflikt, Deutsch und Englisch.
+// Current news per topic and per conflict in Maerkte (Markets) (0.88), modelled on the breakthroughs: search at Google News with
+// a time window, stored for one hour (AppState.topicNews), display like the „Neu“ (New) rows of the breakthroughs (ui/AktuelleNachrichten).
+// This object knows no network: search terms per topic of the situation and per conflict, German and English.
 object ThemaNachrichten {
-    // Zeitfenster der Suche in Tagen: Themen der Lage eine Woche, Konflikte zwei Wochen (kleine Konflikte melden seltener)
+    // Time window of the search in days: topics of the situation one week, conflicts two weeks (small conflicts report less often)
     const val TAGE_THEMA = 7
     const val TAGE_KONFLIKT = 14
 
-    // Suchteil je Sprache, ohne Zeitfenster
+    // Search part per language, without time window
     class Suche(val de: String, val en: String)
 
-    // Themen der Lage mit eigener Suche. Technik fehlt: die Durchbrueche zeigen dort ihre eigenen Meldungen.
+    // Topics of the situation with their own search. Technology is missing: the breakthroughs show their own reports there.
     private val LAGE: Map<Lagebild.Thema, Suche> = mapOf(
         Lagebild.Thema.KONJUNKTUR to Suche(
             "(Konjunktur OR Wirtschaftswachstum OR Inflation OR Rezession OR Arbeitsmarkt OR BIP OR Zölle OR Strafzölle OR Zollstreit OR Handelskrieg)",
@@ -35,29 +35,29 @@ object ThemaNachrichten {
         ),
     )
 
-    fun lage(t: Lagebild.Thema): Suche? = LAGE[t]
+    fun situationOf(t: Lagebild.Thema): Suche? = LAGE[t]
 
     val LAGE_THEMEN: List<Lagebild.Thema> get() = LAGE.keys.toList()
 
-    // Vollstaendige Suchanfrage: Suchteil, Zeitfenster der Themen
-    fun anfrage(teil: String, tage: Int): String = "$teil when:${tage}d"
+    // Complete search query: search part, time window of the topics
+    fun buildRequest(teil: String, tage: Int): String = "$teil when:${tage}d"
 
-    // Fuellwoerter und Gruppenzusaetze aus den Titeln der Konflikte, die in der Suche nur stoeren
+    // Filler words and group suffixes from the conflict titles that only disturb the search
     private val FUELL = Regex(
         "\\b(gegen|vs|und|and|other groups|weitere Gruppen|allies|Verbündete|Militär|military|army|Armee|Anhänger|loyalists|coalition|Rebellenbündnis|rebel)\\b\\.?|[:,/()]",
         RegexOption.IGNORE_CASE,
     )
 
-    // Kern der Suche nach einem Konflikt: die Namen der Seiten aus dem Titel („Russland gegen Ukraine“ ergibt „Russland Ukraine“)
-    fun konfliktKern(titel: String): String =
+    // Core of the search for a conflict: the names of the sides from the title („Russland gegen Ukraine“ yields „Russland Ukraine“)
+    fun conflictCore(titel: String): String =
         FUELL.replace(titel, " ").replace(Regex("\\s+"), " ").trim().take(80)
 
-    // Suche nach einem Konflikt: Kern und Signalwoerter. Ohne Titel eine allgemeine Suche nach bewaffneten Konflikten.
-    fun konflikt(titel: String, deutsch: Boolean): String {
-        val kern = konfliktKern(titel).ifBlank { if (deutsch) "bewaffneter Konflikt" else "armed conflict" }
-        return anfrage("$kern (" + (if (deutsch) KriegStichwoerter.SIGNAL_DE else KriegStichwoerter.SIGNAL_EN) + ")", TAGE_KONFLIKT)
+    // Search for a conflict: core and signal words. Without a title a general search for armed conflicts.
+    fun conflictQuery(titel: String, deutsch: Boolean): String {
+        val kern = conflictCore(titel).ifBlank { if (deutsch) "bewaffneter Konflikt" else "armed conflict" }
+        return buildRequest("$kern (" + (if (deutsch) KriegStichwoerter.SIGNAL_DE else KriegStichwoerter.SIGNAL_EN) + ")", TAGE_KONFLIKT)
     }
 
-    // Schluessel der Ablage: Kennung als Hash, weil Dateinamen nur einfache Zeichen vertragen
-    fun ablage(kennung: String): String = "n" + (kennung.hashCode().toLong() and 0xffffffffL).toString(16)
+    // Key of the storage: ID as a hash, because file names tolerate only simple characters
+    fun widgetPrefs(kennung: String): String = "n" + (kennung.hashCode().toLong() and 0xffffffffL).toString(16)
 }

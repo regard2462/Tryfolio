@@ -3,9 +3,9 @@ package java.io
 import java.nio.charset.Charset
 
 /*
- * Ersatz fuer die Byte-Ströme aus java.io (ohne Dateien; java.io.File liegt in File.kt).
- * readBytes() und copyTo() sind in Kotlin/JVM Erweiterungen aus kotlin.io; hier stehen sie als Mitglieder,
- * damit der Code der App sie ohne Import findet.
+ * Substitute for the byte streams of java.io (without files; java.io.File is in File.kt).
+ * readBytes() and copyTo() are extensions from kotlin.io in Kotlin/JVM; here they are members,
+ * so that the app's code finds them without an import.
  */
 
 open class IOException(message: String? = null, cause: Throwable? = null) : Exception(message, cause) {
@@ -32,13 +32,13 @@ interface Flushable {
 
 abstract class InputStream : Closeable {
 
-    /** Ein Byte (0 bis 255) oder -1 am Ende. */
+    /** One byte (0 to 255) or -1 at the end. */
     abstract fun read(): Int
 
     open fun read(b: ByteArray): Int = read(b, 0, b.size)
 
     open fun read(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         if (len == 0) return 0
         var c = read()
         if (c == -1) return -1
@@ -70,7 +70,7 @@ abstract class InputStream : Closeable {
     }
 
     open fun readNBytes(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         var n = 0
         while (n < len) {
             val r = read(b, off + n, len - n)
@@ -115,13 +115,13 @@ abstract class InputStream : Closeable {
         return summe
     }
 
-    /** Wie kotlin.io.readBytes: alles bis zum Ende. */
+    /** Like kotlin.io.readBytes: everything up to the end. */
     fun readBytes(): ByteArray = readAllBytes()
 
-    /** Wie kotlin.io.bufferedReader (UTF-8 vorgegeben). */
+    /** Like kotlin.io.bufferedReader (UTF-8 by default). */
     fun bufferedReader(charset: Charset = Charset.forName("UTF-8")): BufferedReader = BufferedReader(InputStreamReader(this, charset))
 
-    /** Wie kotlin.io.copyTo. */
+    /** Like kotlin.io.copyTo. */
     fun copyTo(out: OutputStream, bufferSize: Int = 8192): Long {
         val buf = ByteArray(bufferSize)
         var summe = 0L
@@ -146,7 +146,7 @@ abstract class OutputStream : Closeable, Flushable {
     open fun write(b: ByteArray) = write(b, 0, b.size)
 
     open fun write(b: ByteArray, off: Int, len: Int) {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         for (i in off until off + len) write(b[i].toInt())
     }
 
@@ -170,7 +170,7 @@ open class ByteArrayInputStream(buf: ByteArray, offset: Int = 0, length: Int = b
     override fun read(): Int = if (pos < count) buf[pos++].toInt() and 0xFF else -1
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
-        pruefeBereich(b.size, off, len)
+        checkBounds(b.size, off, len)
         if (pos >= count) return -1
         val n = minOf(len, count - pos)
         if (n <= 0) return 0
@@ -216,19 +216,19 @@ open class ByteArrayOutputStream(size: Int = 32) : OutputStream() {
         buf = ByteArray(size)
     }
 
-    private fun platz(n: Int) {
+    private fun placeFor(n: Int) {
         val noetig = count + n
         if (noetig > buf.size) buf = buf.copyOf(maxOf(noetig, buf.size * 2, 32))
     }
 
     override fun write(b: Int) {
-        platz(1)
+        placeFor(1)
         buf[count++] = b.toByte()
     }
 
     override fun write(b: ByteArray, off: Int, len: Int) {
-        pruefeBereich(b.size, off, len)
-        platz(len)
+        checkBounds(b.size, off, len)
+        placeFor(len)
         b.copyInto(buf, count, off, off + len)
         count += len
     }
@@ -243,14 +243,14 @@ open class ByteArrayOutputStream(size: Int = 32) : OutputStream() {
 
     fun size(): Int = count
 
-    /** Inhalt als UTF-8 (Standardzeichensatz von Android und Java 18+). */
+    /** Content as UTF-8 (default character set of Android and Java 18+). */
     override fun toString(): String = buf.decodeToString(0, count)
 
-    /** Inhalt im genannten Zeichensatz. */
+    /** Content in the named character set. */
     fun toString(charsetName: String): String =
-        java.net.bytesText(toByteArray(), java.nio.charset.Charset.forName(charsetName))
+        java.net.decodeWithCharset(toByteArray(), java.nio.charset.Charset.forName(charsetName))
 }
 
-private fun pruefeBereich(groesse: Int, off: Int, len: Int) {
+private fun checkBounds(groesse: Int, off: Int, len: Int) {
     if (off < 0 || len < 0 || len > groesse - off) throw IndexOutOfBoundsException("Range [$off, $off + $len) out of bounds for length $groesse")
 }

@@ -1,6 +1,6 @@
 package java.nio
 
-/* Ersatz fuer java.nio.ByteBuffer und ByteOrder, soweit der Code Zahlen aus Byte-Feldern liest (wrap, order, Get-Methoden). */
+/* Substitute for java.nio.ByteBuffer and ByteOrder, as far as the code reads numbers from byte arrays (wrap, order, get methods). */
 
 class ByteOrder private constructor(private val name: String) {
     override fun toString(): String = name
@@ -26,13 +26,13 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
         stelle = newPosition
         return this
     }
-    fun limit(): Int = grenze
+    fun fetchLimit(): Int = grenze
     fun remaining(): Int = grenze - stelle
     fun hasRemaining(): Boolean = stelle < grenze
     fun capacity(): Int = feld.size
     fun array(): ByteArray = feld
 
-    private fun nimm(n: Int): Int {
+    private fun takeNext(n: Int): Int {
         if (grenze - stelle < n) throw BufferUnderflowException()
         val a = stelle
         stelle += n
@@ -40,14 +40,14 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
     }
 
     private fun bytes(n: Int): Long {
-        val a = nimm(n)
+        val a = takeNext(n)
         var r = 0L
         if (ordnung === ByteOrder.BIG_ENDIAN) for (i in 0 until n) r = (r shl 8) or (feld[a + i].toLong() and 0xFF)
         else for (i in n - 1 downTo 0) r = (r shl 8) or (feld[a + i].toLong() and 0xFF)
         return r
     }
 
-    fun get(): Byte = feld[nimm(1)]
+    fun get(): Byte = feld[takeNext(1)]
     fun get(index: Int): Byte {
         if (index < 0 || index >= grenze) throw IndexOutOfBoundsException()
         return feld[index]
@@ -58,7 +58,7 @@ class ByteBuffer private constructor(private val feld: ByteArray, private var gr
     fun getFloat(): Float = Float.fromBits(getInt())
     fun getDouble(): Double = Double.fromBits(getLong())
 
-    // Kotlin sieht die Java-Getter als Eigenschaften (buffer.long, buffer.int ...)
+    // Kotlin sees the Java getters as properties (buffer.long, buffer.int ...)
     val short: Short get() = getShort()
     val int: Int get() = getInt()
     val long: Long get() = getLong()

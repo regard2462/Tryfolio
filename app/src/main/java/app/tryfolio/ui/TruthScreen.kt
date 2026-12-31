@@ -35,14 +35,14 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.PotusReaktion
 import app.tryfolio.i18n.S
 import app.tryfolio.market.TruthArchiv
-import app.tryfolio.plattform.LogoBild
+import app.tryfolio.plattform.LogoImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Truth-Social-Beitraege aus dem Archiv Trump's Truth (trumpstruth.org, Defending Democracy Together), ohne Anmeldung
-// und ohne Abruf bei Truth Social. Die neuesten 100 Beitraege, weitere auf Anfrage. Ein Tipp oeffnet den Beitrag im
-// Archiv. Bilder kommen aus dem Speicher des Archivs, Videos nur als Hinweis.
+// Truth Social posts from the archive Trump's Truth (trumpstruth.org, Defending Democracy Together), without login
+// and without a fetch at Truth Social. The latest 100 posts, more on request. A tap opens the post in the
+// archive. Images come from the archive's storage, videos only as a note.
 @Composable
 fun TruthScreen(state: AppState, onBack: () -> Unit) {
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -58,21 +58,21 @@ fun TruthScreen(state: AppState, onBack: () -> Unit) {
         val l = state.copy?.truth()
         if (l == null) fehler = true else beitraege = l
     }
-    // Reaktion von SPY und Sektor-ETFs nach den Beitraegen der letzten 30 Tage (0.76), sobald die Beitraege da sind
+    // Reaction of SPY and sector ETFs after the posts of the last 30 days (0.76), as soon as the posts are there
     LaunchedEffect(beitraege?.size) {
         val l = beitraege ?: return@LaunchedEffect
-        reaktion = runCatching { potusReaktion(state, l) }.getOrDefault(emptyMap())
+        reaktion = runCatching { potusReaction(state, l) }.getOrDefault(emptyMap())
     }
-    fun mehrLaden(l: List<TruthArchiv.Beitrag>) {
+    fun loadMorePosts(l: List<TruthArchiv.Beitrag>) {
         if (laedtMehr || l.isEmpty()) return
         laedtMehr = true
         scope.launch {
-            // Bis zum Tag des aeltesten Beitrags, bei mehr als 100 Beitraegen an einem Tag ab dem Vortag
+            // Up to the day of the oldest post, with more than 100 posts on one day from the previous day
             val tag = Math.floorDiv(l.minOf { it.zeit }, 86_400_000L)
             var neu = l
             for (bis in listOf(tag, tag - 1)) {
                 val mehr = state.copy?.truth(java.time.LocalDate.ofEpochDay(bis).toString()) ?: break
-                neu = TruthArchiv.zusammen(l, mehr)
+                neu = TruthArchiv.joinTogether(l, mehr)
                 if (neu.size > l.size) break
             }
             if (neu.size == l.size) ende = true
@@ -84,19 +84,19 @@ fun TruthScreen(state: AppState, onBack: () -> Unit) {
         item { ScreenHeader(S.truthTitle, null, onBack) }
         val l = beitraege
         when {
-            l == null && !fehler -> item { CopyLade() }
+            l == null && !fehler -> item { CopyLoading() }
             l == null || l.isEmpty() -> item { EmptyHint(S.truthNone) }
             else -> {
-                itemsIndexed(l, key = { _, it -> it.link }) { zi, b -> MitTrenner(zi > 0) { TruthZeile(b, reaktion[b.link]) { runCatching { uri.openUri(b.link) } } } }
-                if (!ende) item { ActionLine(if (laedtMehr) S.pvLoading else S.truthMore) { mehrLaden(l) } }
+                itemsIndexed(l, key = { _, it -> it.link }) { zi, b -> WithDivider(zi > 0) { TruthRow(b, reaktion[b.link]) { runCatching { uri.openUri(b.link) } } } }
+                if (!ende) item { ActionLine(if (laedtMehr) S.pvLoading else S.truthMore) { loadMorePosts(l) } }
             }
         }
-        item { Fussnote(S.truthHinweis) }
+        item { Footnote(S.truthHinweis) }
     }
 }
 
 @Composable
-private fun TruthZeile(b: TruthArchiv.Beitrag, reaktion: List<PotusReaktion.Zeile>?, onClick: () -> Unit) {
+private fun TruthRow(b: TruthArchiv.Beitrag, reaktion: List<PotusReaktion.Zeile>?, onClick: () -> Unit) {
     val leise = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
         val zusatz = listOfNotNull(
@@ -114,13 +114,13 @@ private fun TruthZeile(b: TruthArchiv.Beitrag, reaktion: List<PotusReaktion.Zeil
             )
         }
         if (b.text.isNotBlank()) {
-            Text(app.tryfolio.engine.Runde9a.linkRepariert(b.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+            Text(app.tryfolio.engine.Runde9a.repairedLinks(b.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         }
         b.bilder.firstOrNull()?.let { url ->
             if (Vorfuehrung.aktiv) Box(
                 Modifier.padding(top = 8.dp).fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) else LogoBild(
+            ) else LogoImage(
                 url = url, contentDescription = null,
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -132,35 +132,35 @@ private fun TruthZeile(b: TruthArchiv.Beitrag, reaktion: List<PotusReaktion.Zeil
             if (b.videos > 0) S.truthVideo else null,
         )
         if (medien.isNotEmpty()) {
-            PunktText(medien.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = leise, modifier = Modifier.padding(top = 6.dp))
+            DotSeparatedText(medien.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = leise, modifier = Modifier.padding(top = 6.dp))
         }
-        if (reaktion != null) ReaktionsLeiste(reaktion)
+        if (reaktion != null) ReactionBar(reaktion)
     }
 }
 
-// Kerzen von SPY und den passenden Sektor-ETFs ab dem aeltesten Beitrag (hoechstens 30 Tage, Kerzen unter einer Stunde),
-// dann je Beitrag die Reaktion nach 1 und 3 Stunden. Beitraege ohne Wert fehlen im Ergebnis.
-private suspend fun potusReaktion(state: AppState, beitraege: List<TruthArchiv.Beitrag>): Map<String, List<PotusReaktion.Zeile>> = withContext(Dispatchers.Default) {
+// Candles of SPY and the matching sector ETFs from the oldest post (at most 30 days, candles under one hour),
+// then per post the reaction after 1 and 3 hours. Posts without a value are missing in the result.
+private suspend fun potusReaction(state: AppState, beitraege: List<TruthArchiv.Beitrag>): Map<String, List<PotusReaktion.Zeile>> = withContext(Dispatchers.Default) {
     val jetzt = System.currentTimeMillis()
     val tag = 86_400_000L
     val relevant = beitraege.filter { it.text.isNotBlank() && it.zeit >= jetzt - 30 * tag && it.zeit <= jetzt - 3_600_000L }
     if (relevant.isEmpty()) return@withContext emptyMap()
     val von = relevant.minOf { it.zeit } - 3_600_000L
-    val symbole = (listOf(PotusReaktion.MARKT) + relevant.flatMap { PotusReaktion.etfs(it.text) }).distinct()
-    val kerzen = symbole.associateWith { sym -> runCatching { state.market.zeitraum(sym, von, jetzt).candles.sortedBy { it.t } }.getOrNull() }
-    relevant.mapNotNull { b -> PotusReaktion.zeilen(b.text, b.zeit) { kerzen[it] }?.let { b.link to it } }.toMap()
+    val symbole = (listOf(PotusReaktion.MARKT) + relevant.flatMap { PotusReaktion.matchingEtfs(it.text) }).distinct()
+    val kerzen = symbole.associateWith { sym -> runCatching { state.market.periodFor(sym, von, jetzt).candles.sortedBy { it.t } }.getOrNull() }
+    relevant.mapNotNull { b -> PotusReaktion.linesFor(b.text, b.zeit) { kerzen[it] }?.let { b.link to it } }.toMap()
 }
 
-// Kleine Tabelle unter dem Beitrag: je Symbol die Aenderung nach 1 und 3 Stunden, mit einem Balken (voll bei 1 %).
+// Small table below the post: per symbol the change after 1 and 3 hours, with a bar (full at 1 %).
 @Composable
-private fun ReaktionsLeiste(zeilen: List<PotusReaktion.Zeile>) {
+private fun ReactionBar(zeilen: List<PotusReaktion.Zeile>) {
     val leise = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
     Column(Modifier.padding(top = 8.dp).fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(48.dp))
             PotusReaktion.STUNDEN.forEach { h ->
-                Text(S.poStunden(h), style = MaterialTheme.typography.labelSmall, color = leise, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Text(S.poHours(h), style = MaterialTheme.typography.labelSmall, color = leise, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             }
         }
         zeilen.forEach { z ->
@@ -173,7 +173,7 @@ private fun ReaktionsLeiste(zeilen: List<PotusReaktion.Zeile>) {
                         } else {
                             val farbe = signal.forChange(v)
                             Text(Fmt.signedPct(v * 100, 2), style = MaterialTheme.typography.bodySmall, color = farbe, maxLines = 1, softWrap = false)
-                            Box(Modifier.padding(top = 2.dp).fillMaxWidth((kotlin.math.abs(v) / 0.01).toFloat().coerceIn(0.04f, 1f)).height(3.dp).balken(farbe))
+                            Box(Modifier.padding(top = 2.dp).fillMaxWidth((kotlin.math.abs(v) / 0.01).toFloat().coerceIn(0.04f, 1f)).height(3.dp).barFor(farbe))
                         }
                     }
                 }

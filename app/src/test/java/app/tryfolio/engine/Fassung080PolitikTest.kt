@@ -11,14 +11,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-// [Politik je Land 0.80] Leser von globus/politik.json, Gueltigkeit, Kernzeilen, Sitzverteilung, Texte und Bundelung.
+// [Politics per country 0.80] Reader of globus/politik.json, validity, key lines, seat distribution, texts and bundling.
 class Fassung080PolitikTest {
     private fun asset(name: String) = listOf("src/main/assets/$name", "../app/src/main/assets/$name").map { File(it) }.first { it.exists() }
 
     private val de = { k: String, w: List<String> -> PolitikTexte.text(true, k, w) }
     private val en = { k: String, w: List<String> -> PolitikTexte.text(false, k, w) }
 
-    // Form wie sie bauen.py schreibt (Stichprobe DE und US)
+    // Form as bauen.py writes it (spot check DE and US)
     private val beispiel = """
         {"v":1,"stand":"2026-11-14","quelle":"CIA World Factbook (public domain), Wikidata (CC0 1.0)","l":{
          "DEU":{"f":{"de":"Parlamentarische Republik","en":"Parliamentary republic"},
@@ -40,14 +40,14 @@ class Fassung080PolitikTest {
          "XXX":{}}}
     """.trimIndent()
 
-    private val datei = LaenderPolitik.lesen(beispiel)!!
+    private val datei = LaenderPolitik.readFrom(beispiel)!!
 
     @Test
-    fun leserLiestBeispiel() {
+    fun parserReadsExample() {
         assertEquals("2026-11-14", datei.stand)
         assertTrue(datei.mitWikidata)
         assertEquals("2025-02-23", datei.laender.getValue("DEU").parlament!!.parteiStand)
-        // Eintrag ohne Inhalt entfaellt
+        // An entry without content is dropped
         assertEquals(setOf("DEU", "USA"), datei.laender.keys)
         val d = datei.laender.getValue("DEU")
         assertEquals("Parlamentarische Republik", d.form!!.je(true))
@@ -59,114 +59,114 @@ class Fassung080PolitikTest {
         assertEquals(LaenderPolitik.KammerArt.OBER, d.parlament!!.kammern[1].art)
         assertEquals("2029-02-28", d.wahl!!.tag)
         assertEquals("Federal Constitutional Court", d.gericht!!.je(false))
-        // Unbekannte Art entfaellt, Adresse ohne https entfaellt
+        // An unknown type is dropped, an address without https is dropped
         assertEquals(3, d.behoerden.size)
-        assertEquals("https://www.bafin.de", d.behoerde(LaenderPolitik.Art.FINANZAUFSICHT)!!.url)
-        assertNull(d.behoerde(LaenderPolitik.Art.BOERSE)!!.url)
-        assertEquals(true, d.behoerde(LaenderPolitik.Art.ZENTRALBANK)!!.unabhaengig)
-        assertNull(datei.laender.getValue("USA").behoerde(LaenderPolitik.Art.ZENTRALBANK)!!.unabhaengig)
-        // Einfacher Text gilt fuer beide Sprachen
-        assertEquals("Deutsche Bundesbank", d.behoerde(LaenderPolitik.Art.ZENTRALBANK)!!.name.je(false))
+        assertEquals("https://www.bafin.de", d.authorityOf(LaenderPolitik.Art.FINANZAUFSICHT)!!.url)
+        assertNull(d.authorityOf(LaenderPolitik.Art.BOERSE)!!.url)
+        assertEquals(true, d.authorityOf(LaenderPolitik.Art.ZENTRALBANK)!!.unabhaengig)
+        assertNull(datei.laender.getValue("USA").authorityOf(LaenderPolitik.Art.ZENTRALBANK)!!.unabhaengig)
+        // Plain text applies to both languages
+        assertEquals("Deutsche Bundesbank", d.authorityOf(LaenderPolitik.Art.ZENTRALBANK)!!.name.je(false))
     }
 
     @Test
-    fun gueltigkeitspruefung() {
-        assertNull(LaenderPolitik.lesen(""))
-        assertNull(LaenderPolitik.lesen("kaputt"))
-        assertNull(LaenderPolitik.lesen("[]"))
-        // Eine leere Antwort darf die eingebaute Datei nie ersetzen
-        assertNull(LaenderPolitik.lesen("""{"v":1,"l":{}}"""))
-        assertNull(LaenderPolitik.lesen("""{"v":1,"l":{"DE":{"f":"x"}}}"""))
-        // Parlament ohne Kammer, Kammer ohne Sitze und Wahl mit falschem Datum zaehlen nicht
-        val l = LaenderPolitik.lesen("""{"v":1,"l":{"AAA":{"f":"x","p":{"k":[{"n":"K","s":0}]},"w":{"n":"W","d":"morgen"}}}}""")!!.laender.getValue("AAA")
+    fun validityCheck() {
+        assertNull(LaenderPolitik.readFrom(""))
+        assertNull(LaenderPolitik.readFrom("kaputt"))
+        assertNull(LaenderPolitik.readFrom("[]"))
+        // An empty response must never replace the built-in file
+        assertNull(LaenderPolitik.readFrom("""{"v":1,"l":{}}"""))
+        assertNull(LaenderPolitik.readFrom("""{"v":1,"l":{"DE":{"f":"x"}}}"""))
+        // A parliament without a chamber, a chamber without seats and an election with a wrong date do not count
+        val l = LaenderPolitik.readFrom("""{"v":1,"l":{"AAA":{"f":"x","p":{"k":[{"n":"K","s":0}]},"w":{"n":"W","d":"morgen"}}}}""")!!.laender.getValue("AAA")
         assertNull(l.parlament)
         assertNull(l.wahl)
     }
 
     @Test
-    fun kernzeilenDeutschland() {
+    fun headlinesGermany() {
         val d = datei.laender.getValue("DEU")
-        val kern = LaenderPolitik.kernSystem(d.form!!.je(true), "Bundeskanzler", "Friedrich Merz", d, true, de)
+        val kern = LaenderPolitik.coreSystem(d.form!!.je(true), "Bundeskanzler", "Friedrich Merz", d, true, de)
         assertEquals(listOf("Parlamentarische Republik", "Bundeskanzler Friedrich Merz", "Bundestag 630 Sitze"), kern)
-        assertEquals(listOf("Zentralbank unabhängig", "Aufsicht BaFin"), LaenderPolitik.kernBehoerden(d, true, de))
-        assertEquals(listOf("Central bank independent", "Supervisor BaFin"), LaenderPolitik.kernBehoerden(d, false, en))
+        assertEquals(listOf("Zentralbank unabhängig", "Aufsicht BaFin"), LaenderPolitik.coreAuthorities(d, true, de))
+        assertEquals(listOf("Central bank independent", "Supervisor BaFin"), LaenderPolitik.coreAuthorities(d, false, en))
     }
 
     @Test
-    fun kernzeilenUsa() {
+    fun headlinesUsa() {
         val u = datei.laender.getValue("USA")
-        // Zwei Kammern mit Namen: der Name des Parlaments und die Summe der Sitze
+        // Two chambers with names: the name of the parliament and the sum of the seats
         assertEquals(
             listOf("Bundesrepublik", "Präsident Name", "Kongress der Vereinigten Staaten 535 Sitze"),
-            LaenderPolitik.kernSystem("Bundesrepublik", "Präsident", "Name", u, true, de),
+            LaenderPolitik.coreSystem("Bundesrepublik", "Präsident", "Name", u, true, de),
         )
-        // Zentralbank ohne gepflegte Unabhaengigkeit: Kuerzel, Aufsicht aus der Wertpapieraufsicht
-        assertEquals(listOf("Zentralbank Fed", "Aufsicht SEC"), LaenderPolitik.kernBehoerden(u, true, de))
-        // Ohne Amt und Name entfaellt der Teil
-        assertEquals(listOf("Republik"), LaenderPolitik.kernSystem("Republik", null, null, Land0, true, de))
+        // Central bank without maintained independence: symbol, supervision from the securities supervisor
+        assertEquals(listOf("Zentralbank Fed", "Aufsicht SEC"), LaenderPolitik.coreAuthorities(u, true, de))
+        // Without office and name the part is dropped
+        assertEquals(listOf("Republik"), LaenderPolitik.coreSystem("Republik", null, null, Land0, true, de))
     }
 
     private val Land0 = LaenderPolitik.Land(null, null, null, null, null, null, emptyList())
 
     @Test
-    fun sitzverteilung() {
+    fun seatDistribution() {
         val d = datei.laender.getValue("DEU")
-        val v = LaenderPolitik.verteilung(d.parlament!!)!!
+        val v = LaenderPolitik.distributionOf(d.parlament!!)!!
         assertEquals("Bundestag", v.kammer.name.je(true))
         assertEquals(630, v.gesamt)
         assertEquals(listOf("CDU", "AfD", "SPD"), v.parteien.map { it.name.je(true) })
         assertEquals(164 + 120, v.regierung)
         assertEquals(630 - 436, v.sonstige)
-        val a = LaenderPolitik.winkelAnteile(v)
+        val a = LaenderPolitik.angleShares(v)
         assertEquals(4, a.size)
         assertEquals(1f, a.sum(), 1e-4f)
-        // Ohne Parteien keine Verteilung
-        assertNull(LaenderPolitik.verteilung(datei.laender.getValue("USA").parlament!!))
-        // Mehr Sitze als die Kammer hat: nicht zeigen
-        val zuViel = LaenderPolitik.lesen("""{"v":1,"l":{"AAA":{"p":{"k":[{"n":"K","s":10}],"m":[{"n":"A","s":8},{"n":"B","s":5}]}}}}""")!!
-        assertNull(LaenderPolitik.verteilung(zuViel.laender.getValue("AAA").parlament!!))
+        // Without parties no distribution
+        assertNull(LaenderPolitik.distributionOf(datei.laender.getValue("USA").parlament!!))
+        // More seats than the chamber has: do not show
+        val zuViel = LaenderPolitik.readFrom("""{"v":1,"l":{"AAA":{"p":{"k":[{"n":"K","s":10}],"m":[{"n":"A","s":8},{"n":"B","s":5}]}}}}""")!!
+        assertNull(LaenderPolitik.distributionOf(zuViel.laender.getValue("AAA").parlament!!))
     }
 
     @Test
-    fun personNamenAusLandesdateiHabenVorrang() {
+    fun personNamesFromCountryFileTakePrecedence() {
         val d = datei.laender.getValue("DEU")
-        // Gleicher Nachname: Name aus der Landesdatei, Amt und Datum aus politik.json
-        val (n, a) = LaenderPolitik.person("Friedrich Merz (Stand 11/2026)", d.chef, true)
+        // Same surname: name from the country file, office and date from politik.json
+        val (n, a) = LaenderPolitik.personOf("Friedrich Merz (Stand 11/2026)", d.chef, true)
         assertEquals("Friedrich Merz", n)
         assertEquals("2025-05-06", a!!.seit)
-        // Anderer Name: Amt und Datum gehoeren zu jemand anderem und entfallen
-        val (n2, a2) = LaenderPolitik.person("Olaf Scholz", d.chef, true)
+        // Different name: office and date belong to someone else and are dropped
+        val (n2, a2) = LaenderPolitik.personOf("Olaf Scholz", d.chef, true)
         assertEquals("Olaf Scholz", n2)
         assertNull(a2)
-        // Ohne Landesdatei gilt politik.json
-        assertEquals("Friedrich Merz", LaenderPolitik.person(null, d.chef, true).first)
-        assertNull(LaenderPolitik.person(null, null, true).first)
+        // Without a country file politik.json applies
+        assertEquals("Friedrich Merz", LaenderPolitik.personOf(null, d.chef, true).first)
+        assertNull(LaenderPolitik.personOf(null, null, true).first)
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(PolitikTexte.schluessel(true), PolitikTexte.schluessel(false))
-        for (deutsch in listOf(true, false)) for (k in PolitikTexte.schluessel(deutsch)) {
+    fun textsInBothLanguages() {
+        assertEquals(PolitikTexte.keyOf(true), PolitikTexte.keyOf(false))
+        for (deutsch in listOf(true, false)) for (k in PolitikTexte.keyOf(deutsch)) {
             val t = PolitikTexte.text(deutsch, k, listOf("a", "b"))
             assertTrue(k, t.isNotBlank() && !t.contains("{") && !t.contains("–") && !t.contains("—") && !t.contains(";"))
         }
-        // Jeder Art und jede Form hat einen Namen
+        // Every type and every form has a name
         for (a in LaenderPolitik.Art.values()) assertTrue(a.name, PolitikTexte.text(true, "art." + a.kuerzel).isNotBlank())
         assertTrue(PolitikTexte.text(true, "info.system", listOf("11/2026")).contains("Wikidata (CC0 1.0)"))
         assertTrue(PolitikTexte.text(false, "info.behoerden", listOf("11/2026")).contains("IOSCO"))
-        // Jede Behoerdenliste der Quellenangabe hat eine Bedingung in beiden Sprachen
+        // Every authority list of the source statement has a condition in both languages
         for (n in listOf("BIS", "NGFS", "IOSCO", "ISO 10383", "UN Statistics Division", "IOTA", "CIAT")) for (deutsch in listOf(true, false)) assertTrue(n, PolitikTexte.text(deutsch, "bed.$n").isNotBlank())
     }
 
     @Test
-    fun dateiIstGebuendelt() {
+    fun fileIsBundled() {
         assertEquals(1, app.tryfolio.engine.Datenbuendel.SCHEMA[LaenderPolitik.DATEI])
-        assertTrue(Alter.dateien().contains(LaenderPolitik.DATEI))
+        assertTrue(Alter.listedFiles().contains(LaenderPolitik.DATEI))
         assertTrue(Daten.PRUEFER.containsKey(LaenderPolitik.DATEI))
-        // Pruefer lehnt Leeres ab und nimmt die Form von bauen.py an
+        // The checker rejects empty content and accepts the form of bauen.py
         assertFalse(Daten.PRUEFER.getValue(LaenderPolitik.DATEI)("""{"v":1,"l":{}}"""))
         assertTrue(Daten.PRUEFER.getValue(LaenderPolitik.DATEI)(beispiel))
-        // Beide Kopien (App und Archiv) sind gleich
+        // Both copies (app and archive) are identical
         val a = asset("globus/politik.json").readBytes()
         val b = listOf(File("../daten/globus/politik.json"), File("daten/globus/politik.json")).first { it.exists() }.readBytes()
         assertTrue(a.contentEquals(b))
@@ -177,16 +177,16 @@ class Fassung080PolitikTest {
         assertTrue(plan.contains("\"name\": \"globus/politik.json\""))
     }
 
-    // Gebiete der Karte ohne eigene Regierung oder ohne Behoerden (unbewohnt, Militaer- und Aussengebiete, Streitgebiete)
+    // Areas of the map without their own government or without authorities (uninhabited, military and outlying areas, disputed areas)
     private val ausnahmen = setOf(
         "ATA", "PSE", "ATF", "HMD", "IOT", "PGA", "UMI", "USG", "ESB", "WSB", "BRT", "SCR", "SGS", "PCN", "NFK", "ASM", "CCK", "ALA", "SPM", "WLF", "BLM", "MAF", "SXM", "SHN", "AIA", "MSR",
         "COK", "NIU", "FLK", "GIB", "IMN", "GGY", "JEY", "VAT", "ESH", "ABW", "CUW", "CYM", "BMU", "TCA", "VGB", "VIR", "GUM", "MNP", "FRO",
     )
 
     @Test
-    fun alleGlobusLaenderHabenEinenEintrag() {
-        val gebuendelt = LaenderPolitik.lesen(asset("globus/politik.json").readText(Charsets.UTF_8))
-        // Die Datei entsteht mit tools/politik/bauen.py aus Wikidata; solange sie leer ist, bleibt der Test uebersprungen
+    fun allGlobeCountriesHaveAnEntry() {
+        val gebuendelt = LaenderPolitik.readFrom(asset("globus/politik.json").readText(Charsets.UTF_8))
+        // The file is created with tools/politik/bauen.py from Wikidata; as long as it is empty, the test stays skipped
         assumeTrue("politik.json ist noch leer (bauen.py abrufen)", gebuendelt != null)
         val roh = Laenderrisiken.json.parseToJsonElement(asset("globus/laender.json").readText())
         val codes = (roh as kotlinx.serialization.json.JsonObject)["c"]!!.let { c ->
@@ -195,34 +195,34 @@ class Fassung080PolitikTest {
         val fehlt = codes.filter { it !in ausnahmen && it !in gebuendelt!!.laender.keys }
         assertTrue("Ohne Eintrag: $fehlt", fehlt.isEmpty())
         for (k in gebuendelt!!.laender.keys) assertTrue(k, k in codes)
-        // Stichprobe aus dem Factbook: Deutschland und USA
+        // Spot check from the Factbook: Germany and USA
         val de = gebuendelt.laender.getValue("DEU")
-        assertEquals(630, LaenderPolitik.hauptkammer(de.parlament!!).sitze)
+        assertEquals(630, LaenderPolitik.mainChamber(de.parlament!!).sitze)
         assertTrue(de.chef!!.name!!.je(false).contains("Merz"))
         assertNotNull(de.gericht)
-        assertTrue(LaenderPolitik.verteilung(de.parlament!!)!!.parteien.size >= 5)
+        assertTrue(LaenderPolitik.distributionOf(de.parlament!!)!!.parteien.size >= 5)
         val us = gebuendelt.laender.getValue("USA")
         assertEquals(listOf(435, 100), us.parlament!!.kammern.map { it.sitze })
         assertNotNull(us.chef)
-        // Jede Sitzverteilung passt in ihre Kammer
-        for ((k, l) in gebuendelt.laender) l.parlament?.let { p -> LaenderPolitik.hauptkammer(p); if (p.parteien.isNotEmpty()) assertNotNull(k, LaenderPolitik.verteilung(p)) }
-        for (k in listOf("DEU", "USA")) assertNotNull(k, gebuendelt.laender.getValue(k).behoerde(LaenderPolitik.Art.ZENTRALBANK))
+        // Every seat distribution fits into its chamber
+        for ((k, l) in gebuendelt.laender) l.parlament?.let { p -> LaenderPolitik.mainChamber(p); if (p.parteien.isNotEmpty()) assertNotNull(k, LaenderPolitik.distributionOf(p)) }
+        for (k in listOf("DEU", "USA")) assertNotNull(k, gebuendelt.laender.getValue(k).authorityOf(LaenderPolitik.Art.ZENTRALBANK))
     }
 
-    // Behoerden aus den Mitgliederlisten (tools/politik/behoerden.py), ohne Wikidata
+    // Authorities from the member lists (tools/politik/behoerden.py), without Wikidata
     @Test
-    fun behoerdenAusMitgliederlisten() {
-        val gebuendelt = LaenderPolitik.lesen(asset("globus/politik.json").readText(Charsets.UTF_8))!!
+    fun authoritiesFromMemberLists() {
+        val gebuendelt = LaenderPolitik.readFrom(asset("globus/politik.json").readText(Charsets.UTF_8))!!
         val art = LaenderPolitik.Art.values()
         for (k in listOf("DEU", "USA")) {
             val l = gebuendelt.laender.getValue(k)
             assertTrue(k, l.behoerden.isNotEmpty())
-            for (a in listOf(LaenderPolitik.Art.ZENTRALBANK, LaenderPolitik.Art.BOERSE, LaenderPolitik.Art.STATISTIK, LaenderPolitik.Art.STEUER)) assertNotNull("$k $a", l.behoerde(a))
-            assertNotNull(k, l.behoerde(LaenderPolitik.Art.FINANZAUFSICHT) ?: l.behoerde(LaenderPolitik.Art.WERTPAPIERAUFSICHT))
+            for (a in listOf(LaenderPolitik.Art.ZENTRALBANK, LaenderPolitik.Art.BOERSE, LaenderPolitik.Art.STATISTIK, LaenderPolitik.Art.STEUER)) assertNotNull("$k $a", l.authorityOf(a))
+            assertNotNull(k, l.authorityOf(LaenderPolitik.Art.FINANZAUFSICHT) ?: l.authorityOf(LaenderPolitik.Art.WERTPAPIERAUFSICHT))
         }
-        assertEquals("BaFin", gebuendelt.laender.getValue("DEU").behoerde(LaenderPolitik.Art.FINANZAUFSICHT)!!.kuerzel)
-        assertEquals("SEC", gebuendelt.laender.getValue("USA").behoerde(LaenderPolitik.Art.WERTPAPIERAUFSICHT)!!.kuerzel)
-        // Webseiten https, keine doppelten Eintraege je Land, hoechstens fuenf Boersen
+        assertEquals("BaFin", gebuendelt.laender.getValue("DEU").authorityOf(LaenderPolitik.Art.FINANZAUFSICHT)!!.kuerzel)
+        assertEquals("SEC", gebuendelt.laender.getValue("USA").authorityOf(LaenderPolitik.Art.WERTPAPIERAUFSICHT)!!.kuerzel)
+        // Websites https, no duplicate entries per country, at most five exchanges
         val roh = Laenderrisiken.json.parseToJsonElement(asset("globus/politik.json").readText(Charsets.UTF_8)) as kotlinx.serialization.json.JsonObject
         for ((k, v) in roh["l"] as kotlinx.serialization.json.JsonObject) {
             val b = ((v as kotlinx.serialization.json.JsonObject)["b"] as? kotlinx.serialization.json.JsonArray) ?: continue
@@ -239,18 +239,18 @@ class Fassung080PolitikTest {
             assertTrue(k, b.count { (it as kotlinx.serialization.json.JsonObject)["k"].toString() == "\"bo\"" } <= 5)
         }
         assertTrue(art.size >= 10)
-        // Quellen der Listen stehen in der Datei, mit https-Adresse
+        // Sources of the lists are in the file, with an https address
         assertTrue(gebuendelt.listen.map { it.name }.containsAll(listOf("BIS", "IOSCO", "ISO 10383")))
         assertTrue(gebuendelt.listen.all { it.url != null })
     }
 
     @Test
-    fun listenQuellenWerdenGelesen() {
-        val d = LaenderPolitik.lesen("""{"v":1,"stand":"2026-11-14","quelle":"x","q":[{"n":"BIS","u":"https://www.bis.org/"},{"n":"ohne","u":"http://x.org"},{"u":"https://y.org"}],"l":{"DEU":{"f":"Republik"}}}""")!!
+    fun listSourcesAreRead() {
+        val d = LaenderPolitik.readFrom("""{"v":1,"stand":"2026-11-14","quelle":"x","q":[{"n":"BIS","u":"https://www.bis.org/"},{"n":"ohne","u":"http://x.org"},{"u":"https://y.org"}],"l":{"DEU":{"f":"Republik"}}}""")!!
         assertEquals(listOf("BIS", "ohne"), d.listen.map { it.name })
         assertEquals("https://www.bis.org/", d.listen[0].url)
-        // Adresse ohne https entfaellt
+        // An address without https is dropped
         assertNull(d.listen[1].url)
-        assertTrue(LaenderPolitik.lesen(beispiel)!!.listen.isEmpty())
+        assertTrue(LaenderPolitik.readFrom(beispiel)!!.listen.isEmpty())
     }
 }

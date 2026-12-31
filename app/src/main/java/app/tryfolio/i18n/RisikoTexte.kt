@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte der Risikoregeln, der Positionsgroesse mit Grenzen und des Verhaeltnisses von Chance zu Risiko, 0.78.
-// Ein Schluessel je Text, Platzhalter {0}, {1} ... fuer Werte.
+// Texts of the risk rules, the position size with limits and the reward-to-risk ratio, 0.78.
+// One key per text, placeholders {0}, {1} ... for values.
 internal object RisikoTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -10,15 +10,15 @@ internal object RisikoTexte {
         return t
     }
 
-    // Kernaussage der eigenen Regeln: wie viele gerade eingeschaltet sind
-    fun regelnAktiv(deutsch: Boolean, anzahl: Int): String = when (anzahl) {
+    // Key statement of one's own rules: how many are currently switched on
+    fun rulesActive(deutsch: Boolean, anzahl: Int): String = when (anzahl) {
         0 -> text(deutsch, "aktiv.keine", emptyList())
         1 -> text(deutsch, "aktiv.eine", emptyList())
         else -> text(deutsch, "aktiv.viele", listOf(anzahl.toString()))
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "regel.VERLUST_GESCHAEFT" to "Höchstverlust je Geschäft",

@@ -23,11 +23,11 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Enso
 import app.tryfolio.i18n.S
 
-// El Nino und La Nina als Zeile der Fruehsignale im Ausblick: Zustand nach NOAA, darunter die Kernaussage (welche
-// Rohstoffpreise die laufende Phase typisch stuetzt oder drueckt). Aufgeklappt: Erklaerung und je Rohstoff die Richtung
-// mit Grund; ohne laufende Phase beide Listen.
+// El Nino and La Nina as a row of the early signals in the outlook: state according to NOAA, below it the core statement (which
+// commodity prices the current phase typically supports or pressures). Expanded: explanation and per commodity the direction
+// with reason; without a current phase both lists.
 @Composable
-internal fun EnsoZeile(state: AppState, oeffnen: ((String) -> Unit)? = null) {
+internal fun EnsoRow(state: AppState, oeffnen: ((String) -> Unit)? = null) {
     var status by remember { mutableStateOf<Enso.Status?>(null) }
     LaunchedEffect(Unit) { status = runCatching { state.ensoStatus() }.getOrNull() }
     val st = status ?: return
@@ -36,34 +36,34 @@ internal fun EnsoZeile(state: AppState, oeffnen: ((String) -> Unit)? = null) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().clickable { auf = !auf }.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            NameUndWert(S.ensoTitel, S.ensoZustand(st.zustand))
+            NameAndValue(S.ensoTitel, S.ensoStateText(st.zustand))
             val liste = if (phase > 0) Enso.WIRKUNG_NINO else if (phase < 0) Enso.WIRKUNG_NINA else emptyList()
-            val kern = if (phase == 0) S.ensoKernNeutral else S.ensoKern(
-                liste.filter { it.richtung > 0 }.joinToString(", ") { S.ensoWirkName(it.schluessel) },
-                liste.filter { it.richtung < 0 }.joinToString(", ") { S.ensoWirkName(it.schluessel) },
+            val kern = if (phase == 0) S.ensoKernNeutral else S.ensoCore(
+                liste.filter { it.richtung > 0 }.joinToString(", ") { S.ensoEffectName(it.schluessel) },
+                liste.filter { it.richtung < 0 }.joinToString(", ") { S.ensoEffectName(it.schluessel) },
             )
             Text(kern, style = MaterialTheme.typography.bodySmall, color = grau)
         }
         if (auf) {
             Text(S.ensoKurz, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp))
-            if (phase >= 0) EnsoListe(S.ensoBeiNino.takeIf { phase == 0 }, 1, Enso.WIRKUNG_NINO)
-            if (phase <= 0) EnsoListe(S.ensoBeiNina.takeIf { phase == 0 }, -1, Enso.WIRKUNG_NINA)
+            if (phase >= 0) EnsoList(S.ensoBeiNino.takeIf { phase == 0 }, 1, Enso.WIRKUNG_NINO)
+            if (phase <= 0) EnsoList(S.ensoBeiNina.takeIf { phase == 0 }, -1, Enso.WIRKUNG_NINA)
             Text(S.ensoMuster, style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp))
-            // Index, Staerke, Folgen und betroffene Werte stehen in der Weltlage des Globus
-            if (oeffnen != null) VerweisText(S.weltlageTitel, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) { oeffnen("globus/engpaesse/weltlage") }
+            // Index, strength, consequences and affected securities are in the world situation of the globe
+            if (oeffnen != null) LinkText(S.weltlageTitel, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) { oeffnen("globus/engpaesse/weltlage") }
         }
     }
 }
 
 @Composable
-private fun EnsoListe(kopf: String?, phase: Int, liste: List<Enso.Wirkung>) {
-    if (kopf != null) Zwischenkopf(kopf)
+private fun EnsoList(kopf: String?, phase: Int, liste: List<Enso.Wirkung>) {
+    if (kopf != null) IntermediateHeading(kopf)
     for (w in liste) {
-        // Richtung als gezeichnetes Dreieck mit Wort, Grund als kurze Zeile unter dem Rohstoff
+        // Direction as a drawn triangle with a word, reason as a short line below the commodity
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                ZeilenTitel(S.ensoWirkName(w.schluessel))
-                Text(S.ensoWirkGrund(phase, w.schluessel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowTitle(S.ensoEffectName(w.schluessel))
+                Text(S.ensoEffectReason(phase, w.schluessel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(12.dp))
             ChangeValue(w.richtung.toDouble(), if (w.richtung > 0) S.ensoBullish else S.ensoBearish, style = MaterialTheme.typography.bodyMedium)

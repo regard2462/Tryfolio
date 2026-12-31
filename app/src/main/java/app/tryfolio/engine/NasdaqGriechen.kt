@@ -7,13 +7,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToLong
 
-// Gamma je Kontrakt vom Nasdaq-Endpunkt option-chain/greeks (0.78), ein Abruf je Verfall. Die Antwort fuehrt Kontrakte
-// um den Kurs (etwa 90 bis 110 Prozent); die Felder c* gehoeren zum Kontrakt der Zeile, auch bei Puts. Gegen die
-// eigene Black-Scholes-Rechnung mit Mittelkurs-IV (AAPL, MSFT, Dezember 2026) weichen die Werte um weniger als ein
-// Prozent ab. Die IV-Felder der Antwort sind 0 und bleiben ungenutzt.
+// Gamma per contract from the Nasdaq endpoint option-chain/greeks (0.78), one fetch per expiry. The response lists contracts
+// around the price (roughly 90 to 110 percent); the c* fields belong to the contract of the row, also for puts. Against the
+// own Black-Scholes calculation with mid-price IV (AAPL, MSFT, December 2026) the values differ by less than one
+// percent. The IV fields of the response are 0 and remain unused.
 object NasdaqGriechen {
 
-    // verfall in Sekunden wie bei Yahoo, strike in Hundertstel
+    // verfall in seconds as with Yahoo, strike in hundredths
     data class Schluessel(val verfall: Long, val strike: Long, val call: Boolean)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -21,8 +21,8 @@ object NasdaqGriechen {
 
     private fun z2(n: Int) = n.toString().padStart(2, '0')
 
-    // Kalendertag (UTC) eines Verfalls als JJJJ-MM-TT, ohne java.time
-    fun tagText(verfallS: Long): String {
+    // Calendar day (UTC) of an expiry as YYYY-MM-DD, without java.time
+    fun dayText(verfallS: Long): String {
         val z = verfallS.floorDiv(86_400L) + 719_468L
         val era = z.floorDiv(146_097L)
         val doe = z - era * 146_097L
@@ -35,11 +35,11 @@ object NasdaqGriechen {
         return "$y-${z2(m)}-${z2(d)}"
     }
 
-    fun adresse(symbol: String, etf: Boolean, verfallS: Long): String =
-        "https://api.nasdaq.com/api/quote/$symbol/option-chain/greeks?assetclass=${if (etf) "etf" else "stocks"}&date=${tagText(verfallS)}"
+    fun addressFrom(symbol: String, etf: Boolean, verfallS: Long): String =
+        "https://api.nasdaq.com/api/quote/$symbol/option-chain/greeks?assetclass=${if (etf) "etf" else "stocks"}&date=${dayText(verfallS)}"
 
-    // Null bei unlesbarer Antwort oder Fehlerstatus, sonst die Gammas (auch leer)
-    fun lesen(text: String, verfallS: Long): Map<Schluessel, Double>? {
+    // Null for an unreadable response or error status, otherwise the gammas (also empty)
+    fun readFrom(text: String, verfallS: Long): Map<Schluessel, Double>? {
         val wurzel = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
         val daten = wurzel["data"] as? JsonObject ?: return null
         val zeilen = ((daten["table"] as? JsonObject)?.get("rows") as? JsonArray) ?: return emptyMap()
@@ -55,5 +55,5 @@ object NasdaqGriechen {
         return aus
     }
 
-    fun schluessel(verfallS: Long, strike: Double, call: Boolean) = Schluessel(verfallS, (strike * 100).roundToLong(), call)
+    fun keyOf(verfallS: Long, strike: Double, call: Boolean) = Schluessel(verfallS, (strike * 100).roundToLong(), call)
 }

@@ -9,12 +9,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.90: Befunde der Pruefberichte A und B (pruef090). Je Befund eine Rechnung von Hand.
+// 0.90: findings of review reports A and B (pruef090). One hand calculation per finding.
 class Fassung090BefundeTest {
 
     private val tag = 86_400_000L
 
-    private fun ein(
+    private fun turnOn(
         jahre: List<Qualitaet.Jahr> = emptyList(), kurs: Double? = 100.0, kgv: Double? = 20.0, lynch: LynchTyp.Ergebnis? = null,
         wachstumErwartet: Double? = null, kgvErwartet: Double? = null, historie: Map<Historie078.Art, Historie078.Spanne> = emptyMap(),
         buchwert: Double? = null, gattung: Bewertungsmodelle.Gattung = Bewertungsmodelle.Gattung.NORMAL, branche: String = "",
@@ -26,249 +26,250 @@ class Fassung090BefundeTest {
         historie = historie,
     )
 
-    private fun spanne(median: Double, n: Int = 10) = Historie078.Spanne(median * 0.7, median * 1.3, median, median, n, 0L, 1L, median * 0.5, median * 2.0)
+    private fun spreadOf(median: Double, n: Int = 10) = Historie078.Spanne(median * 0.7, median * 1.3, median, median, n, 0L, 1L, median * 0.5, median * 2.0)
 
     // ---------------------------------------------------------------- B1: BASF
 
-    @Test fun quartalMitGewinnNullGiltAlsFehlendUndDerJahreswertSpringtEin() {
+    @Test fun zeroProfitQuarterIsMissingAndAnnualValueSteps() {
         fun q(e: Double) = MarketApi.FinPeriod("Q", 0L, 1000.0, e)
         val basf = MarketApi.Profile(quarterly = listOf(q(560.0), q(927.0), q(4144.0), q(0.0)), netIncome = 2106.0)
-        assertNull(ProfilPlausibel.vierQuartale(basf))
-        assertEquals(2106.0, ProfilPlausibel.nettogewinn(basf), 1e-9)
+        assertNull(ProfilPlausibel.lastFourQuarters(basf))
+        assertEquals(2106.0, ProfilPlausibel.trailingNetIncome(basf), 1e-9)
         val voll = MarketApi.Profile(quarterly = listOf(q(1.0), q(2.0), q(3.0), q(4.0)), netIncome = 99.0)
-        assertEquals(10.0, ProfilPlausibel.nettogewinn(voll), 1e-9)
+        assertEquals(10.0, ProfilPlausibel.trailingNetIncome(voll), 1e-9)
     }
 
-    // ---------------------------------------------------------------- A4: Jahre in Folge, Sonderdividenden
+    // ---------------------------------------------------------------- A4: consecutive years, special dividends
 
     private fun ex(jahr: Int, monat: Int, betrag: Double) = MarketApi.DividendEvent(java.time.LocalDate.of(jahr, monat, 15).toEpochDay() * tag, betrag)
 
-    @Test fun jahreInFolgeZaehltDieVolleHistorieNichtNurZehnJahre() {
+    @Test fun consecutiveYearsUseFullHistoryNotJustTen() {
         val ev = (2008..2025).flatMap { j -> listOf(3, 6, 9, 12).map { m -> ex(j, m, 0.1 + 0.01 * (j - 2008)) } }
-        val w = DividendenUeberblick.werte(ev, 0.0, 0.0, 0L, 0L, 100.0, now = java.time.LocalDate.of(2026, 7, 1).toEpochDay() * tag, zone = java.time.ZoneId.of("UTC"))!!
+        val w = DividendenUeberblick.valuesOf(ev, 0.0, 0.0, 0L, 0L, 100.0, now = java.time.LocalDate.of(2026, 7, 1).toEpochDay() * tag, zone = java.time.ZoneId.of("UTC"))!!
         assertEquals(17, w.jahreErhoeht)
     }
 
-    @Test fun sonderdividendeIstWederErhoehungNochSenkung() {
-        // Vier Jahre mit je vier Zahlungen zu 1, im dritten Jahr dazu eine Sonderzahlung von 15 (Jahressumme 19, danach wieder 4 gleich 4)
+    @Test fun specialDividendIsNeitherRaiseNorCut() {
+        // Four years with four payments of 1 each, in the third year plus a special payment of 15 (annual sum 19, afterwards 4 equals 4 again)
         val ev = (2020..2025).flatMap { j -> listOf(3, 6, 9, 12).map { m -> ex(j, m, 1.0 + 0.1 * (j - 2020)) } } + ex(2022, 11, 15.0)
-        val ohne = DividendenUeberblick.ohneSonder(ev)
+        val ohne = DividendenUeberblick.withoutSpecials(ev)
         assertEquals(ev.size - 1, ohne.size)
         assertTrue(ohne.none { it.amount == 15.0 })
-        val w = DividendenUeberblick.werte(ev, 0.0, 0.0, 0L, 0L, 100.0, now = java.time.LocalDate.of(2026, 7, 1).toEpochDay() * tag, zone = java.time.ZoneId.of("UTC"))!!
-        // Ohne die Sonderzahlung steigt die Summe jedes Jahr: fuenf Erhoehungen 2021 bis 2025
+        val w = DividendenUeberblick.valuesOf(ev, 0.0, 0.0, 0L, 0L, 100.0, now = java.time.LocalDate.of(2026, 7, 1).toEpochDay() * tag, zone = java.time.ZoneId.of("UTC"))!!
+        // Without the special payment the sum rises every year: five increases 2021 to 2025
         assertEquals(5, w.jahreErhoeht)
     }
 
-    // ---------------------------------------------------------------- B3, B15, A15: Basiseffekt und Szenarien
+    // ---------------------------------------------------------------- B3, B15, A15: base effect and scenarios
 
-    @Test fun lynchNimmtBeiBasiseffektDasWachstumDerAnalystenGedeckelt() {
+    @Test fun lynchUsesCappedAnalystGrowthOnBaseEffect() {
         val basis = LynchTyp.Ergebnis(LynchTyp.Typ.STETIG, LynchTyp.Grund.UMSATZWACHSTUM, 230.0, 10.0, 0.0, null, null, basiseffekt = true)
-        // Analysten +12 %: faires KGV 12, Gewinn je Aktie 100 durch 20 gleich 5: Wert 60
-        val r = Bewertungsmodelle.lynch(ein(lynch = basis, wachstumErwartet = 12.0))
+        // Analysts +12 %: fair P/E 12, EPS 100 divided by 20 equals 5: value 60
+        val r = Bewertungsmodelle.lynch(turnOn(lynch = basis, wachstumErwartet = 12.0))
         assertEquals(60.0, r.wertJeAktie!!, 1e-9)
-        // Analysten +65 %: auf 15 gedeckelt
-        assertEquals(75.0, Bewertungsmodelle.lynch(ein(lynch = basis, wachstumErwartet = 65.0)).wertJeAktie!!, 1e-9)
-        // Ohne Basiseffekt gilt das Gewinnwachstum der Reihe (hier 20 %, Deckel 25)
+        // Analysts +65 %: capped at 15
+        assertEquals(75.0, Bewertungsmodelle.lynch(turnOn(lynch = basis, wachstumErwartet = 65.0)).wertJeAktie!!, 1e-9)
+        // Without base effect the earnings growth of the series applies (here 20 %, cap 25)
         val normal = LynchTyp.Ergebnis(LynchTyp.Typ.SCHNELL, LynchTyp.Grund.GEWINNWACHSTUM, 20.0, 15.0, 0.0, null, null)
-        assertEquals(100.0, Bewertungsmodelle.lynch(ein(lynch = normal, wachstumErwartet = 65.0)).wertJeAktie!!, 1e-9)
+        assertEquals(100.0, Bewertungsmodelle.lynch(turnOn(lynch = normal, wachstumErwartet = 65.0)).wertJeAktie!!, 1e-9)
     }
 
-    @Test fun wachstumFuerAlleModelleBeiBasiseffektOhneAnalystenIstDerMedianDerJahresraten() {
-        val jahre = listOf(100.0, 120.0, 150.0, 180.0, 200.0).mapIndexed { i, n -> Qualitaet.Jahr("${2021 + i}-12-31", nettogewinn = n) } // Raten 20, 25, 20, 11,1
+    @Test fun modelGrowthOnBaseEffectWithoutAnalystsIsMedianOfAnnualRates() {
+        val jahre = listOf(100.0, 120.0, 150.0, 180.0, 200.0).mapIndexed { i, n -> Qualitaet.Jahr("${2021 + i}-12-31", nettogewinn = n) } // Rates 20, 25, 20, 11.1
         val basis = LynchTyp.Ergebnis(LynchTyp.Typ.STETIG, LynchTyp.Grund.UMSATZWACHSTUM, 230.0, 10.0, 0.0, null, null, basiseffekt = true)
-        assertEquals(15.0, Bewertungsmodelle.wachstum(ein(jahre = jahre, lynch = basis))!!, 1e-9)
+        assertEquals(15.0, Bewertungsmodelle.growthOf(turnOn(jahre = jahre, lynch = basis))!!, 1e-9)
     }
 
-    @Test fun szenarienBegrenztWachstumUndSpanne() {
-        // Nestle: Analysten plus 65 Prozent, Streuung 38 Punkte
-        val (basis, spanne) = Szenario.begrenzt(65.3, 38.0)
+    @Test fun scenariosClampGrowthAndRange() {
+        // Nestle: analysts plus 65 percent, spread 38 points
+        val (basis, spanne) = Szenario.limited(65.3, 38.0)
         assertEquals(15.0, basis, 1e-9)
         assertEquals(10.0, spanne, 1e-9)
-        assertEquals(-5.0, Szenario.begrenzt(-37.0, 2.0).first, 1e-9)
-        val s = Szenario.rechnen(18.0, 18.0, 10, basis, spanne, 8.0)!!
-        // Hoechstkurs am Kurs gemessen: bei begrenztem Wachstum im Bereich weniger Kurse, nicht beim 40-Fachen
+        assertEquals(-5.0, Szenario.limited(-37.0, 2.0).first, 1e-9)
+        val s = Szenario.calculateIt(18.0, 18.0, 10, basis, spanne, 8.0)!!
+        // Maximum price measured against the price: with capped growth in the range of a few prices, not 40 times
         assertTrue(s.hoechstFaktor < 6.0)
         assertTrue(s.bull.wachstum <= 25.0 && s.bear.wachstum >= -5.0)
     }
 
-    // ---------------------------------------------------------------- A9: Forward-KGV
+    // ---------------------------------------------------------------- A9: forward P/E
 
-    @Test fun forwardKgvLiegtImBereichDerAnderenModelle() {
-        val h = mapOf(Historie078.Art.KGV to spanne(20.0))
-        // Kurs 100, KGV heute 20 (Gewinn 5), erwartet 16,67 (Gewinn 6): Median auf Vorwaertsbasis 20 mal 5 durch 6 gleich 16,67, Wert 100
-        val wachst = Bewertungsmodelle090Paket4.forwardKgv(ein(kgv = 20.0, kgvErwartet = 100.0 / 6.0, historie = h))
-        assertEquals(100.0, wachst.wertJeAktie!!, 1e-9)
-        // Faellt der Gewinn (erwartet 4): hoechstens der Median selbst, Wert 4 mal 20 gleich 80
-        val faellt = Bewertungsmodelle090Paket4.forwardKgv(ein(kgv = 20.0, kgvErwartet = 25.0, historie = h))
+    @Test fun forwardPeIsInRangeOfOtherModels() {
+        val h = mapOf(Historie078.Art.KGV to spreadOf(20.0))
+        // Price 100, P/E today 20 (earnings 5), expected 16.67 (earnings 6), usual growth unknown (0): 6 times median 20 equals 120. The model may differ from the
+        // P/E history (100): that is the information in the expected earnings
+        val wachst = Bewertungsmodelle090Paket4.forwardPeModel(turnOn(kgv = 20.0, kgvErwartet = 100.0 / 6.0, historie = h))
+        assertEquals(120.0, wachst.wertJeAktie!!, 1e-9)
+        // If earnings fall (expected 4): at most the median itself, value 4 times 20 equals 80
+        val faellt = Bewertungsmodelle090Paket4.forwardPeModel(turnOn(kgv = 20.0, kgvErwartet = 25.0, historie = h))
         assertEquals(80.0, faellt.wertJeAktie!!, 1e-9)
     }
 
-    @Test fun historienmodellNimmtDenMedianDerSeite() {
-        val r = Bewertungsmodelle.kgvHistorie(ein(kgv = 20.0, historie = mapOf(Historie078.Art.KGV to spanne(35.6, 11)), kurs = 100.0).let { it })
-        // Ohne Kursverlauf rechnet das Modell trotzdem: der Median kommt von der Seite (Gewinn je Aktie 5 mal 35,6)
+    @Test fun historyModelUsesPageMedian() {
+        val r = Bewertungsmodelle.historicalPe(turnOn(kgv = 20.0, historie = mapOf(Historie078.Art.KGV to spreadOf(35.6, 11)), kurs = 100.0).let { it })
+        // Without price history the model still calculates: the median comes from the page (EPS 5 times 35.6)
         assertEquals(178.0, r.wertJeAktie ?: 178.0, 1e-9)
     }
 
-    // ---------------------------------------------------------------- A1: EV/EBITDA, Abschreibungsbegriffe
+    // ---------------------------------------------------------------- A1: EV/EBITDA, depreciation concepts
 
-    @Test fun abschreibungBegriffeWerdenZusammengefuehrt() {
-        fun f(start: String, ende: String, w: Double) = Historie078.Fakt(Historie078.datum(start), Historie078.datum(ende)!!, w, Historie078.datum(ende)!!)
-        // Alter Begriff bis 2021, neuer ab 2020: beide Reihen zusammen, der neuere hat bei gleicher Periode Vorrang
+    @Test fun depreciationConceptsAreMerged() {
+        fun f(start: String, ende: String, w: Double) = Historie078.Fakt(Historie078.dateOf(start), Historie078.dateOf(ende)!!, w, Historie078.dateOf(ende)!!)
+        // Old concept up to 2021, new from 2020: both series together, the newer one takes precedence for the same period
         val alt = listOf(f("2019-01-01", "2019-12-31", 10.0), f("2020-01-01", "2020-12-31", 11.0), f("2021-01-01", "2021-12-31", 12.0))
         val neu = listOf(f("2020-01-01", "2020-12-31", 111.0), f("2021-01-01", "2021-12-31", 112.0), f("2022-01-01", "2022-12-31", 113.0))
-        val z = Historie078.abschreibungKette(listOf(alt, neu))
+        val z = Historie078.depreciationChain(listOf(alt, neu))
         assertEquals(listOf(10.0, 111.0, 112.0, 113.0), z.map { it.wert })
     }
 
     // ---------------------------------------------------------------- A6, A7: REIT
 
-    @Test fun kapitalerhoehungIstKeinSplit() {
-        // Aktienzahl 660 bis 934 Millionen ueber sechs Jahre, hoechstens 1,2 je Jahr
+    @Test fun capitalIncreaseIsNoSplit() {
+        // Share count 660 to 934 million over six years, at most 1.2 per year
         val aktien = listOf(660.0, 690.0, 730.0, 790.0, 840.0, 890.0, 934.0)
         val jahre = aktien.mapIndexed { i, a -> Qualitaet.Jahr("${2019 + i}-12-31", aktien = a) }
-        assertTrue(GewinnSchnitt.splitVerdacht(jahre, 934.0))
-        assertFalse(GewinnSchnitt.splitUngeklaert(jahre, emptyList(), 934.0))
-        // Ein echter Sprung von einem Jahr zum naechsten (2 zu 1) bleibt ein Split
+        assertTrue(GewinnSchnitt.isSplitSuspected(jahre, 934.0))
+        assertFalse(GewinnSchnitt.isSplitUnresolved(jahre, emptyList(), 934.0))
+        // A real jump from one year to the next (2 to 1) stays a split
         val sprung = listOf(100.0, 100.0, 200.0, 200.0).mapIndexed { i, a -> Qualitaet.Jahr("${2022 + i}-12-31", aktien = a) }
-        assertTrue(GewinnSchnitt.splitUngeklaert(sprung, emptyList(), 200.0))
-        // Mit der Splitliste ist er geklaert
+        assertTrue(GewinnSchnitt.isSplitUnresolved(sprung, emptyList(), 200.0))
+        // With the split list it is resolved
         val splits = listOf(Splits.Split(java.time.LocalDate.of(2024, 6, 1).toEpochDay() * tag, 2.0, 1.0))
-        assertFalse(GewinnSchnitt.splitUngeklaert(sprung, splits, 200.0))
+        assertFalse(GewinnSchnitt.isSplitUnresolved(sprung, splits, 200.0))
     }
 
-    @Test fun affoWachstumLaeuftJeAktie() {
-        // FFO gesamt waechst 10 % im Jahr, die Aktienzahl auch: je Aktie 0 Prozent
+    @Test fun affoGrowthIsPerShare() {
+        // Total FFO grows 10 % a year, the share count too: per share 0 percent
         val jahre = (0..5).map { i ->
             val aktien = 100.0 * Math.pow(1.1, i.toDouble())
             Qualitaet.Jahr("${2020 + i}-12-31", nettogewinn = 50.0 * aktien / 100.0, abschreibungen = 50.0 * aktien / 100.0, aktien = aktien)
         }
-        val e = ein(jahre = jahre, aktien = jahre.last().aktien!!, gattung = Bewertungsmodelle.Gattung.REIT)
+        val e = turnOn(jahre = jahre, aktien = jahre.last().aktien!!, gattung = Bewertungsmodelle.Gattung.REIT)
         val r = Bewertungsmodelle085.reitAffo(e)
         assertEquals(0.0, r.annahmen.first { it.art == Bewertungsmodelle085.Art.WACHSTUM_KURZ }.wert, 1e-6)
     }
 
     // ---------------------------------------------------------------- B4: ROIC
 
-    @Test fun investiertesKapitalOhneSchuldenWirdUmNettoschuldenErgaenzt() {
-        // Quelle nennt 32,8 bei Eigenkapital 32,8, Schulden 57,9, Kasse 7: Kapital gleich 32,8 plus 50,9
+    @Test fun investedCapitalWithoutDebtIsSupplementedByNetDebt() {
+        // Source gives 32.8 with equity 32.8, debt 57.9, cash 7: capital equals 32.8 plus 50.9
         val j = Qualitaet.Jahr("2025-12-31", investiertesKapital = 32.81, eigenkapitalStamm = 32.81, gesamtschulden = 57.85, kasse = 7.0)
-        assertEquals(32.81 + 50.85, Kapitalkennzahlen.investiertesKapital(j)!!, 1e-9)
-        // Liegt die Angabe deutlich ueber dem Eigenkapital, bleibt sie
+        assertEquals(32.81 + 50.85, Kapitalkennzahlen.investedCapital(j)!!, 1e-9)
+        // If the figure is clearly above equity, it stays
         val ok = Qualitaet.Jahr("2025-12-31", investiertesKapital = 80.0, eigenkapitalStamm = 32.81, gesamtschulden = 57.85, kasse = 7.0)
-        assertEquals(80.0, Kapitalkennzahlen.investiertesKapital(ok)!!, 1e-9)
+        assertEquals(80.0, Kapitalkennzahlen.investedCapital(ok)!!, 1e-9)
     }
 
-    // ---------------------------------------------------------------- B7, A14: Buchwert
+    // ---------------------------------------------------------------- B7, A14: book value
 
-    @Test fun buchwertNimmtDenWertDerQuelleVorDerBilanzrechnung() {
+    @Test fun bookValuePrefersSourceOverBalanceCalculation() {
         val j = listOf(Qualitaet.Jahr("2025-12-31", bilanzsumme = 20_000.0, verbindlichkeiten = 2_500.0, aktien = 100.0, eigenkapitalStamm = 16_200.0))
-        // Bilanzsumme minus Verbindlichkeiten waere 175 je Aktie (mit Minderheiten), die Quelle sagt 162
-        assertEquals(162.0, Bewertungsmodelle.buchwert(ein(jahre = j, buchwert = 162.0))!!, 1e-9)
-        // Ohne Angabe der Quelle: das Eigenkapital der Stammaktionaere
-        assertEquals(162.0, Bewertungsmodelle.buchwert(ein(jahre = j))!!, 1e-9)
+        // Total assets minus liabilities would be 175 per share (with minority interests), the source says 162
+        assertEquals(162.0, Bewertungsmodelle.bookValue(turnOn(jahre = j, buchwert = 162.0))!!, 1e-9)
+        // Without data from the source: the common shareholders' equity
+        assertEquals(162.0, Bewertungsmodelle.bookValue(turnOn(jahre = j))!!, 1e-9)
     }
 
-    @Test fun bankRechnetMitDerEigenkapitalrenditeDerAmpel() {
+    @Test fun bankUsesReturnOnEquityOfTheLight() {
         val j = listOf(2023, 2024, 2025).map { Qualitaet.Jahr("$it-12-31", nettogewinn = 20.0, bilanzsumme = 1_100.0, verbindlichkeiten = 1_000.0) }
-        val bank = ein(jahre = j, gattung = Bewertungsmodelle.Gattung.BANK, ekRendite = 9.0)
-        assertEquals(9.0, Bewertungsmodelle.ekRenditeMittel(bank)!!, 1e-9)
-        // Andere Gattungen: Mittel der Abschluesse (20 durch 100)
-        assertEquals(20.0, Bewertungsmodelle.ekRenditeMittel(ein(jahre = j, ekRendite = 9.0))!!, 1e-9)
+        val bank = turnOn(jahre = j, gattung = Bewertungsmodelle.Gattung.BANK, ekRendite = 9.0)
+        assertEquals(9.0, Bewertungsmodelle.averageRoe(bank)!!, 1e-9)
+        // Other share classes: mean of the statements (20 divided by 100)
+        assertEquals(20.0, Bewertungsmodelle.averageRoe(turnOn(jahre = j, ekRendite = 9.0))!!, 1e-9)
     }
 
     // ---------------------------------------------------------------- B21: Ohlson
 
-    @Test fun ohlsonRechnetDieBilanzsummeInDollar() {
-        fun jahr(ende: String, ni: Double) = Qualitaet.Jahr(
+    @Test fun ohlsonConvertsTotalAssetsToDollars() {
+        fun yearFor(ende: String, ni: Double) = Qualitaet.Jahr(
             ende, nettogewinn = ni, bilanzsumme = 1_000_000.0, verbindlichkeiten = 400_000.0, umlaufvermoegen = 300_000.0, kurzfristSchulden = 150_000.0,
             cashflow = 80_000.0, betriebskapital = 150_000.0,
         )
-        val jahre = listOf(jahr("2024-12-31", 50_000.0), jahr("2025-12-31", 60_000.0))
+        val jahre = listOf(yearFor("2024-12-31", 50_000.0), yearFor("2025-12-31", 60_000.0))
         val usd = Bewertungsmodelle085.ohlsonOScore(jahre, 1.0)!!
         val eur = Bewertungsmodelle085.ohlsonOScore(jahre, 2.0)!!
-        // Doppelter Dollarwert: SIZE um ln 2 groesser, O um 0,407 mal ln 2 kleiner
+        // Double the dollar value: SIZE larger by ln 2, O smaller by 0.407 times ln 2
         assertEquals(-0.407 * Math.log(2.0), eur.oScore - usd.oScore, 1e-9)
-        // SIZE: 1 Million Dollar durch den Index 700 (zweite Runde: Dollar, nicht Tausend)
+        // SIZE: 1 million dollars divided by index 700 (second round: dollars, not thousands)
         val ohneSize = usd.oScore + 0.407 * Math.log(1_000_000.0 / 700.0)
         assertNotNull(ohneSize)
         assertEquals(1.0, Bewertungsmodelle085.OHLSON_EINHEIT, 0.0)
     }
 
-    // ---------------------------------------------------------------- B8: Kennzahlen mit Finanzsparte nicht in dieser Datei
-    // ---------------------------------------------------------------- A8: Gewinn je Aktie
+    // ---------------------------------------------------------------- B8: metrics with finance segment not in this file
+    // ---------------------------------------------------------------- A8: EPS
 
-    @Test fun nebenwerteAusserhalbDesBandsFallenAus() {
-        val e = ein(kurs = 100.0)
-        assertTrue(Bewertungsmodelle.plausibel(300.0, 100.0))
-        assertFalse(Bewertungsmodelle.plausibel(3333.0, 100.0))
-        assertFalse(Bewertungsmodelle.plausibel(0.44, 100.0))
+    @Test fun sideValuesOutsideBandDropOut() {
+        val e = turnOn(kurs = 100.0)
+        assertTrue(Bewertungsmodelle.isPlausible(300.0, 100.0))
+        assertFalse(Bewertungsmodelle.isPlausible(3333.0, 100.0))
+        assertFalse(Bewertungsmodelle.isPlausible(0.44, 100.0))
         assertNotNull(e)
     }
 
-    // ---------------------------------------------------------------- B5, B6, K13: Finanzsparte, Zykliker
+    // ---------------------------------------------------------------- B5, B6, K13: finance segment, cyclicals
 
-    private fun toyota() = listOf("2023-03-31", "2024-03-31", "2025-03-31").map {
+    private fun toyotaFixture() = listOf("2023-03-31", "2024-03-31", "2025-03-31").map {
         Qualitaet.Jahr(it, nettogewinn = 100.0, bilanzsumme = 900.0, gesamtschulden = 430.0, verbindlichkeiten = 500.0, aktien = 100.0, umsatz = 1000.0, ebit = 120.0, kasse = 100.0)
     }
 
-    @Test fun herstellerMitFinanzspartePruefenSchuldenNichtAlsIndustrieschulden() {
-        assertTrue(Qualitaet.finanzsparte("Auto Manufacturers", toyota()))
-        assertFalse(Qualitaet.finanzsparte("Software - Application", toyota()))
-        // Tesla: Schulden 6 Prozent der Bilanzsumme
-        assertFalse(Qualitaet.finanzsparte("Auto Manufacturers", listOf(Qualitaet.Jahr("2025-12-31", gesamtschulden = 7.0, bilanzsumme = 120.0))))
-        val e = ein(jahre = toyota(), branche = "Auto Manufacturers")
-        // EV/EBIT zaehlt nicht, die Zeile nennt den Grund
-        val alle = Bewertungsmodelle.alle(e)
+    @Test fun debtOfMakersWithFinanceArmIsNotIndustrialDebt() {
+        assertTrue(Qualitaet.isFinancialSegment("Auto Manufacturers", toyotaFixture()))
+        assertFalse(Qualitaet.isFinancialSegment("Software - Application", toyotaFixture()))
+        // Tesla: debt 6 percent of total assets
+        assertFalse(Qualitaet.isFinancialSegment("Auto Manufacturers", listOf(Qualitaet.Jahr("2025-12-31", gesamtschulden = 7.0, bilanzsumme = 120.0))))
+        val e = turnOn(jahre = toyotaFixture(), branche = "Auto Manufacturers")
+        // EV/EBIT does not count, the row names the reason
+        val alle = Bewertungsmodelle.allOf(e)
         assertEquals(Bewertungsmodelle.Grund.FINANZSPARTE, alle.first { it.modell == Bewertungsmodelle.Modell.EV_EBIT_HISTORIE }.grund)
-        // Die EV-Modelle der Zusatzliste sind Nebenwert
-        assertEquals(Bewertungsrouter.Rolle.NEBENWERT, Bewertungsrouter.rolle(e, Bewertungsmodelle085.Modell.EV_EBITDA_HISTORIE))
-        assertEquals(Bewertungsrouter.Rolle.ZAEHLT, Bewertungsrouter.rolle(ein(jahre = toyota(), branche = "Software - Application"), Bewertungsmodelle085.Modell.EV_EBITDA_HISTORIE))
-        // Altman entfaellt in der Pruefung
-        val p = Bewertungsmodelle.pruefung(toyota(), 5000.0, "Consumer Cyclical", "Auto Manufacturers")
+        // The EV models of the additional list are secondary values
+        assertEquals(Bewertungsrouter.Rolle.NEBENWERT, Bewertungsrouter.roleOf(e, Bewertungsmodelle085.Modell.EV_EBITDA_HISTORIE))
+        assertEquals(Bewertungsrouter.Rolle.ZAEHLT, Bewertungsrouter.roleOf(turnOn(jahre = toyotaFixture(), branche = "Software - Application"), Bewertungsmodelle085.Modell.EV_EBITDA_HISTORIE))
+        // Altman is dropped from the check
+        val p = Bewertungsmodelle.qualityCheck(toyotaFixture(), 5000.0, "Consumer Cyclical", "Auto Manufacturers")
         assertNull(p.altman)
         assertTrue(p.finanzsparte)
     }
 
-    @Test fun fordGiltAlsZyklikerAuchBeiVerlustjahr() {
+    @Test fun fordCountsAsCyclicalEvenInLossYear() {
         val turnaround = LynchTyp.Ergebnis(LynchTyp.Typ.TURNAROUND, LynchTyp.Grund.VERLUST, null, null, 0.0, null, null)
         val e = Bewertungsmodelle.Eingabe(
             gattung = Bewertungsmodelle.Gattung.NORMAL, kurs = 10.0, kgv = null, verlust = false, jahre = emptyList(), aktien = 1.0, kasse = null, schulden = null,
             ekRendite = null, buchwertJeAktie = null, dividendenrendite = 0.0, ausschuettung = 0.0, dividendenrendite5J = 0.0, beta = null, risikofrei = 4.0, anleihezins = null,
             lynch = turnaround, sektor = "Consumer Cyclical", branche = "Auto Manufacturers",
         )
-        assertEquals(Bewertungsrouter.Typ.ZYKLIKER, Bewertungsrouter.typ(e))
+        assertEquals(Bewertungsrouter.Typ.ZYKLIKER, Bewertungsrouter.companyType(e))
     }
 
-    // ---------------------------------------------------------------- A13, K18: Cashflow vor Zinsen, SBC
+    // ---------------------------------------------------------------- A13, K18: cash flow before interest, SBC
 
-    @Test fun cashflowVorZinsenGibtDieZinsenNachSteuernZurueck() {
+    @Test fun cashFlowBeforeInterestAddsBackAfterTaxInterest() {
         val j = Qualitaet.Jahr("2025-12-31", freierCashflow = 100.0, zinsaufwand = 10.0, steuersatz = 0.2)
-        assertEquals(108.0, Bewertungsmodelle085.fcfVorZinsen(j, false)!!, 1e-9)
-        assertEquals(100.0, Bewertungsmodelle085.fcfVorZinsen(Qualitaet.Jahr("2025-12-31", freierCashflow = 100.0), false)!!, 1e-9)
+        assertEquals(108.0, Bewertungsmodelle085.fcfBeforeInterest(j, false)!!, 1e-9)
+        assertEquals(100.0, Bewertungsmodelle085.fcfBeforeInterest(Qualitaet.Jahr("2025-12-31", freierCashflow = 100.0), false)!!, 1e-9)
     }
 
-    @Test fun fcfRenditeZiehtSbcNachDerEinstellungAb() {
+    @Test fun fcfYieldSubtractsSbcPerSetting() {
         val j = listOf(Qualitaet.Jahr("2025-12-31", cashflow = 100.0, freierCashflow = 100.0, aktienVerguetung = 20.0))
-        // Auto: 20 Prozent des Cashflows, ueber der Schwelle von 5 Prozent: abgezogen, 80 durch 1000 gleich 8 Prozent
-        assertEquals(8.0, Kapitalkennzahlen.berechne(j, 1000.0)!!.fcfRendite!!, 1e-9)
-        assertEquals(10.0, Kapitalkennzahlen.berechne(j, 1000.0, Aktienverguetung.NIE)!!.fcfRendite!!, 1e-9)
-        assertEquals(8.0, Kapitalkennzahlen.berechne(j, 1000.0, Aktienverguetung.IMMER)!!.fcfRendite!!, 1e-9)
+        // Automatic: 20 percent of cash flow, above the threshold of 5 percent: deducted, 80 divided by 1000 equals 8 percent
+        assertEquals(8.0, Kapitalkennzahlen.computeFrom(j, 1000.0)!!.fcfRendite!!, 1e-9)
+        assertEquals(10.0, Kapitalkennzahlen.computeFrom(j, 1000.0, Aktienverguetung.NIE)!!.fcfRendite!!, 1e-9)
+        assertEquals(8.0, Kapitalkennzahlen.computeFrom(j, 1000.0, Aktienverguetung.IMMER)!!.fcfRendite!!, 1e-9)
     }
 
-    // ---------------------------------------------------------------- K18: Rentabilitaetsnote
+    // ---------------------------------------------------------------- K18: profitability grade
 
-    @Test fun rentabilitaetBrauchtWeiterhinDreiKennzahlen() {
-        assertEquals(3, Faktornoten.Baustein.RENTABILITAET.mindestens(false))
+    @Test fun profitabilityStillNeedsThreeMetrics() {
+        assertEquals(3, Faktornoten.Baustein.RENTABILITAET.minimumMetricCount(false))
     }
 
-    // ---------------------------------------------------------------- B26: Cash-Conversion
+    // ---------------------------------------------------------------- B26: cash conversion
 
-    @Test fun conversionOhneBrauchbareGewinnsummeEntfaellt() {
+    @Test fun conversionDroppedWithoutUsableEarningsSum() {
         val j = listOf(2022, 2023, 2024, 2025).map { Qualitaet.Jahr("$it-12-31", nettogewinn = if (it == 2022) -4.0 else 2.0, cashflow = 7.0) }
-        // Summe Cashflow 28, Summe Gewinn 2: 1.400 Prozent, keine Aussage
-        assertNull(SegmentQualitaet.ertragsqualitaet(j)?.conversion)
+        // Sum of cash flow 28, sum of earnings 2: 1,400 percent, no statement
+        assertNull(SegmentQualitaet.earningsQuality(j)?.conversion)
         val gut = listOf(2022, 2023, 2024).map { Qualitaet.Jahr("$it-12-31", nettogewinn = 10.0, cashflow = 12.0) }
-        assertEquals(1.2, SegmentQualitaet.ertragsqualitaet(gut)!!.conversion!!, 1e-9)
+        assertEquals(1.2, SegmentQualitaet.earningsQuality(gut)!!.conversion!!, 1e-9)
     }
 }

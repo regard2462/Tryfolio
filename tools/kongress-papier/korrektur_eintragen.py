@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Uebertraegt die Ergebnisse einer Sichtpruefung (Pruefbogen) in hand.json.
-Eingabe: die Liste des Pruefbogens (<praefix>.json, Nummer -> Meldung/Seite/Zeile) und eine Textdatei mit je
-einer Zeile pro geprueftem Eintrag:  <nr> <angaben>
-Statt der Nummer geht auch „<DocID> <Seite>/<Zeile>“ (Zeile ohne Pruefbogen, etwa Nachbarzeilen).
-Angaben (beliebig kombinierbar): ok | unlesbar | streichen | aufnehmen (Zeile mit anderem Befund, etwa als Kopf
-erkannt, als Geschaeft fuehren) | d=MM/DD/YY | g=MM/DD/YY | g=- | a=K|V|T|X
-(Kauf, Verkauf, Teilverkauf, Tausch) | b=A..K | i=SP|DC|JT|- | w="Name"
-Aufruf: python -I korrektur_eintragen.py <pruefbogen.json> <angaben.txt> <hand.json>"""
+"""Transfers the results of a visual check (check sheet) into hand.json.
+Input: the list of the check sheet (<praefix>.json, number -> filing/page/row) and a text file with
+one line per checked entry:  <nr> <angaben>
+Instead of the number, „<DocID> <Seite>/<Zeile>“ also works (row without check sheet, e.g. neighboring rows).
+Entries (freely combinable): ok | unlesbar | streichen | aufnehmen (treat a row with another finding, e.g. recognized
+as header, as a transaction) | d=MM/DD/YY | g=MM/DD/YY | g=- | a=K|V|T|X
+(buy, sale, partial sale, exchange) | b=A..K | i=SP|DC|JT|- | w="Name"
+Invocation: python -I korrektur_eintragen.py <pruefbogen.json> <angaben.txt> <hand.json>"""
 import json
 import re
 import shlex
@@ -57,7 +57,7 @@ def main():
             else:
                 raise ValueError("unbekannt: " + t)
         eintrag = hand["meldungen"].setdefault(e["id"], {})
-        # mit frueheren Angaben zur selben Zeile zusammenfuehren (spaetere gehen vor)
+        # merge with earlier entries for the same row (later ones take precedence)
         alt = eintrag.setdefault("korrekturen", {}).get("%d/%d" % (e["s"], e["z"]), {})
         if k.get("unlesbar") or k.get("streichen"):
             alt = {}

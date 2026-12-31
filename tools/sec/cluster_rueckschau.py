@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Rueckschau der Insider-Cluster-Kaeufe fuer die Lernseite (assets/copytrading/cluster.json).
+"""Review of insider cluster buys for the learning page (assets/copytrading/cluster.json).
 
-Eingabe ist eine Arbeitsdatei mit den Insidergeschaeften (Form 4, gebaut mit holen.py, nicht in den Assets). Ein Cluster
-liegt vor, sobald mindestens drei verschiedene Insider innerhalb von zehn Tagen eine Kaufmeldung (Form 4, Code P)
-eingereicht haben. Gerechnet wird ab dem Tag der Meldung des dritten Insiders: Einstieg zum Schlusskurs des ersten
-Handelstags danach, Ausstieg nach 60 Handelstagen, verglichen mit dem S&P 500 (^GSPC) im selben Zeitraum. Je Aktie
-zaehlt hoechstens ein Cluster je 90 Tage.
+The input is a working file with the insider transactions (Form 4, built with holen.py, not in the assets). A cluster
+exists as soon as at least three different insiders have filed a purchase report (Form 4, code P)
+within ten days. The calculation starts from the day of the third insider's report: entry at the closing price of the first
+trading day after it, exit after 60 trading days, compared with the S&P 500 (^GSPC) over the same period. Per stock
+at most one cluster per 90 days counts.
 
-Die Kurse kommen von Yahoo Finance (Tagesschluss). Aktien ohne Kursreihe (zum Beispiel inzwischen eingestellte)
-fallen heraus; die Zahl steht im Ergebnis.
+The prices come from Yahoo Finance (daily close). Stocks without a price series (for example since delisted)
+drop out; the number is in the result.
 
-Aufruf: python cluster_rueckschau.py <sec-insider.json> <ziel.json> [<kurse-cache.json>]
+Invocation: python cluster_rueckschau.py <sec-insider.json> <ziel.json> [<kurse-cache.json>]
 """
 import bisect
 import collections

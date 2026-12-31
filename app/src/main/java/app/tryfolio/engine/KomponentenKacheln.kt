@@ -1,23 +1,23 @@
 package app.tryfolio.engine
 
-// Komponenten eines Index oder ETFs fuer Liste und Heatmap (0.79). Reine Rechnung: welche Kacheln die Heatmap bekommt
-// und wie gross die Restkachel ist.
+// Components of an index or ETF for list and heatmap (0.79). Pure calculation: which tiles the heatmap gets
+// and how big the remainder tile is.
 object Komponenten {
-    // anteil: Anteil am Index (Summe 1) oder am Fonds; aenderung: Tagesaenderung in Prozent, null ohne Kurs.
+    // anteil: share of the index (sum 1) or of the fund; aenderung: daily change in percent, null without a price.
     data class Komponente(val symbol: String, val name: String, val anteil: Double, val aenderung: Double?, val isin: String = "")
 
-    // Eine Kachel der Heatmap. rest: die graue Sammelkachel der uebrigen Positionen (ohne Symbol, ohne Aenderung).
+    // One tile of the heatmap. rest: the grey collective tile of the remaining positions (no symbol, no change).
     data class Kachel(val symbol: String?, val name: String, val gewicht: Double, val aenderung: Double?, val rest: Boolean = false, val isin: String = "")
 
-    // So viele Komponenten bekommen eine eigene Kachel; kleinere Werte gehen in die Restkachel
+    // This many components get their own tile; smaller values go into the remainder tile
     const val KACHELN_HOECHSTENS = 60
 
-    // Eine Restkachel gibt es ab diesem Anteil (0,5 %)
+    // There is a remainder tile from this share (0.5 %)
     const val REST_AB = 0.005
 
-    // Gleiche Namen verschiedener Wertpapiere (Gattungen A und C einer Firma) bekommen das Kuerzel dahinter, damit man sie
-    // unterscheidet; einzelne Namen bleiben, wie sie sind.
-    fun eindeutig(liste: List<Komponente>): List<Komponente> {
+    // Identical names of different securities (share classes A and C of one company) get the symbol appended so they can be
+    // told apart; unique names stay as they are.
+    fun makeUnique(liste: List<Komponente>): List<Komponente> {
         val doppelt = liste.groupBy { it.name.trim().lowercase() }.filter { (n, l) -> n.isNotEmpty() && l.map { it.symbol.ifBlank { it.isin } }.distinct().size > 1 }.keys
         if (doppelt.isEmpty()) return liste
         return liste.map { k ->
@@ -26,23 +26,23 @@ object Komponenten {
         }
     }
 
-    // Nach Gewicht absteigend, ohne Werte ohne Gewicht
+    // Descending by weight, without stocks that have no weight
     fun sortiert(liste: List<Komponente>): List<Komponente> =
         liste.filter { it.anteil.isFinite() && it.anteil > 0 }.sortedByDescending { it.anteil }
 
-    // Anteil des Fonds, der in den genannten Positionen fehlt: nur bekannt, wenn die Summe ein Teil des Ganzen ist
-    // (nicht schon voll und nicht ueber 100 %, etwa bei doppelt gelisteten Positionen).
-    fun restAnteil(summe: Double): Double =
+    // Share of the fund missing from the listed positions: only known if the sum is a part of the whole
+    // (not already full and not above 100 %, as with positions listed twice).
+    fun remainingShare(summe: Double): Double =
         if (!summe.isFinite() || summe <= 0 || summe >= EtfStreuung.VOLLSTAENDIG_AB) 0.0 else 1.0 - summe
 
-    // Kacheln der Heatmap: die groessten hoechstens Werte, dazu bei ETFs der unbekannte Rest und bei beiden die
-    // abgeschnittenen kleinen Werte als eine Restkachel mit ihrem Gewicht. Die Restkachel steht am Ende.
-    fun kacheln(liste: List<Komponente>, etf: Boolean, uebrigeName: String, hoechstens: Int = KACHELN_HOECHSTENS): List<Kachel> {
+    // Tiles of the heatmap: the largest hoechstens stocks, plus for ETFs the unknown rest and for both the
+    // cut-off small stocks as one remainder tile with their weight. The remainder tile is at the end.
+    fun tilesOf(liste: List<Komponente>, etf: Boolean, uebrigeName: String, hoechstens: Int = KACHELN_HOECHSTENS): List<Kachel> {
         val alle = sortiert(liste)
         if (alle.isEmpty()) return emptyList()
         val gezeigt = alle.take(hoechstens)
         val abgeschnitten = alle.drop(hoechstens).sumOf { it.anteil }
-        val unbekannt = if (etf) restAnteil(alle.sumOf { it.anteil }) else 0.0
+        val unbekannt = if (etf) remainingShare(alle.sumOf { it.anteil }) else 0.0
         val rest = abgeschnitten + unbekannt
         val kacheln = gezeigt.map { Kachel(it.symbol, it.name, it.anteil, it.aenderung, false, it.isin) }
         return if (rest >= REST_AB) kacheln + Kachel(null, uebrigeName, rest, null, rest = true) else kacheln

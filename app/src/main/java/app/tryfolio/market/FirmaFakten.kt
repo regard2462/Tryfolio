@@ -8,16 +8,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.90] Die companyfacts einer Firma (3 bis 8 MB) werden je Firma nur einmal abgerufen und nur als Auszug gehalten (FaktenFilter): Kapitalverwendung,
-// genehmigte Aktien, Abweichungsmarke und SEC-Rueckfall lasen sie vorher je mit eigenem Abruf und eigenem Baum, der Baum der ganzen Datei braucht
-// ein Vielfaches des Textes. Jetzt gibt es einen Abruf, einen Durchlauf ohne Baum und einen Auszug von wenigen hundert KB, den alle Leser wie die
-// ganze Datei lesen. Der Auszug bleibt zwoelf Stunden im Speicher (hoechstens HOECHSTENS Firmen), auch "keine Daten" (404); Fehler und Sperren
-// werden nicht gemerkt.
+// [0.90] A company's companyfacts (3 to 8 MB) are fetched only once per company and kept only as an excerpt (FaktenFilter): capital allocation,
+// authorized shares, deviation marker and SEC fallback previously each read them with their own fetch and their own tree, the tree of the whole file needs
+// a multiple of the text. Now there is one fetch, one pass without a tree and an excerpt of a few hundred KB that all readers read like the
+// whole file. The excerpt stays in memory for twelve hours (at most HOECHSTENS companies), also "no data" (404); errors and blocks
+// are not remembered.
 object FirmaFakten {
     private const val GUELTIG_MS = 12 * 3_600_000L
     private const val HOECHSTENS = 6
 
-    // Auszug der Datei; text ist null bei 404 oder unlesbarer Datei (endgueltig), fehler bei Netzfehler oder Sperre (spaeter erneut)
+    // Excerpt of the file; text is null with 404 or an unreadable file (final), fehler on a network error or block (again later)
     class Auszug(val text: String?, val fehler: Boolean = false)
 
     val BEGRIFFE: Set<String> by lazy { Kapitalverwendung.BEGRIFFE + VerwaesserungText.BEGRIFFE + QuellenAbweichung.BEGRIFFE + SecRueckfall.BEGRIFFE }
@@ -25,17 +25,17 @@ object FirmaFakten {
     private val speicher = ConcurrentHashMap<String, Pair<Long, String?>>()
     private val sperren = ConcurrentHashMap<String, Mutex>()
 
-    private fun schluessel(cik: String) = cik.trim().trimStart('0')
+    private fun keyOf(cik: String) = cik.trim().trimStart('0')
 
-    // Nur der Speicher (null: nichts oder Abgelaufenes gemerkt)
-    fun gemerkt(cik: String, jetzt: Long = System.currentTimeMillis()): Auszug? =
-        speicher[schluessel(cik)]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { Auszug(it.second) }
+    // Memory only (null: nothing or something expired remembered)
+    fun remembered(cik: String, jetzt: Long = System.currentTimeMillis()): Auszug? =
+        speicher[keyOf(cik)]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { Auszug(it.second) }
 
-    // lade: ein Abruf der Datei (Antwort der SEC); null bei Netzfehler. Wirft die Sperre, wenn die SEC abgelehnt hat (dann Auszug mit fehler).
-    suspend fun holen(cik: String, jetzt: Long = System.currentTimeMillis(), lade: suspend () -> MarketApi.Antwort?): Auszug {
-        val k = schluessel(cik)
+    // lade: one fetch of the file (the SEC's answer); null on a network error. Throws the block if the SEC has refused (then an excerpt with fehler).
+    suspend fun fetchOrGet(cik: String, jetzt: Long = System.currentTimeMillis(), lade: suspend () -> MarketApi.Antwort?): Auszug {
+        val k = keyOf(cik)
         return sperren.getOrPut(k) { Mutex() }.withLock {
-            gemerkt(cik, jetzt)?.let { return@withLock it }
+            remembered(cik, jetzt)?.let { return@withLock it }
             val a = try {
                 lade()
             } catch (e: FirmaSec.Gesperrt) {
@@ -43,21 +43,21 @@ object FirmaFakten {
             } ?: return@withLock Auszug(null, fehler = true)
             when {
                 a.ok -> {
-                    val auszug = FaktenFilter.filtern(a.text.orEmpty(), BEGRIFFE)
-                    merken(k, jetzt, auszug)
+                    val auszug = FaktenFilter.filterItems(a.text.orEmpty(), BEGRIFFE)
+                    rememberIt(k, jetzt, auszug)
                     Auszug(auszug)
                 }
-                a.code == 404 -> { merken(k, jetzt, null); Auszug(null) }
+                a.code == 404 -> { rememberIt(k, jetzt, null); Auszug(null) }
                 else -> Auszug(null, fehler = true)
             }
         }
     }
 
-    private fun merken(k: String, jetzt: Long, auszug: String?) {
+    private fun rememberIt(k: String, jetzt: Long, auszug: String?) {
         speicher[k] = jetzt to auszug
         if (speicher.size > HOECHSTENS) speicher.entries.minByOrNull { it.value.first }?.let { speicher.remove(it.key) }
     }
 
-    // Nur fuer Tests
-    internal fun zuruecksetzen() { speicher.clear() }
+    // Only for tests
+    internal fun resetState() { speicher.clear() }
 }

@@ -6,8 +6,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Kreditratings aus der englischen Wikipedia, "List of countries by credit rating" (CC BY-SA 4.0): je Agentur eine Tabelle
-// mit Land, Note, Ausblick und Datum. Gelesen wird der Wikitext der ganzen Seite in einem Abruf (rund 230 KB).
+// Credit ratings from the English Wikipedia, "List of countries by credit rating" (CC BY-SA 4.0): one table per agency
+// with country, grade, outlook and date. The wikitext of the whole page is read in one fetch (about 230 KB).
 object Kreditratings {
     const val ADRESSE = "https://en.wikipedia.org/w/api.php?action=parse&page=List_of_countries_by_credit_rating&prop=wikitext&format=json&formatversion=2"
     const val GUELTIG_MS = 7 * 24 * 3_600_000L
@@ -15,11 +15,11 @@ object Kreditratings {
     @Serializable
     class Note(val agentur: String, val note: String, val ausblick: String, val jahr: Int)
 
-    // Schluessel: Landesname nach Laenderrisiken.norm
+    // Key: country name according to Laenderrisiken.norm
     @Serializable
     class Stand(val abgerufen: Long, val laender: Map<String, List<Note>>)
 
-    // Antwort der MediaWiki-API: {"parse": {"wikitext": "..."}}
+    // Response of the MediaWiki API: {"parse": {"wikitext": "..."}}
     fun wikitext(antwort: String): String? = runCatching {
         Laenderrisiken.json.parseToJsonElement(antwort).jsonObject["parse"]?.jsonObject?.get("wikitext")?.jsonPrimitive?.contentOrNull
     }.getOrNull()
@@ -31,8 +31,8 @@ object Kreditratings {
     private val AUSBLICK = Regex("""\b(Stable|Positive|Negative|Developing|Evolving)\b""")
     private val JAHR = Regex("""\b((?:19|20)\d{2})\b""")
 
-    fun lesen(wikitext: String, jetzt: Long): Stand? {
-        val koepfe = KOPF.findAllSparsam(wikitext).toList()
+    fun readFrom(wikitext: String, jetzt: Long): Stand? {
+        val koepfe = KOPF.findAllSparingly(wikitext).toList()
         val aus = HashMap<String, MutableList<Note>>()
         for ((i, k) in koepfe.withIndex()) {
             val agentur = AGENTUREN.firstOrNull { it.first == k.groupValues[2] }?.second ?: continue
@@ -52,9 +52,9 @@ object Kreditratings {
         return if (aus.isEmpty()) null else Stand(jetzt, aus)
     }
 
-    // Noten des Landes in der Reihenfolge der Agenturen.
-    fun fuer(s: Stand, land: GlobusLand): List<Note> {
-        val alle = Laenderrisiken.schluessel(land).flatMap { s.laender[it].orEmpty() }
+    // Grades of the country in the order of the agencies.
+    fun forItem(s: Stand, land: GlobusLand): List<Note> {
+        val alle = Laenderrisiken.keyOf(land).flatMap { s.laender[it].orEmpty() }
         return AGENTUREN.mapNotNull { (_, kurz) -> alle.firstOrNull { it.agentur == kurz } }
     }
 }

@@ -8,81 +8,81 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// [Globus Boersen 0.73] Altersprüfung und Zusammenfuehren der Quellen
+// [Globus Boersen 0.73] Age check and merging of the sources
 class IndexStandTest {
-    private val mo = LocalDate.of(2026, 11, 9) // Montag
+    private val mo = LocalDate.of(2026, 11, 9) // Monday
     private fun w(land: String, quelle: String, tage: Long, p: Double = 1.0) = Wert(land, quelle, p, 100.0, mo.minusDays(tage), 0L)
 
     @Test(timeout = 20_000)
-    fun handelstageZaehlenNurWerktage() {
-        // Freitag bis Montag: ein Handelstag
-        assertEquals(1, IndexStand.handelstageSeit(LocalDate.of(2026, 11, 6), mo))
-        assertEquals(0, IndexStand.handelstageSeit(mo, mo))
-        // Montag bis Montag eine Woche spaeter: fuenf
-        assertEquals(5, IndexStand.handelstageSeit(mo, mo.plusDays(7)))
+    fun tradingDaysCountOnlyWeekdays() {
+        // Friday to Monday: one trading day
+        assertEquals(1, IndexStand.tradingDaysSince(LocalDate.of(2026, 11, 6), mo))
+        assertEquals(0, IndexStand.tradingDaysSince(mo, mo))
+        // Monday to Monday one week later: five
+        assertEquals(5, IndexStand.tradingDaysSince(mo, mo.plusDays(7)))
     }
 
     @Test(timeout = 20_000)
-    fun vierHandelstageSindNochFrisch() {
+    fun fourTradingDaysAreStillFresh() {
         val freitag = LocalDate.of(2026, 11, 13)
-        assertTrue(IndexStand.frisch(Wert("DE", "yahoo", 1.0, null, mo, 0L), freitag))
-        assertFalse(IndexStand.frisch(Wert("DE", "yahoo", 1.0, null, mo.minusDays(1), 0L), freitag))
+        assertTrue(IndexStand.freshOne(Wert("DE", "yahoo", 1.0, null, mo, 0L), freitag))
+        assertFalse(IndexStand.freshOne(Wert("DE", "yahoo", 1.0, null, mo.minusDays(1), 0L), freitag))
     }
 
     @Test(timeout = 20_000)
-    fun georgienArtigeFrozeneReiheWirdGrau() {
+    fun georgiaLikeFrozenSeriesTurnsGrey() {
         val alt = Wert("GE", "direkt:gse", 0.0, 292.92, LocalDate.of(2026, 7, 23), 0L)
-        assertFalse(IndexStand.frisch(alt, mo))
-        assertTrue(IndexStand.frischeProzente(mapOf("GE" to alt), mo).isEmpty())
-        // der alte Stand bleibt fuer das Laenderblatt erhalten
-        assertEquals(alt, IndexStand.zusammenfuehren(mapOf("GE" to mapOf(alt.quelle to alt)), mo)["GE"])
+        assertFalse(IndexStand.freshOne(alt, mo))
+        assertTrue(IndexStand.freshPercentChanges(mapOf("GE" to alt), mo).isEmpty())
+        // the old state stays for the country sheet
+        assertEquals(alt, IndexStand.mergeEntries(mapOf("GE" to mapOf(alt.quelle to alt)), mo)["GE"])
     }
 
     @Test(timeout = 20_000)
-    fun yahooVorDirektVorSelbst() {
+    fun yahooBeforeDirectBeforeSelf() {
         val m = mapOf("yahoo" to w("X", "yahoo", 0), "direkt:a" to w("X", "direkt:a", 0, 2.0), "selbst:b" to w("X", "selbst:b", 0, 3.0))
-        assertEquals("yahoo", IndexStand.beste(m.values, mo)!!.quelle)
-        assertEquals("direkt:a", IndexStand.beste(m.values.filter { it.quelle != "yahoo" }, mo)!!.quelle)
+        assertEquals("yahoo", IndexStand.bestOnes(m.values, mo)!!.quelle)
+        assertEquals("direkt:a", IndexStand.bestOnes(m.values.filter { it.quelle != "yahoo" }, mo)!!.quelle)
     }
 
     @Test(timeout = 20_000)
-    fun beiZweiDirektquellenGiltDieErsteEintragung() {
-        // bgdx steht vor wien-rs, auch wenn die Wiener Boerse juenger abgerufen wurde
+    fun firstEntryAppliesWithTwoDirectSources() {
+        // bgdx comes before wien-rs, even if the Vienna exchange was fetched more recently
         val m = listOf(w("RS", "direkt:wien-rs", 0, 0.5).copy(abruf = 99L), w("RS", "direkt:bgdx", 0, -0.07))
-        assertEquals("direkt:bgdx", IndexStand.beste(m, mo)!!.quelle)
+        assertEquals("direkt:bgdx", IndexStand.bestOnes(m, mo)!!.quelle)
     }
 
     @Test(timeout = 20_000)
-    fun frischerDirektwertSchlaegtAltenYahooWert() {
+    fun freshDirectValueBeatsOldYahooValue() {
         val m = listOf(w("X", "yahoo", 10, 5.0), w("X", "direkt:a", 0, 2.0))
-        assertEquals(2.0, IndexStand.beste(m, mo)!!.prozent, 1e-9)
+        assertEquals(2.0, IndexStand.bestOnes(m, mo)!!.prozent, 1e-9)
     }
 
     @Test(timeout = 20_000)
-    fun echterIndexSchlaegtLaenderEtf() {
+    fun realIndexBeatsCountryEtf() {
         val m = listOf(w("TN", "yahoo-etf", 0, 5.0), w("TN", "selbst:ilboursa", 0, 2.0))
-        assertEquals("selbst:ilboursa", IndexStand.beste(m, mo)!!.quelle)
-        // ist der Selbstabruf alt, gilt der ETF
-        assertEquals("yahoo-etf", IndexStand.beste(listOf(w("TN", "yahoo-etf", 0), w("TN", "selbst:ilboursa", 9)), mo)!!.quelle)
+        assertEquals("selbst:ilboursa", IndexStand.bestOnes(m, mo)!!.quelle)
+        // if the self-fetch is old, the ETF applies
+        assertEquals("yahoo-etf", IndexStand.bestOnes(listOf(w("TN", "yahoo-etf", 0), w("TN", "selbst:ilboursa", 9)), mo)!!.quelle)
     }
 
     @Test(timeout = 20_000)
-    fun ohneFrischenWertGiltDerJuengste() {
+    fun latestValueAppliesWithoutFreshOne() {
         val m = listOf(w("X", "yahoo", 12), w("X", "direkt:a", 9))
-        assertEquals("direkt:a", IndexStand.beste(m, mo)!!.quelle)
-        assertNull(IndexStand.beste(emptyList(), mo))
+        assertEquals("direkt:a", IndexStand.bestOnes(m, mo)!!.quelle)
+        assertNull(IndexStand.bestOnes(emptyList(), mo))
     }
 
     @Test(timeout = 20_000)
-    fun zwischenspeicherHin() {
+    fun cacheRoundTrip() {
         val alle = mapOf("DE" to mapOf("yahoo" to Wert("DE", "yahoo", -0.5, 26000.0, mo, 123L)), "LK" to mapOf("direkt:cse-lk" to Wert("LK", "direkt:cse-lk", 1.37, null, mo, 456L)))
-        val zurueck = IndexStand.lesen(IndexStand.schreiben(alle))
+        val zurueck = IndexStand.readFrom(IndexStand.writeOut(alle))
         assertEquals(alle, zurueck)
-        assertTrue(IndexStand.lesen("kaputt;;\n;;;;;").isEmpty())
+        assertTrue(IndexStand.readFrom("kaputt;;\n;;;;;").isEmpty())
     }
 
     @Test(timeout = 20_000)
-    fun laenderOhneBoerseListe() {
+    fun countriesWithoutExchangeList() {
         assertEquals(38, IndexStand.OHNE_BOERSE.size)
         assertTrue("LI" in IndexStand.OHNE_BOERSE)
         assertFalse("NG" in IndexStand.OHNE_BOERSE)

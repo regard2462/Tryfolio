@@ -1,17 +1,17 @@
 package app.tryfolio.i18n
 
-// Texte der Werkzeuge „Hebel-Simulator“ (h.) und „Effizienzgrenze“ (g.), 0.78. Ein Schluessel je Text, Platzhalter
-// {0}, {1} fuer Werte.
+// Texts of the tools „Hebel-Simulator“ (h.) and „Effizienzgrenze“ (g.), 0.78. One key per text, placeholders
+// {0}, {1} for values.
 internal object HebelGrenzeTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
         var t = (if (deutsch) DE else EN)[key] ?: return ""
         w.forEachIndexed { i, v -> t = t.replace("{$i}", v) }
-        return HinweisTexte.einsetzen(deutsch, t)
+        return HinweisTexte.insertSecrets(deutsch, t)
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "h.hebel" to "Hebel",

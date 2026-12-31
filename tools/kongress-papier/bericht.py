@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Schreibt bericht.md: je Abgeordnetem Meldungen, Seiten, gelesene Geschaefte, unlesbare Zeilen und Anteil mit
-Kuerzel, dazu die Gruende ohne Geschaefte und die Auswertung der Stichprobe (Fehlerquote je Feld).
-Aufruf: python -I bericht.py <meldungen.json> <papier.json> <stichprobe.json> <stichprobe-ergebnis.json> <ziel.md>
+"""Writes bericht.md: per representative filings, pages, read transactions, unreadable lines and share with
+ticker, plus the reasons without transactions and the evaluation of the sample (error rate per field).
+Invocation: python -I bericht.py <meldungen.json> <papier.json> <stichprobe.json> <stichprobe-ergebnis.json> <ziel.md>
         [<details.json>] [<zusatz.md>]
-Der Zusatz (von Hand geschriebene Abschnitte, etwa Pruefung der Kuerzel und offene Probleme) wird angehaengt."""
+The addendum (sections written by hand, such as check of the tickers and open problems) is appended."""
 import collections
 import json
 import os

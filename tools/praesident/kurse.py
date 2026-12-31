@@ -1,7 +1,7 @@
-# Holt Tagesschlusskurse fuer zugeordnete Kuerzel, die in den vorhandenen Kursordnern fehlen, im Format von
-# yahoo_holen.py (hist/<Kuerzel>.json mit "tage": [[Zeit in s, Schluss], ...]). Ab Dezember 2024, langsam (3 je Sekunde),
-# mit Browser-Kennung ohne Angaben zur Person.
-# Aufruf: python -I kurse.py <zuordnung.json> <regierung.json> <ziel-ordner> <vorhandene kursordner>...
+# Fetches daily closing prices for assigned tickers that are missing in the existing price folders, in the format of
+# yahoo_holen.py (hist/<Kuerzel>.json with "tage": [[time in s, close], ...]). From December 2024, slowly (3 per second),
+# with a browser user agent without personal details.
+# Invocation: python -I kurse.py <zuordnung.json> <regierung.json> <ziel-ordner> <vorhandene kursordner>...
 
 import json
 import os

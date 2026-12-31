@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/indikatoren/epu.json: die Indizes der wirtschaftspolitischen Unsicherheit (Economic Policy
-# Uncertainty, EPU) und der Nachrichten ueber Aktienmarkt-Schwankungen (Equity Market Volatility, EMV) als Monatsreihen.
+# Builds app/src/main/assets/indikatoren/epu.json: the indices of Economic Policy
+# Uncertainty (EPU) and of news about stock market volatility (Equity Market Volatility, EMV) as monthly series.
 #
-# Quelle und Bedingungen (am 14.11.2026 auf https://www.policyuncertainty.com/ gelesen): "This work is licensed under a
-# Creative Commons Attribution 4.0 International License". Die Tabellen tragen den Vermerk, die Daten duerften mit Nennung
-# der Autoren, der Arbeit und der Seite frei genutzt werden. Zitate stehen je Reihe in der Datei (Feld "zitat").
-#   - US_Policy_Uncertainty_Data.xlsx, Blatt "Main News Index": Baker, Bloom und Davis, USA, monatlich ab 1900
-#   - Global_Policy_Uncertainty_Data.xlsx: Davis, Globaler Index (GEPU_current, gewichtet nach BIP zu laufenden Kursen) ab 1997
-#   - EMV_Data.xlsx: Baker, Bloom, Davis und Kost, "Overall EMV Tracker" ab 1985
+# Source and terms (read on 14.11.2026 on https://www.policyuncertainty.com/): "This work is licensed under a
+# Creative Commons Attribution 4.0 International License". The tables carry the note that the data may be used freely with mention
+# of the authors, the work and the site. Citations are in the file per series (field "zitat").
+#   - US_Policy_Uncertainty_Data.xlsx, sheet "Main News Index": Baker, Bloom and Davis, USA, monthly from 1900
+#   - Global_Policy_Uncertainty_Data.xlsx: Davis, global index (GEPU_current, weighted by GDP at current prices) from 1997
+#   - EMV_Data.xlsx: Baker, Bloom, Davis and Kost, "Overall EMV Tracker" from 1985
 #
-# Aufruf:
-#   python tools/daten/epu.py holen <Ordner>                      laedt die drei Tabellen (Browserkennung, kein Konto)
-#   python tools/daten/epu.py bauen <Ordner> --stand=JJJJ-MM-TT   liest sie und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python tools/daten/epu.py holen <Ordner>                      downloads the three tables (browser user agent, no account)
+#   python tools/daten/epu.py bauen <Ordner> --stand=JJJJ-MM-TT   reads them and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Die USA-Reihe erscheint monatlich, der Globale Index mit mehreren Monaten Verzug. Ein Abruf im Quartal genuegt.
+# Maintenance: the USA series appears monthly, the global index with a delay of several months. One fetch per quarter is enough.
 #
-# Schnittstelle der Datei: us, gl, emv = {"a": "JJJJ-MM", "w": [Wert je Monat, null bei Luecke]}, Werte auf eine Stelle gerundet.
+# Interface of the file: us, gl, emv = {"a": "JJJJ-MM", "w": [value per month, null for gaps]}, values rounded to one decimal.
 
 import datetime
 import json
@@ -48,7 +48,7 @@ def holen(ordner):
 
 
 def monatsreihe(tabelle, spalte, kopfname, von):
-    # tabelle: {Zeilennummer: {Spalte: Wert}}; liest Jahr (Spalte 1), Monat (2) und die Wertspalte
+    # tabelle: {row number: {column: value}}; reads year (column 1), month (2) and the value column
     kopf = next(k for k in sorted(tabelle) if str(tabelle[k].get(1)).strip() == "Year")
     if str(tabelle[kopf].get(spalte)).strip() != kopfname:
         raise SystemExit("Spalte %d heisst nicht %s" % (spalte, kopfname))

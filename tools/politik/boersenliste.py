@@ -1,12 +1,12 @@
-# Hilfen fuer institutionen.py: Boersenlisten aus Wikipedia, Weltbank-Indikatoren, Zeitzone aus dem Factbook.
-# Alles wird aus dem Zwischenspeicher gelesen, Abrufe macht institutionen.py (holen) und nur, wenn eine Datei fehlt.
+# Helpers for institutionen.py: exchange lists from Wikipedia, World Bank indicators, time zone from the Factbook.
+# Everything is read from the cache, fetches are done by institutionen.py (holen) and only if a file is missing.
 
 import json
 import re
 import unicodedata
 from html.parser import HTMLParser
 
-# Wikipedia-Listen (REST-HTML, je Seite einmal): Name der Zwischenspeicher-Datei -> Seitenname
+# Wikipedia lists (REST HTML, each page once): name of the cache file -> page name
 WIKI_LISTEN = {
     "wp-boersen-africa.html": "List_of_African_stock_exchanges",
     "wp-boersen-americas.html": "List_of_stock_exchanges_in_the_Americas",
@@ -16,7 +16,7 @@ WIKI_LISTEN = {
     "wp-boersen-commonwealth.html": "List_of_stock_exchanges_in_the_Commonwealth_of_Nations",
 }
 WIKI_REST = "https://en.wikipedia.org/api/rest_v1/page/html/"
-# Regionale Boersen: Mitglieder aus den Artikeln der Boerse (BRVM englisch, BVMAC franzoesisch)
+# Regional exchanges: members from the articles of the exchange (BRVM English, BVMAC French)
 BRVM_DATEI, BRVM_URL = "wp-brvm.html", WIKI_REST + "Bourse_R%C3%A9gionale_des_Valeurs_Mobili%C3%A8res"
 BVMAC_DATEI, BVMAC_URL = "wpfr-bvmac.html", "https://fr.wikipedia.org/api/rest_v1/page/html/Bourse_des_valeurs_mobili%C3%A8res_de_l%27Afrique_centrale"
 BRVM_NAME = "Bourse Régionale des Valeurs Mobilières (BRVM)"
@@ -29,19 +29,19 @@ WB_INDIKATOREN = {
 }
 WB_URL = "https://api.worldbank.org/v2/country/all/indicator/%s?format=json&per_page=20000&mrnev=1"
 
-# Weltbank-Reihen, die die Boersen eines Landes addieren: Indien fuehrt NSE und BSE, die Reihe (Boersenwert, Firmenzahl) zaehlt
-# beide, jede Firma meist zweimal. Boersenwert wird halbiert, die Firmenzahl entfaellt (eine Zahl ohne Doppelzaehlung gibt es nicht).
-# Gleiche Regel wie Weltbank.bereinigt in der App (0.90). Ohne diese Ausnahme kaeme bei einer Neuerzeugung der doppelte Wert zurueck.
+# World Bank series that add up the exchanges of a country: India has NSE and BSE, the series (market capitalization, number of companies) counts
+# both, each company mostly twice. Market capitalization is halved, the number of companies is dropped (there is no number without double counting).
+# Same rule as Weltbank.bereinigt in the app (0.90). Without this exception a regeneration would bring back the doubled value.
 WB_DOPPELT_GEZAEHLT = {"IND"}
 
-# Zeitzonen, in denen das Factbook veraltet ist. a3 -> (Zone, Begruendung). Gilt statt des Factbook-Werts in institutionen.py und
-# zeitzonen_nachziehen.py. Sudan: seit dem 01.11.2017 Zentralafrikanische Zeit (UTC+2, IANA Africa/Khartoum), das Factbook nennt UTC+3.
+# Time zones where the Factbook is outdated. a3 -> (zone, reason). Applies instead of the Factbook value in institutionen.py and
+# zeitzonen_nachziehen.py. Sudan: since 01.11.2017 Central Africa Time (UTC+2, IANA Africa/Khartoum), the Factbook says UTC+3.
 TZ_AUSNAHME = {"SDN": ("UTC+2", "IANA Africa/Khartoum: seit 2017 CAT (UTC+2), Factbook veraltet")}
 
-# Gebiete ohne Einwohner, Militaerstuetzpunkte und Streitgebiete: zaehlen nicht als Land
+# Territories without inhabitants, military bases and disputed areas: do not count as a country
 KEIN_LAND = {"ATA", "WSB", "ESB", "BRT", "SCR", "PGA", "HMD", "ATF", "SGS", "IOT", "UMI", "USG"}
 
-# Namen der Listen, die vom Namen der Karte abweichen (normiert)
+# Names of the lists that deviate from the name of the map (normalized)
 ALIAS = {
     "china": "CHN", "united states": "USA", "cote d ivoire": "CIV", "ivory coast": "CIV", "dr congo": "COD",
     "democratic republic of congo": "COD", "democratic republic of the congo": "COD", "republic of the congo": "COG",
@@ -53,13 +53,13 @@ ALIAS = {
     "brunei darussalam": "BRN", "viet nam": "VNM", "united kingdom": "GBR", "uk": "GBR", "uae": "ARE", "macedonia": "MKD",
     "republic of macedonia": "MKD", "australia": "AUS", "france": "FRA", "british virgin islands": "VGB", "us virgin islands": "VIR",
 }
-# Eintraege, die keine Wertpapierboerse sind (Rohstoffe, Derivate, Energie, Edelmetalle)
+# Entries that are not stock exchanges (commodities, derivatives, energy, precious metals)
 KEINE_AKTIENBOERSE = re.compile(
     r"commodit|mercantile|futures|derivativ|metal|energy ex|power ex|agricult|diamond|coffee|tea |cotton|bullion|grain|"
     r"gold ex|carbon|forward|options ex|bourse de commerce|rubber|palm oil|sugar|cocoa|spice", re.I)
 
 
-# Zeilen "Pan-European" der europaeischen Liste: Land nach der Stadt der Boerse (Euronext, Nasdaq Nordic und Baltic)
+# Rows "Pan-European" of the European list: country by the city of the exchange (Euronext, Nasdaq Nordic and Baltic)
 STADT = {
     "amsterdam": "NLD", "athens": "GRC", "brussels": "BEL", "dublin": "IRL", "lisbon": "PRT", "milan": "ITA", "oslo": "NOR",
     "paris": "FRA", "vilnius": "LTU", "riga": "LVA", "tallinn": "EST", "copenhagen": "DNK", "stockholm": "SWE", "helsinki": "FIN",
@@ -73,7 +73,7 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
-# ------------------------------------------------------------ Tabellen aus HTML
+# ------------------------------------------------------------ Tables from HTML
 
 class _Tabellen(HTMLParser):
     def __init__(self):
@@ -128,7 +128,7 @@ class _Tabellen(HTMLParser):
 
 
 def tabellen(html_text):
-    # Liste von Tabellen, jede eine Liste von Zeilen (Texte), Zeilen- und Spaltenverbund aufgeloest
+    # List of tables, each a list of rows (texts), row and column spans resolved
     p = _Tabellen()
     p.feed(html_text)
     aus = []
@@ -158,14 +158,14 @@ def tabellen(html_text):
     return aus
 
 
-# ------------------------------------------------------------ Zuordnung Name -> Land
+# ------------------------------------------------------------ Assignment name -> country
 
 class Namen:
     def __init__(self, karte):
         self.karte = karte
         self.exakt = {norm(n): a3 for a3, n in karte.items()}
         self.exakt.update(ALIAS)
-        # Laengere Namen zuerst, damit "Guinea" nicht in "Equatorial Guinea" anschlaegt
+        # Longer names first so that "Guinea" does not match inside "Equatorial Guinea"
         self.lang = sorted((n for n in self.exakt if len(n) >= 5), key=len, reverse=True)
 
     def eins(self, text):
@@ -206,8 +206,8 @@ def sauber(name):
 
 
 def wiki_boersen(texte, namen):
-    # texte: Dateiname -> HTML. Liefert a3 -> Liste {n, ort, f (Zahl Firmen oder None), g (Gruppe), mic}; Mehrfachzeilen
-    # (eine Boerse fuer mehrere Laender) werden jedem Land zugeordnet. Rohstoff- und Derivateboersen entfallen.
+    # texte: file name -> HTML. Returns a3 -> list {n, ort, f (number of companies or None), g (group), mic}; multiple rows
+    # (one exchange for several countries) are assigned to each country. Commodity and derivatives exchanges are dropped.
     aus = {}
     for datei in sorted(texte):
         for tab in tabellen(texte[datei]):
@@ -254,7 +254,7 @@ def wiki_boersen(texte, namen):
 
 
 def haupt(liste):
-    # Hauptboerse: die mit den meisten gelisteten Firmen, sonst die erste der Liste
+    # Main exchange: the one with the most listed companies, otherwise the first of the list
     if not liste:
         return None
     mit = [r for r in liste if r.get("f")]
@@ -262,9 +262,9 @@ def haupt(liste):
 
 
 def regionale_mitglieder_liste(html_text, namen):
-    # Listenpunkte <li>: Namen einzeln ("Togo." mit Punkt), nur solche, die genau ein Land ergeben
+    # List items <li>: names individually ("Togo." with a period), only those that yield exactly one country
     gefunden = []
-    # Nur die Liste direkt nach dem einleitenden Absatz ("serving the following ... countries:")
+    # Only the list directly after the introductory paragraph ("serving the following ... countries:")
     i = html_text.find("serving the following")
     j = html_text.find("</ul>", i) if i >= 0 else -1
     if i >= 0 and j > i:
@@ -274,7 +274,7 @@ def regionale_mitglieder_liste(html_text, namen):
         t = re.sub(r"\s+", " ", t).strip().rstrip(".")
         a3 = namen.eins(t)
         if a3 is None and len(t) > 40:
-            # Eintrag mit anhaengender Quellenangabe: der Name steht am Anfang
+            # Entry with appended source citation: the name is at the beginning
             a3 = next((namen.exakt[n] for n in namen.lang if norm(t).startswith(n + " ")), None)
         if a3 and a3 not in gefunden:
             gefunden.append(a3)
@@ -303,11 +303,11 @@ def bvmac_mitglieder(html_text):
     return []
 
 
-# ------------------------------------------------------------ Weltbank
+# ------------------------------------------------------------ World Bank
 
 def weltbank(roh_bytes):
-    # {a3: (Wert, Jahr)} aus der API-Antwort (neuester Wert je Land), ohne Aggregate (die haben kein Land mit 3-Buchstaben-Code
-    # der Karte; der Aufrufer filtert)
+    # {a3: (value, year)} from the API response (newest value per country), without aggregates (they have no country with a 3-letter code
+    # of the map; the caller filters)
     d = json.loads(roh_bytes.decode("utf-8"))
     aus = {}
     for r in d[1] if len(d) > 1 and d[1] else []:
@@ -324,22 +324,22 @@ def weltbank(roh_bytes):
     return aus
 
 
-# ------------------------------------------------------------ Zeitzone (Factbook, Hauptstadt, Standardzeit)
+# ------------------------------------------------------------ Time zone (Factbook, capital, standard time)
 
 def zeitzone_land(a3, factbook_land):
-    # Zeitzone mit Ausnahmen (TZ_AUSNAHME), sonst aus dem Factbook
+    # Time zone with exceptions (TZ_AUSNAHME), otherwise from the Factbook
     if a3 in TZ_AUSNAHME:
         return TZ_AUSNAHME[a3][0]
     return zeitzone(factbook_land)
 
 
 def zeitzone(factbook_land):
-    # "UTC+1 (6 hours ahead ...)" -> "UTC+1", "UTC+5:30", "UTC-3:30"; bei mehreren Angaben die erste
+    # "UTC+1 (6 hours ahead ...)" -> "UTC+1", "UTC+5:30", "UTC-3:30"; with several statements the first
     try:
         t = factbook_land["Government"]["Capital"]["time difference"]["text"]
     except (KeyError, TypeError):
         return None
-    # Das Factbook schreibt halbe Stunden als Dezimalzahl ("UTC+5.5", "UTC+5.75"), andere Quellen als "UTC+5:30"
+    # The Factbook writes half hours as a decimal number ("UTC+5.5", "UTC+5.75"), other sources as "UTC+5:30"
     m = re.search(r"UTC\s*([+\-−])\s*(\d{1,2})(?:([:.])(\d{1,2}))?", t or "")
     if not m:
         if re.match(r"\s*UTC\b", t or ""):

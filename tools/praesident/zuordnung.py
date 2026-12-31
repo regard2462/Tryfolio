@@ -1,6 +1,6 @@
-# Fuehrt die Zuordnungen Name -> Kuerzel zusammen: kuerzel.py (ohne Netz), suchen.py (Yahoo-Suche) und namen-hand.json
-# (von Hand geprueft, hat Vorrang). Art „etf“, wenn Yahoo den Wert als ETF fuehrt (Eckdaten oder Suchtreffer).
-# Aufruf: python -I zuordnung.py <namen.json> <suche.json> <suche-cache.json> <namen-hand.json> <yahoo-ordner> <ziel.json>
+# Merges the assignments name -> ticker: kuerzel.py (without network), suchen.py (Yahoo search) and namen-hand.json
+# (checked by hand, takes precedence). Type „etf“ if Yahoo lists the security as an ETF (key data or search match).
+# Invocation: python -I zuordnung.py <namen.json> <suche.json> <suche-cache.json> <namen-hand.json> <yahoo-ordner> <ziel.json>
 
 import json
 import os

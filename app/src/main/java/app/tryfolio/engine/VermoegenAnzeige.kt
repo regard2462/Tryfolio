@@ -2,11 +2,11 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Vermoegen
 
-// Aufteilung der Vermoegensschaetzung (5.96): Werte und Schulden getrennt, Netto nur mit eindeutigem Vorzeichen. Die
-// Rangliste zaehlt nach der Mitte der Werte minus Mitte der Schulden; eine offene Spanne zaehlt mit der Untergrenze.
+// Breakdown of the wealth estimate (5.96): assets and debts separate, net only with an unambiguous sign. The
+// ranking counts by the midpoint of the assets minus the midpoint of the debts; an open range counts with the lower bound.
 object VermoegenAnzeige {
 
-    // Spanne in Dollar; bis = null: nach oben offen.
+    // Range in dollars; bis = null: open upwards.
     data class Spanne(val von: Long, val bis: Long?)
 
     enum class Netto { OHNE_SCHULDEN, PLUS, MINUS, OFFEN }
@@ -20,7 +20,7 @@ object VermoegenAnzeige {
         val posten: Int,
     )
 
-    fun teile(v: Vermoegen.E): Teile {
+    fun partsOf(v: Vermoegen.E): Teile {
         val schulden = if (v.sv == 0L && v.sb == 0L && !v.so) null else Spanne(v.sv, if (v.so) null else v.sb)
         val nettoVon = if (v.so) null else v.av - v.sb
         val nettoBis = if (v.ao) null else v.ab - v.sv
@@ -33,7 +33,7 @@ object VermoegenAnzeige {
         return Teile(Spanne(v.av, if (v.ao) null else v.ab), schulden, nettoVon, nettoBis, fall, v.z)
     }
 
-    fun mitte(v: Vermoegen.E): Double {
+    fun middleOf(v: Vermoegen.E): Double {
         val werte = if (v.ao) v.av.toDouble() else (v.av + v.ab) / 2.0
         val schulden = when {
             v.sv == 0L && v.sb == 0L && !v.so -> 0.0

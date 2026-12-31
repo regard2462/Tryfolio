@@ -19,25 +19,25 @@ import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.max
 
-// Wischen mit Reitern ineinander (Maerkte: aeussere Reiter, darin die Reddit-Seiten der Trends):
-//  1. Richtung: Eine Geste, die schon bei den ersten Millimetern mehr senkrecht als waagerecht verlaeuft, gehoert dem
-//     senkrechten Scrollen. Solange der Finger unten ist, sind die waagerechten Pager gesperrt, ein Zittern oder eine
-//     schraege Bewegung verschiebt dann weder die innere noch die aeussere Seite.
-//  2. Uebergreifen: Eine Geste, die eine innere Seite bewegt hat, geht nie an die aeusseren Reiter weiter, auch nicht,
-//     wenn die innere Ansicht am Rand ankommt. Erst eine neue Geste, die am Rand beginnt, blaettert die aeusseren Reiter.
+// Swiping with nested tabs (markets: outer tabs, inside them the Reddit pages of the trends):
+//  1. Direction: a gesture that runs more vertically than horizontally already in the first millimeters belongs to
+//     vertical scrolling. As long as the finger is down, the horizontal pagers are locked, so a tremble or a
+//     slanted movement moves neither the inner nor the outer page.
+//  2. Overreach: a gesture that has moved an inner page never passes on to the outer tabs, not even
+//     when the inner view reaches its edge. Only a new gesture that starts at the edge pages the outer tabs.
 internal class WischRichtung {
     var senkrecht by mutableStateOf(false)
 }
 
 internal val LocalWischRichtung = staticCompositionLocalOf<WischRichtung?> { null }
 
-// Ab diesem Verhaeltnis (Weg senkrecht zu Weg waagerecht) zaehlt eine Geste als senkrecht (etwa 37 Grad zur Waagerechten)
+// From this ratio (vertical distance to horizontal distance) a gesture counts as vertical (about 37 degrees from the horizontal)
 internal const val SENKRECHT_AB = 0.75f
 
-internal fun istSenkrecht(dx: Float, dy: Float): Boolean = abs(dy) > abs(dx) * SENKRECHT_AB
+internal fun isVertical(dx: Float, dy: Float): Boolean = abs(dy) > abs(dx) * SENKRECHT_AB
 
-// Am aeusseren Behaelter der Pager: beobachtet jede Geste im Anfangsdurchlauf, ohne etwas zu verbrauchen.
-internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInput(r) {
+// On the outer container of the pagers: observes every gesture in the initial pass without consuming anything.
+internal fun Modifier.detectSwipeDirection(r: WischRichtung): Modifier = pointerInput(r) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         r.senkrecht = false
@@ -52,7 +52,7 @@ internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInpu
                 val d = c.position - start
                 if (max(abs(d.x), abs(d.y)) >= schwelle) {
                     entschieden = true
-                    r.senkrecht = istSenkrecht(d.x, d.y)
+                    r.senkrecht = isVertical(d.x, d.y)
                 }
             }
         }
@@ -60,9 +60,9 @@ internal fun Modifier.richtungErkennen(r: WischRichtung): Modifier = pointerInpu
     }
 }
 
-// An einem inneren Pager: eine Geste, die ihn bewegt hat, reicht keinen Rest (Zug oder Schwung) an aeussere Pager weiter.
+// On an inner pager: a gesture that has moved it passes no remainder (drag or fling) on to outer pagers.
 @Composable
-internal fun Modifier.innenPagerBegrenzen(): Modifier {
+internal fun Modifier.confineInnerPager(): Modifier {
     val bewegt = remember { booleanArrayOf(false) }
     val verbindung = remember {
         object : NestedScrollConnection {

@@ -53,39 +53,39 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 
-// Zentrales Ruecksetzsignal fuer alle aktiven Tippbestaetigungen in der App (0.84 B27):
-// Beim Seitenwechsel (oeffnen/schliessen) bleiben Seiten unter dem Stapel aufgebaut; ohne Ruecksetzen
-// kann eine gedrueckte oder fokussierte Tippflaeche sichtbar bleiben, bis man zurueckkehrt.
+// Central reset signal for all active tap feedbacks in the app (0.84 B27):
+// On page changes (opening/closing) pages below the stack stay composed; without a reset
+// a pressed or focused tap area can remain visible until one returns.
 internal object TippRuecksetzer {
     private val ereignis = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val signale: SharedFlow<Unit> = ereignis
 
-    fun ausloesen() {
+    fun trigger() {
         ereignis.tryEmit(Unit)
     }
 }
 
-// Tippbestaetigung der ganzen App: eine gleichmaessige, halb durchsichtige Flaeche in den Grenzen des Elements, die
-// kurz ein- und ausblendet. Keine wandernde Welle. Das Thema setzt sie als LocalIndication, damit folgt ihr jedes
-// clickable, selectable und toggleable; wer davor clip(Form) setzt, bekommt die Flaeche in dieser Form.
+// Tap feedback of the whole app: an even, semi-transparent surface within the element's bounds that
+// briefly fades in and out. No travelling ripple. The theme sets it as LocalIndication, so every
+// clickable, selectable and toggleable follows it; whoever sets clip(Form) before them gets the surface in that shape.
 
-// Farbe und Deckkraft, vom Thema gesetzt (hell: dunkle Flaeche, dunkel: helle Flaeche).
+// Color and opacity, set by the theme (light: dark surface, dark: light surface).
 data class TippFarbe(val farbe: Color, val gedrueckt: Float, val fokus: Float, val schwebend: Float)
 
 val LocalTippFarbe = staticCompositionLocalOf { TippFarbe(Color.White, 0.14f, 0.06f, 0.06f) }
 
 enum class TippForm {
-    // Ganze Flaeche des Elements
+    // The element's whole area
     RECHTECK,
-    // Textknopf ohne eigene Flaeche: abgerundetes Feld knapp um die Schrift
+    // Text button without its own surface: rounded field closely around the text
     TEXT,
-    // Symbolknopf: Kreis um die Mitte
+    // Icon button: circle around the center
     KREIS,
 }
 
-// links, rechts und voll gelten nur fuer TEXT: links und rechts sind der Abstand, den der Knopf selbst schon zwischen
-// Rand und Schrift hat; voll belegt die ganze Hoehe (grosse Schrift, zwei Zeilen). ueber gilt nur fuer RECHTECK: so weit
-// reicht die Flaeche seitlich ueber das Element hinaus.
+// links, rechts and voll apply only to TEXT: links and rechts are the distance the button itself already has between
+// edge and text; voll covers the whole height (large font, two lines). ueber applies only to RECHTECK: that far
+// the surface extends sideways beyond the element.
 data class Tippflaeche(
     val form: TippForm = TippForm.RECHTECK, val links: Dp = TIPP_TEXT_RAND, val rechts: Dp = links, val voll: Boolean = false,
     val ueber: Dp = 0.dp,
@@ -93,7 +93,7 @@ data class Tippflaeche(
     override fun create(interactionSource: InteractionSource): DelegatableNode = TippKnoten(interactionSource, form, links, rechts, voll, ueber)
 }
 
-// So weit steht die Flaeche eines Textknopfs seitlich ueber die Schrift hinaus.
+// That far the surface of a text button extends sideways beyond the text.
 val TIPP_TEXT_RAND = 10.dp
 private val TIPP_TEXT_ECKE = 10.dp
 private val TIPP_TEXT_MIN = 28.dp
@@ -103,7 +103,7 @@ private val TIPP_KREIS = 20.dp
 private const val TIPP_EIN = 60
 private const val TIPP_HALT = 70L
 private const val TIPP_AUS = 160
-// Sicherheitsfrist gegen haengende Press-Zustaende (z. B. wenn ein externes Blatt oder Link den Finger abfaengt).
+// Safety timeout against stuck press states (e.g. when an external sheet or link intercepts the finger).
 private const val TIPP_SICHER_MS = 900L
 
 private class TippKnoten(
@@ -132,11 +132,11 @@ private class TippKnoten(
                     is FocusInteraction.Unfocus -> fokus = false
                     else -> return@collect
                 }
-                wechseln()
+                switchTo()
             }
         }
         coroutineScope.launch {
-            TippRuecksetzer.signale.collect { sofortAus() }
+            TippRuecksetzer.signale.collect { switchOffImmediately() }
         }
     }
 
@@ -152,46 +152,46 @@ private class TippKnoten(
         druecke = 0; schwebt = false; fokus = false; fingerAktiv = false; ziel = 0f
     }
 
-    // Das Gedrueckt bleibt sonst haengen, wenn das Loslassen nie gemeldet wird (Tipp oeffnet ein Blatt oder eine andere
-    // Seite, der Druck wird von einem Fenster oder einer Wischgeste uebernommen). Der Zeiger selbst ist die Wahrheit:
-    // Sind alle Finger oben oder wurde die Eingabe abgebrochen, ist nichts mehr gedrueckt. Beobachtet nur, verbraucht nichts.
+    // Otherwise the pressed state sticks if the release is never reported (a tap opens a sheet or another
+    // page, the press is taken over by a window or a swipe gesture). The pointer itself is the truth:
+    // If all fingers are up or the input was cancelled, nothing is pressed any more. Only observes, consumes nothing.
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (pass != PointerEventPass.Final) return
         val aktiv = pointerEvent.changes.any { it.pressed }
         fingerAktiv = aktiv
-        if (druecke > 0 && !aktiv) loslassen()
+        if (druecke > 0 && !aktiv) letGo()
     }
 
     override fun onCancelPointerInput() {
         fingerAktiv = false
-        loslassen()
+        letGo()
     }
 
-    private suspend fun sofortAus() {
+    private suspend fun switchOffImmediately() {
         lauf?.cancel()
         lauf = null
         druecke = 0; schwebt = false; fokus = false; fingerAktiv = false; ziel = 0f
         if (deckkraft.value != 0f) deckkraft.snapTo(0f)
     }
 
-    private fun loslassen() {
+    private fun letGo() {
         if (druecke == 0 && !schwebt) return
         druecke = 0
         schwebt = false
-        wechseln()
+        switchTo()
     }
 
-    private fun wechseln() {
+    private fun switchTo() {
         val f = currentValueOf(LocalTippFarbe)
         val vorher = ziel
-        val neu = Tippmass.deckkraft(druecke > 0, fokus, schwebt, f.gedrueckt, f.fokus, f.schwebend)
+        val neu = Tippmass.pressOpacity(druecke > 0, fokus, schwebt, f.gedrueckt, f.fokus, f.schwebend)
         if (neu == vorher) return
         ziel = neu
         lauf?.cancel()
         lauf = coroutineScope.launch {
             if (neu < vorher) {
-                // Ein kurzer Tipp meldet Druecken und Loslassen fast gleichzeitig: erst ganz einblenden und kurz
-                // stehen lassen, sonst waere nichts zu sehen.
+                // A short tap reports press and release almost at the same time: first fade in fully and keep it
+                // briefly, otherwise nothing would be seen.
                 if (deckkraft.value < vorher) {
                     deckkraft.animateTo(vorher, tween(TIPP_EIN))
                     delay(TIPP_HALT)
@@ -201,7 +201,7 @@ private class TippKnoten(
                 deckkraft.animateTo(neu, tween(TIPP_EIN))
                 if (druecke > 0) {
                     delay(TIPP_SICHER_MS)
-                    if (druecke > 0 && !fingerAktiv) loslassen()
+                    if (druecke > 0 && !fingerAktiv) letGo()
                 }
             }
         }
@@ -218,22 +218,22 @@ private class TippKnoten(
                 if (u == 0f) drawRect(farbe, alpha = a) else drawRect(farbe, Offset(-u, 0f), Size(size.width + 2 * u, size.height), alpha = a)
             }
             TippForm.TEXT -> {
-                val r = Tippmass.textFlaeche(
+                val r = Tippmass.textArea(
                     size.width, size.height, links.toPx(), rechts.toPx(),
                     TIPP_TEXT_RAND.toPx(), TIPP_TEXT_MIN.toPx(), TIPP_TEXT_MAX.toPx(), if (voll) 0f else TIPP_TEXT_EINZEILIG.toPx(),
                 )
                 val ecke = TIPP_TEXT_ECKE.toPx()
                 drawRoundRect(farbe, Offset(r[0], r[1]), Size(r[2] - r[0], r[3] - r[1]), CornerRadius(ecke, ecke), alpha = a)
             }
-            TippForm.KREIS -> drawCircle(farbe, Tippmass.kreisRadius(size.width, size.height, TIPP_KREIS.toPx()), alpha = a)
+            TippForm.KREIS -> drawCircle(farbe, Tippmass.circleRadius(size.width, size.height, TIPP_KREIS.toPx()), alpha = a)
         }
     }
 }
 
-// Antippbare Schrift ohne eigene Flaeche (Link, Textknopf): Die Bestaetigung ist ein abgerundetes Feld knapp um die
-// Schrift, auch wenn die Tippflaeche selbst groesser ist. links und rechts: Abstand, den der folgende padding-Aufruf
-// zwischen Rand und Schrift legt (0.dp, wenn die Schrift am Rand der Tippflaeche steht).
-fun Modifier.textKlick(
+// Tappable text without its own surface (link, text button): the feedback is a rounded field closely around the
+// text, even if the tap area itself is larger. links and rechts: distance that the following padding call
+// puts between edge and text (0.dp if the text is at the edge of the tap area).
+fun Modifier.textClick(
     links: Dp = TIPP_TEXT_RAND, rechts: Dp = links, voll: Boolean = false,
     enabled: Boolean = true, role: Role? = null, onClickLabel: String? = null, onClick: () -> Unit,
 ): Modifier = clickable(
@@ -241,19 +241,19 @@ fun Modifier.textKlick(
     enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick,
 )
 
-// Zeile in einem seitlich eingerueckten Bereich (Spalte mit Rand, Karte, getoentes Feld): Die Bestaetigung reicht
-// seitlich ueber die Zeile hinaus bis an den Bildschirmrand oder bis an die beschnittene Form der Karte, statt als
-// Kasten zwischen den Raendern zu stehen. ueber ist der Rand des Bereichs; in beschnittenen Karten darf er groesser sein.
-fun Modifier.zeilenKlick(
+// Row in a horizontally indented area (column with margin, card, tinted field): the feedback extends
+// sideways beyond the row up to the screen edge or up to the clipped shape of the card, instead of standing as
+// a box between the margins. ueber is the margin of the area; in clipped cards it may be larger.
+fun Modifier.rowClick(
     ueber: Dp = 20.dp, enabled: Boolean = true, role: Role? = null, onClickLabel: String? = null, onClick: () -> Unit,
 ): Modifier = clickable(
     interactionSource = null, indication = Tippflaeche(ueber = ueber),
     enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick,
 )
 
-// Die drei Material-Knoepfe der App mit derselben Bestaetigung. Sie tragen die Namen der Material-Bausteine und
-// gelten im Paket ui ohne Import; Dateien ausserhalb importieren sie von hier. Die Welle von Material ist in ihnen
-// abgeschaltet, Groesse und Tippflaeche bleiben die von Material.
+// The three Material buttons of the app with the same feedback. They carry the names of the Material components and
+// apply in the package ui without import; files outside import them from here. Material's ripple is switched off
+// in them, size and tap area stay those of Material.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

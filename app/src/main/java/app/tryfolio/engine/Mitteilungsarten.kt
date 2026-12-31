@@ -5,12 +5,12 @@ import app.tryfolio.data.MITTEILUNG_WICHTIGE
 import app.tryfolio.data.Settings
 import app.tryfolio.plattform.Notifier
 
-// Gliederung der Mitteilungen in den Einstellungen: welche Arten es gibt, ob sie an sind und was ein Schalter aendert.
+// Structure of the notifications in the settings: which types exist, whether they are on and what a switch changes.
 object Mitteilungsarten {
     enum class Art { DEPOT, ALARME, RUECKBLICK, NEWS, COPY, WELT, UPDATES }
 
-    // Alle Arten in fester Reihenfolge; Updates nur, wenn die App sich aktualisieren kann.
-    fun arten(aktualisierbar: Boolean): List<Art> =
+    // All types in fixed order; updates only if the app can update itself.
+    fun kindsOf(aktualisierbar: Boolean): List<Art> =
         Art.values().filter { it != Art.UPDATES || aktualisierbar }
 
     fun an(s: Settings, art: Art): Boolean = when (art) {
@@ -23,8 +23,8 @@ object Mitteilungsarten {
         Art.UPDATES -> s.updateHinweis
     }
 
-    // Schalter umlegen. Rueckblick aus laesst die Rueckblicke selbst an, News merken sich die Stufe.
-    fun setzen(s: Settings, art: Art, an: Boolean): Settings = when (art) {
+    // Toggle the switch. Turning off the review leaves the reviews themselves on, News remember the level.
+    fun setTo(s: Settings, art: Art, an: Boolean): Settings = when (art) {
         Art.DEPOT -> s.copy(mitteilungDepot = an)
         Art.ALARME -> s.copy(mitteilungAlarme = an)
         Art.COPY -> s.copy(mitteilungCopy = an)
@@ -42,15 +42,15 @@ object Mitteilungsarten {
             } else s
     }
 
-    // Stelle der Ueberschrift „Glocken“ in der Liste der Seite Mitteilungen: davor stehen Kopf, Hauptschalter und
-    // je Art eine Zeile.
-    fun glockenStelle(arten: Int): Int = 2 + arten
+    // Position of the heading „Glocken“ in the list of the Mitteilungen page: before it are header, main switch and
+    // one row per type.
+    fun bellSlot(arten: Int): Int = 2 + arten
 
-    // Wie viele der Arten sind an.
-    fun aktiv(s: Settings, aktualisierbar: Boolean): Int = arten(aktualisierbar).count { an(s, it) }
+    // How many of the types are on.
+    fun activeOnes(s: Settings, aktualisierbar: Boolean): Int = kindsOf(aktualisierbar).count { an(s, it) }
 
-    // Kanaele, die der Notifier unterdrueckt (Rueckblick, News und Updates prueft AppState selbst).
-    fun gesperrteKanaele(s: Settings): Set<String> = buildSet {
+    // Channels that the notifier suppresses (AppState checks review, News and updates itself).
+    fun blockedChannels(s: Settings): Set<String> = buildSet {
         if (!s.mitteilungDepot) {
             add(Notifier.CHANNEL_TRADES)
             add(Notifier.CHANNEL_CASH)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Tryfolio</string>
-    <!-- Widgets (seit 4.6); die Texte im Widget selbst kommen aus der App in ihrer Sprache -->
+    <!-- Widgets (since 4.6); the texts inside the widget come from the app in its language -->
     <string name="widget_depot_name">Depot</string>
     <string name="widget_werte_name">Werte</string>
     <string name="widget_depot_beschreibung">Wert des Depots und Tagesänderung</string>
@@ -86,7 +86,7 @@
     <string name="widget_haeuser_beschreibung">Die drei Analystenhäuser mit dem höchsten Trefferanteil</string>
     <string name="widget_globus_west">Nach Westen drehen</string>
     <string name="widget_globus_ost">Nach Osten drehen</string>
-    <!-- Namen und Beschreibungen der Widgets zu den Abschnitten (0.77) -->
+    <!-- Names and descriptions of the widgets for the sections (0.77) -->
     <string name="widget_konvergenz_name">Konvergenz</string>
     <string name="widget_konvergenz_beschreibung">Aktien, bei denen Insider, Kongress und Fonds zugleich kaufen</string>
     <string name="widget_insiderselten_name">Seltene Insiderkäufe</string>

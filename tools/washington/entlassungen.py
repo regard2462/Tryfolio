@@ -1,6 +1,6 @@
-# Entlassungsmeldungen nach dem WARN Act je Firma aus dem Katalog, seit zwei Jahren.
-# Quelle: WARN Feed (https://github.com/APVentureEngine/warn-act-notices), CC BY 4.0, gesammelt aus den Listen der
-# Arbeitsbehoerden der Bundesstaaten. Die App ergaenzt Texas live ueber data.texas.gov.
+# Layoff notices under the WARN Act per company from the catalog, for the last two years.
+# Source: WARN Feed (https://github.com/APVentureEngine/warn-act-notices), CC BY 4.0, collected from the lists of the
+# state labor agencies. The app supplements Texas live via data.texas.gov.
 #
 #   python entlassungen.py <katalog.json> <ziel.json>
 import csv
@@ -17,7 +17,7 @@ KENNUNG = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 
 
 def art(typ):
-    # S: Schliessung, A: Abbau; leer, wenn der Staat keine Art nennt
+    # S: closure, A: layoff; empty if the state names no type
     t = typ.lower()
     if "clos" in t or "shut" in t or t in ("cl", "plant"):
         return "S"
@@ -29,7 +29,7 @@ def art(typ):
 def main():
     katalog, ziel = sys.argv[1], sys.argv[2]
     heute = datetime.date.today()
-    # Zwei Jahre zurueck: zwoelf Monate fuer die Kernzeile, dazu der Verlauf je Quartal
+    # Two years back: twelve months for the core line, plus the history per quarter
     ab = f"{heute.year - 2}-{heute.month:02d}-01"
     idx = index_aufbauen(katalog_us(katalog))
     text = urllib.request.urlopen(urllib.request.Request(QUELLE, headers=KENNUNG), timeout=600).read().decode("utf-8", "replace").replace(chr(0), "")
@@ -41,7 +41,7 @@ def main():
         if datum > heute.isoformat():
             continue
         neueste = max(neueste, datum)
-        # Nur der gemeldete Name: der vereinheitlichte Name ordnet etwa Abfueller der Marke zu
+        # Only the reported name: the unified name assigns, for example, bottlers to the brand
         symbole = treffer(z.get("company") or "", idx)
         if not symbole:
             continue

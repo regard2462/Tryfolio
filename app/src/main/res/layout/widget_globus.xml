@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget „Globus“ (0.69, siehe Widgets.kt): das Bild fuellt das ganze Widget, Hinweis und Stand liegen darauf -->
+<!-- Widget „Globus“ (0.69, see Widgets.kt): the image fills the whole widget, note and data date lie on top of it -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wurzel"
     android:layout_width="match_parent"
@@ -13,8 +13,8 @@
         android:importantForAccessibility="no"
         android:scaleType="fitCenter"
         android:src="@drawable/widget_globus_vorschau" />
-    <!-- Wischbarer Stapel (0.77, ab Android 12): jede Ansicht dreht 30 Grad weiter. Er ist um ein Neuntel groesser als
-         das Widget und nach oben rechts hinausgeschoben, damit die vorderste Ansicht das Widget genau fuellt -->
+    <!-- Swipeable stack (0.77, from Android 12): each view rotates 30 degrees further. It is one ninth larger than
+         the widget and pushed out toward the top right so that the front view fills the widget exactly -->
     <StackView
         android:id="@+id/globus_stapel"
         android:layout_width="match_parent"

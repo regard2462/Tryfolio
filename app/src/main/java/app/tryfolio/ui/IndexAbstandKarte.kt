@@ -38,26 +38,26 @@ import kotlinx.coroutines.withContext
 import java.time.YearMonth
 import kotlin.math.abs
 
-// Abstand zum Index (0.78): was US-Indexfonds der SEC je Geschaeftsjahr melden (engine/IndexAbstand.kt). Auf der Seite
-// eines US-ETF die Kernzahl mit Balken je Jahr und dem Vergleich mit den Kosten, im Werkzeug „Markt schlagen“ die
-// Verteilung ueber alle Indexfonds.
+// Distance to the index (0.78): what US index funds of the SEC report per fiscal year (engine/IndexAbstand.kt). On the page
+// of a US ETF the core figure with bars per year and the comparison with the costs, in the „Markt schlagen“ (Beat the market) tool the
+// distribution over all index funds.
 
 private fun at(key: String, vararg w: String): String = AbstandTexte.text(I18n.lang == Lang.DE, key, w.toList())
 
-// Prozentpunkte mit Vorzeichen, zwei Nachkommastellen
-private fun punkte(v: Double): String = (if (v > 0.004) "+" else if (v < -0.004) "−" else "") + Fmt.num(abs(v), 2)
+// Percentage points with sign, two decimals
+private fun pointsOf(v: Double): String = (if (v > 0.004) "+" else if (v < -0.004) "−" else "") + Fmt.num(abs(v), 2)
 
-// Die Datei einmal gelesen, gilt fuer alle Seiten
+// The file read once, valid for all pages
 internal object AbstandLader {
     @Volatile private var stand: IndexAbstand.Datei? = null
     @Volatile private var versucht = false
 
-    fun gespeichert(): IndexAbstand.Datei? = stand
+    fun storedValue(): IndexAbstand.Datei? = stand
 
-    suspend fun laden(): IndexAbstand.Datei? {
+    suspend fun loadFrom(): IndexAbstand.Datei? {
         if (versucht) return stand
         val d = withContext(Dispatchers.Default) {
-            runCatching { IndexAbstand.lesen(app.tryfolio.market.Daten.text(IndexAbstand.DATEI)) }.getOrNull()
+            runCatching { IndexAbstand.readFrom(app.tryfolio.market.Daten.text(IndexAbstand.DATEI)) }.getOrNull()
         }
         stand = d
         versucht = true
@@ -65,47 +65,47 @@ internal object AbstandLader {
     }
 }
 
-// Abschnitt auf der Seite eines ETF. Ohne Meldung zu diesem Kuerzel bleibt er weg.
+// Section on the page of an ETF. Without a filing for this ticker it is omitted.
 @Composable
-internal fun EtfAbstandKarte(state: AppState, symbol: String) {
-    var datei by remember { mutableStateOf(AbstandLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = AbstandLader.laden() }
+internal fun EtfGapCard(state: AppState, symbol: String) {
+    var datei by remember { mutableStateOf(AbstandLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = AbstandLader.loadFrom() }
     val d = datei ?: return
-    val f = remember(d, symbol) { IndexAbstand.fuer(d, symbol) } ?: return
-    val kern = remember(f) { IndexAbstand.kern(f) }
-    val voll = remember(d) { IndexAbstand.vollesJahr(d) }
+    val f = remember(d, symbol) { IndexAbstand.forItem(d, symbol) } ?: return
+    val kern = remember(f) { IndexAbstand.coreOf(f) }
+    val voll = remember(d) { IndexAbstand.fullYearDistribution(d) }
     var ter by remember(symbol) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(symbol) { ter = runCatching { state.etfBestand(symbol)?.ter }.getOrNull() }
+    LaunchedEffect(symbol) { ter = runCatching { state.etfHoldings(symbol)?.ter }.getOrNull() }
     var info by remember { mutableStateOf(false) }
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    fun farbe(v: Double) = if (v < -0.004) signal.down else if (v > 0.004) signal.up else grau
+    fun colorFor(v: Double) = if (v < -0.004) signal.down else if (v > 0.004) signal.up else grau
 
-    QuellenMelden(QuelleLink(at("quelle"), IndexAbstand.ADRESSE))
+    ReportSources(QuelleLink(at("quelle"), IndexAbstand.ADRESSE))
     SectionHeader(at("titel"), onClick = { info = true })
     Column(Modifier.fillMaxWidth().clickable { info = true }.padding(horizontal = 20.dp)) {
-        Text(at("kern", punkte(kern.mittel)), style = MaterialTheme.typography.headlineSmall, color = farbe(kern.mittel), maxLines = 1, softWrap = false)
+        Text(at("kern", pointsOf(kern.mittel)), style = MaterialTheme.typography.headlineSmall, color = colorFor(kern.mittel), maxLines = 1, softWrap = false)
         Text(
             if (kern.jahre > 1) at("kern.unter", kern.von.toString(), kern.bis.toString()) else at("kern.unter.ein", kern.bis.toString()),
             style = MaterialTheme.typography.bodySmall, color = grau,
         )
     }
-    if (f.jahre.size > 1) AbstandBalken(f.jahre.map { it.jahr to it.nach }, at("balken"), ::farbe)
-    kern.mittelVor?.let { KeyValueRow(at("vor"), at("punkte", punkte(it))) }
+    if (f.jahre.size > 1) GapBars(f.jahre.map { it.jahr to it.nach }, at("balken"), ::colorFor)
+    kern.mittelVor?.let { KeyValueRow(at("vor"), at("punkte", pointsOf(it))) }
     kern.kosten?.let { KeyValueRow(at("kosten"), at("punkte", Fmt.num(it, 2))) }
     ter?.takeIf { it > 0 }?.let { KeyValueRow(at("ter"), Fmt.pct(it, 2)) }
-    KeyValueRow(at("median", voll.jahr.toString()), at("punkte", punkte(voll.median)))
+    KeyValueRow(at("median", voll.jahr.toString()), at("punkte", pointsOf(voll.median)))
     if (info) {
         val letztes = Fmt.monthShortYear(YearMonth.of(kern.bis, f.monat))
-        val stand = Alter.tag(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
-        MarktInfoBlatt(at("titel"), at("info", letztes, f.name, stand)) { info = false }
+        val stand = Alter.dayOf(d.stand)?.let { Fmt.date(it * 86_400_000L) } ?: d.stand
+        MarketInfoSheet(at("titel"), at("info", letztes, f.name, stand)) { info = false }
     }
 }
 
-// Balken je Geschaeftsjahr mit dem Wert am Balken und dem Jahr darunter. Der Massstab richtet sich nach dem groessten
-// Betrag; ein einzelner Ausreisser (mehr als das Sechsfache des mittleren Betrags) wird gekappt und traegt seinen Wert.
+// Bar per fiscal year with the value at the bar and the year below. The scale follows the largest
+// amount; a single outlier (more than six times the mean amount) is capped and carries its value.
 @Composable
-private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, farbeFuer: (Double) -> Color) {
+private fun GapBars(reihe: List<Pair<Int, Double>>, beschreibung: String, farbeFuer: (Double) -> Color) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val linie = MaterialTheme.colorScheme.outlineVariant
@@ -116,7 +116,7 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
         Canvas(Modifier.fillMaxWidth().height(128.dp).padding(top = 4.dp).semantics { contentDescription = beschreibung }) {
             val d = density
             val n = reihe.size
-            val rand = 14f * d // Platz fuer den Wert ueber und unter dem Balken
+            val rand = 14f * d // Room for the value above and below the bar
             val unten = 16f * d
             val betraege = reihe.map { abs(it.second) }.sorted()
             val kappe = maxOf(betraege[betraege.size / 2] * 6.0, 0.05)
@@ -131,8 +131,8 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
             val jahrStil = TextStyle(fontSize = 10.sp, color = grau)
             val wertStil = TextStyle(fontSize = 10.sp, color = schrift)
             drawLine(linie, Offset(0f, y0), Offset(size.width, y0), strokeWidth = 1f * d)
-            // Werte nur, wenn der breiteste in seine Spalte passt
-            val werte = reihe.map { messer.measure(punkte(it.second), wertStil, maxLines = 1, softWrap = false) }
+            // Values only if the widest fits into its column
+            val werte = reihe.map { messer.measure(pointsOf(it.second), wertStil, maxLines = 1, softWrap = false) }
             val mitWert = werte.maxOf { it.size.width } <= breite - 2f * d
             for (i in 0 until n) {
                 val (jahr, v) = reihe[i]
@@ -157,38 +157,38 @@ private fun AbstandBalken(reihe: List<Pair<Int, Double>>, beschreibung: String, 
     }
 }
 
-// Baustein im Werkzeug „Markt schlagen“: Anteil der Indexfonds hinter ihrem Index und die Verteilung des Abstands
-// im juengsten vollstaendigen Jahr. Ohne Datei bleibt er weg.
+// Block in the „Markt schlagen“ tool: share of index funds behind their index and the distribution of the distance
+// in the latest complete year. Without the file it is omitted.
 @Composable
-internal fun IndexAbstandBaustein() {
-    var datei by remember { mutableStateOf(AbstandLader.gespeichert()) }
-    LaunchedEffect(Unit) { if (datei == null) datei = AbstandLader.laden() }
+internal fun IndexGapBlock() {
+    var datei by remember { mutableStateOf(AbstandLader.storedValue()) }
+    LaunchedEffect(Unit) { if (datei == null) datei = AbstandLader.loadFrom() }
     val d = datei ?: return
-    val v = remember(d) { IndexAbstand.vollesJahr(d) }
-    val anteil = remember(d, v) { IndexAbstand.anteilDahinter(d, v) }
+    val v = remember(d) { IndexAbstand.fullYearDistribution(d) }
+    val anteil = remember(d, v) { IndexAbstand.shareBehind(d, v) }
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
         Text(at("tool.titel"), style = MaterialTheme.typography.titleSmall)
         Text(Fmt.pct(anteil * 100, 0), style = MaterialTheme.typography.headlineSmall, color = signal.down, maxLines = 1, softWrap = false)
         Text(
-            at("tool.satz", v.jahr.toString(), Fmt.num(v.anzahl.toDouble(), 0), punkte(v.median), v.medianVor?.let { punkte(it) } ?: "0"),
+            at("tool.satz", v.jahr.toString(), Fmt.num(v.anzahl.toDouble(), 0), pointsOf(v.median), v.medianVor?.let { pointsOf(it) } ?: "0"),
             style = MaterialTheme.typography.bodySmall, color = grau,
         )
         Spacer(Modifier.height(10.dp))
-        AbstandVerteilung(d.grenzen, v, signal.down, Kategorie.blau)
+        GapDistribution(d.grenzen, v, signal.down, Kategorie.blau)
         Text(at("tool.achse"), style = MaterialTheme.typography.labelSmall, color = grau)
     }
-    Trennlinie()
+    SeparatorLine()
 }
 
-// Quelle fuer den Anhang des Werkzeugs; null ohne Datei
-internal fun indexAbstandQuelle(): QuelleLink? = AbstandLader.gespeichert()?.let { QuelleLink(at("quelle"), IndexAbstand.ADRESSE) }
+// Source for the tool's appendix; null without the file
+internal fun indexGapSource(): QuelleLink? = AbstandLader.storedValue()?.let { QuelleLink(at("quelle"), IndexAbstand.ADRESSE) }
 
-// Saeulen je Klasse des Abstands, Anteil der Fonds ueber der Saeule, die Klassengrenzen an den Saeulenkanten darunter.
-// Klassen unter null in der Farbe „dahinter“, die uebrigen in der Bezugsfarbe.
+// Columns per class of the distance, share of funds above the column, the class boundaries at the column edges below.
+// Classes below zero in the „behind“ color, the others in the reference color.
 @Composable
-private fun AbstandVerteilung(grenzen: List<Double>, v: IndexAbstand.Verteilung, dahinter: Color, davor: Color) {
+private fun GapDistribution(grenzen: List<Double>, v: IndexAbstand.Verteilung, dahinter: Color, davor: Color) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val schrift = MaterialTheme.colorScheme.onSurface

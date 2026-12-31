@@ -2,12 +2,12 @@ package app.tryfolio.engine
 
 import app.tryfolio.i18n.Runde2Texte
 
-// Angaben zu Analystenwerten Dritter (Kursziele, Stufen, Verteilung): Datenanbieter, Zahl der Analysten oder Haeuser und
-// Stand. Was die Quelle nicht liefert, entfaellt.
+// Attribution for analyst values of third parties (price targets, ratings, distribution): data provider, number of analysts or houses and
+// status. What the source does not deliver is omitted.
 object AnalystenNennung {
     const val ANBIETER = "Yahoo Finance"
 
-    // anzahl 0 = unbekannt, stand 0 = unbekannt; haeuser: Zahl zaehlt Haeuser statt Analysten.
+    // anzahl 0 = unknown, stand 0 = unknown; haeuser: the number counts houses instead of analysts.
     fun zeile(deutsch: Boolean, anzahl: Int, haeuser: Boolean, stand: Long, datum: (Long) -> String): String {
         val teile = ArrayList<String>()
         teile += Runde2Texte.text(deutsch, "an.q.quelle", ANBIETER)

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Widget-Auswahl: echte Vorschaubilder statt handgebauter Layouts, einzigartige Widgets oben, Tabellen unten.
+// Widget selection: real preview images instead of hand-built layouts, unique widgets at the top, tables at the bottom.
 class Fassung078WidgetAuswahlTest {
 
     private val res = listOf("src/main/res", "../app/src/main/res").map { File(it) }.first { it.exists() }
@@ -15,7 +15,7 @@ class Fassung078WidgetAuswahlTest {
 
     private val infos = File(res, "xml").listFiles { f -> f.name.startsWith("widget_") && f.name.endsWith("_info.xml") }!!.sortedBy { it.name }
 
-    // Feste Reihenfolge der Empfaenger im Manifest (Klassen ohne "Widget")
+    // Fixed order of the receivers in the manifest (classes without "Widget")
     private val reihenfolge = listOf(
         "Stimmung", "Durchbrueche", "Fruehwarnung", "Globus", "Heatmap", "Blasen", "Marktphase", "Crashtest", "Ausblick", "Konvergenz", "Volatilitaet",
         "Trends", "Streuung", "Performance", "Depotcheck", "Umschichten", "Sektoren", "KongressFlow", "Themen", "Prognose", "Depot",
@@ -25,18 +25,18 @@ class Fassung078WidgetAuswahlTest {
     )
 
     @Test
-    fun siebenundvierzigInfoDateien() {
+    fun fortySevenWidgetInfoFiles() {
         assertEquals(47, infos.size)
     }
 
     @Test
-    fun keineInfoDateiHatEinVorschauLayout() {
+    fun noInfoFileHasPreviewLayout() {
         infos.forEach { assertFalse("previewLayout in ${it.name}", it.readText().contains("previewLayout")) }
         assertEquals(0, File(res, "layout").listFiles { f -> f.name.startsWith("widget_vorschau_") }!!.size)
     }
 
     @Test
-    fun jedeInfoDateiHatEinBildInBeidenSprachen() {
+    fun everyInfoFileHasImageInBothLanguages() {
         val bilder = Regex("android:previewImage=\"@drawable/(\\w+)\"")
         val namen = infos.map { f ->
             val m = bilder.find(f.readText())
@@ -51,17 +51,17 @@ class Fassung078WidgetAuswahlTest {
     }
 
     @Test
-    fun manifestReihenfolge() {
+    fun manifestOrder() {
         val klassen = Regex("android:name=\"\\.plattform\\.(\\w+)Widget\"").findAll(manifest.readText()).map { it.groupValues[1] }.toList()
         assertEquals(reihenfolge, klassen)
-        // Erste drei: Stimmung, Durchbrueche, Fruehwarnung; Listen und Tabellen am Ende
+        // First three: mood, breakthroughs, early warning; lists and tables at the end
         assertEquals(listOf("Stimmung", "Durchbrueche", "Fruehwarnung"), klassen.take(3))
         assertEquals("News", klassen.last())
     }
 
     @Test
-    fun anlegbarFolgtDerReihenfolgeUndBleibtVollstaendig() {
-        // Dieselbe Reihenfolge wie im Manifest (ohne Einzelwert, Top & Flop und Schnellzugriff, die keine Kategorie sind)
+    fun addableWidgetsFollowOrderAndStayComplete() {
+        // The same order as in the manifest (without single value, top & flop and quick access, which are not categories)
         val ohne = setOf("Einzelwert", "Mover", "Schnell")
         val erwartet = reihenfolge.filter { it !in ohne }.map { it.lowercase().let { k -> if (k == "vorschlagsdepot") "vorschlag" else if (k == "insidersimulator") "insidersim" else k } }
         assertEquals(erwartet, WidgetKarten.ANLEGBAR)

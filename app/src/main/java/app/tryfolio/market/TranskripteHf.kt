@@ -8,35 +8,35 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Transkripte der Telefonkonferenzen aus dem Datensatz defeatbeta/yahoo-finance-data (Hugging Face, Lizenz ODC-By, Texte von Yahoo
-// Finance, laut Yahoo nur zum persoenlichen Gebrauch). Sie liegen nicht in der App: der Nutzer importiert die Datei
-// (TranskriptPaket), die App legt je Wert eine Datei im App-Speicher ab: transkripte/<KUERZEL>.json.gz, ohne Satzzeichen im Kuerzel
-// (BRK-B und BRK.B lesen beide BRKB.json.gz). Die App schreibt sie beim Import der Datei des Nutzers (engine/ImportTranskriptHf.kt; Bezugsstueck tools/transkripte/hf_bauen.py).
-// Gelesen wird nur die Datei des gefragten Werts. Inhalt: {"s":Kuerzel,"t":[{"d":Tag der Konferenz,"j":Geschaeftsjahr,"q":Quartal,
-// "p":[[Sprecher,Text,Rolle (nur falls vorhanden)],...]}]}, das juengste Quartal zuerst. Die Datei transkripte/stand.txt nennt den
-// Tag des juengsten Eintrags im Datensatz, juengere Protokolle kommen weiter von der SEC (Transkripte.waehlen). Ohne Paket liefert
-// die Quelle nichts und die SEC-Anlage gilt wie bisher.
+// Transcripts of earnings calls from the dataset defeatbeta/yahoo-finance-data (Hugging Face, licence ODC-By, texts from Yahoo
+// Finance, according to Yahoo for personal use only). They are not in the app: the user imports the file
+// (TranskriptPaket), the app stores one file per security in the app storage: transkripte/<KUERZEL>.json.gz, without punctuation in the ticker
+// (BRK-B and BRK.B both read BRKB.json.gz). The app writes them when importing the user's file (engine/ImportTranskriptHf.kt; reference tools/transkripte/hf_bauen.py).
+// Only the file of the requested security is read. Content: {"s":Kuerzel,"t":[{"d":Tag der Konferenz,"j":Geschaeftsjahr,"q":Quartal,
+// "p":[[Sprecher,Text,Rolle (nur falls vorhanden)],...]}]}, the latest quarter first. The file transkripte/stand.txt names the
+// day of the latest entry in the dataset, newer transcripts still come from the SEC (Transkripte.waehlen). Without a package the source
+// delivers nothing and the SEC exhibit applies as before.
 object TranskripteHf {
     const val QUELLE = "hf"
     private const val ORDNER = "transkripte/"
 
     class Eintrag(val datum: String, val jahr: Int, val quartal: Int, val absaetze: List<Transkripte.Absatz>) {
-        fun protokoll() = Transkripte.Protokoll(datum, absaetze, QUELLE)
+        fun toTranscript() = Transkripte.Protokoll(datum, absaetze, QUELLE)
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private val OPERATOR_FRAGEN = Regex("(?i)(question-and-answer|question and answer|q\\s?&\\s?a|first question|take (your|our) questions|open (up )?the (line|call)|for questions|questions? from)")
 
-    // Name der Datei zum Kuerzel: Grossbuchstaben und Ziffern, alles andere entfaellt
-    internal fun schluessel(symbol: String): String = symbol.uppercase().filter { it.isLetterOrDigit() }
+    // Name of the file for the ticker: capital letters and digits, everything else is dropped
+    internal fun keyOf(symbol: String): String = symbol.uppercase().filter { it.isLetterOrDigit() }
 
-    internal fun entpacken(bytes: ByteArray): String = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }.decodeToString()
+    internal fun unwrapData(bytes: ByteArray): String = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }.decodeToString()
 
-    // Abschnitt je Absatz: Fragerunde ab dem Absatz nach der Ankuendigung des Operators, sobald schon jemand anderes gesprochen hat
+    // Section per paragraph: Q&A from the paragraph after the operator's announcement, once someone else has already spoken
     internal class Zeile(val sprecher: String, val text: String, val rolle: String = "")
 
-    internal fun absaetze(roh: List<Zeile>): List<Transkripte.Absatz> {
+    internal fun paragraphsOf(roh: List<Zeile>): List<Transkripte.Absatz> {
         val aus = ArrayList<Transkripte.Absatz>(roh.size)
         var teil = Transkripte.Teil.VORBEREITET
         var jemand = false
@@ -52,39 +52,39 @@ object TranskripteHf {
         return aus
     }
 
-    // Eintraege aus dem Inhalt einer Wertdatei (entpackter Text); ungueltige Eintraege entfallen
-    fun lesen(text: String): List<Eintrag> = runCatching {
+    // Entries from the content of a security file (decompressed text); invalid entries are dropped
+    fun readFrom(text: String): List<Eintrag> = runCatching {
         json.parseToJsonElement(text).jsonObject["t"]!!.jsonArray.mapNotNull { e ->
             runCatching {
                 val o = e.jsonObject
                 val roh = o["p"]!!.jsonArray.map { p -> Zeile(p.jsonArray[0].jsonPrimitive.content, p.jsonArray[1].jsonPrimitive.content, p.jsonArray.getOrNull(2)?.jsonPrimitive?.content.orEmpty()) }
-                Eintrag(o["d"]!!.jsonPrimitive.content, o["j"]?.jsonPrimitive?.int ?: 0, o["q"]?.jsonPrimitive?.int ?: 0, absaetze(roh))
+                Eintrag(o["d"]!!.jsonPrimitive.content, o["j"]?.jsonPrimitive?.int ?: 0, o["q"]?.jsonPrimitive?.int ?: 0, paragraphsOf(roh))
                     .takeIf { it.absaetze.isNotEmpty() }
             }.getOrNull()
         }.sortedByDescending { it.datum }
     }.getOrDefault(emptyList())
 
     class Quelle(private val leser: (String) -> ByteArray?) : Transkripte.TranskriptQuelle {
-        fun alle(symbol: String): List<Eintrag> {
-            val k = schluessel(symbol)
+        fun allOf(symbol: String): List<Eintrag> {
+            val k = keyOf(symbol)
             if (k.isEmpty()) return emptyList()
             val bytes = runCatching { leser(ORDNER + k + ".json.gz") }.getOrNull() ?: return emptyList()
-            return runCatching { TranskripteHf.lesen(entpacken(bytes)) }.getOrDefault(emptyList())
+            return runCatching { TranskripteHf.readFrom(unwrapData(bytes)) }.getOrDefault(emptyList())
         }
 
-        override suspend fun lesen(symbol: String): Transkripte.Protokoll? = alle(symbol).firstOrNull()?.protokoll()
+        override suspend fun readFrom(symbol: String): Transkripte.Protokoll? = allOf(symbol).firstOrNull()?.toTranscript()
 
-        // Tag des juengsten Eintrags im Datensatz (JJJJ-MM-TT), leer ohne Paket
-        fun stand(): String = runCatching { leser(ORDNER + "stand.txt")?.decodeToString()?.trim().orEmpty() }.getOrDefault("")
+        // Day of the latest entry in the dataset (JJJJ-MM-TT), empty without a package
+        fun stateOf(): String = runCatching { leser(ORDNER + "stand.txt")?.decodeToString()?.trim().orEmpty() }.getOrDefault("")
     }
 
-    val quelle: Quelle by lazy { Quelle { name -> TranskriptPaket.datei(name.removePrefix(ORDNER)) } }
+    val quelle: Quelle by lazy { Quelle { name -> TranskriptPaket.fileOf(name.removePrefix(ORDNER)) } }
 
-    // Meldet die Quelle bei den weiteren Quellen an (mehrfacher Aufruf schadet nicht)
-    fun anmelden() {
+    // Registers the source with the further sources (calling it several times does no harm)
+    fun signIn() {
         if (Transkripte.weitereQuellen.none { it === quelle }) Transkripte.weitereQuellen.add(quelle)
     }
 
-    // Stand fuer die Quellenangabe im Blatt, leer ohne Paket
-    fun stand(): String = quelle.stand()
+    // State for the source credit in the sheet, empty without a package
+    fun stateOf(): String = quelle.stateOf()
 }

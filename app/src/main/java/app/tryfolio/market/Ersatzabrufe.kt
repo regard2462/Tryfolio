@@ -14,14 +14,14 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 
-// Abrufe der Ersatzquellen (seit 5.92, Rechenteil in engine/Ersatzquellen.kt): CAPE von shillerdata.com, Margin-
-// Kredite und Monatsreihen von FRED, Lieferketten-Index der New York Fed, Erwaehnungen auf Hacker News und Mastodon
-// und neuere Senatsmeldungen ueber einen offenen Spiegel. Alle Abrufe laufen mit einer gewoehnlichen Chrome-Kennung,
-// ohne etwas ueber die Person. Was nicht antwortet, behaelt den letzten Stand.
+// Fetches of the fallback sources (since 5.92, computation part in engine/Ersatzquellen.kt): CAPE from shillerdata.com, margin
+// debt and monthly series from FRED, supply chain index of the New York Fed, mentions on Hacker News and Mastodon
+// and newer Senate reports via an open mirror. All fetches run with an ordinary Chrome identifier,
+// without anything about the person. Whatever does not answer keeps the last state.
 class Ersatzabrufe(private val api: MarketApi) {
 
     companion object {
-        // Kennung aller Abrufe der App (seit 0.69 die Chrome-Kennung wie bei Yahoo), nichts ueber die Person.
+        // Identifier of all fetches of the app (since 0.69 the Chrome identifier as with Yahoo), nothing about the person.
         val KENNUNG: String get() = MarketApi.BROWSER_UA
     }
 
@@ -32,16 +32,16 @@ class Ersatzabrufe(private val api: MarketApi) {
         @Volatile var stand: Pair<Long, T>? = null
     }
 
-    // Monatliche Daten: ein bis drei Tage reichen.
+    // Monthly data: one to three days are enough.
     private val cape = Speicher<Ersatzquellen.Cape?>(3 * 86_400_000L)
-    // FRED-Reihen (Margin, Fracht, Bahn, Halbleiter) bleiben nicht im Speicher: Die Bedingungen von FRED verbieten es.
-    // Nur der GSCPI der New York Fed wird zwoelf Stunden gehalten.
+    // FRED series (margin, freight, rail, semiconductors) do not stay in storage: FRED's terms forbid it.
+    // Only the New York Fed's GSCPI is kept for twelve hours.
     private val gscpi = Speicher<Ersatzquellen.Signal?>(12 * 3_600_000L)
     private val netz = ConcurrentHashMap<String, Pair<Long, Netz?>>()
     private val netzSperre = Mutex()
 
-    // Gespeicherten Stand nehmen, solange er frisch ist; sonst laden. Ein leeres Ergebnis behaelt den letzten Stand.
-    private suspend fun <T> holen(s: Speicher<T>, neu: Boolean, leer: (T) -> Boolean, laden: suspend () -> T): T? = s.sperre.withLock {
+    // Take the stored state as long as it is fresh; otherwise load. An empty result keeps the last state.
+    private suspend fun <T> fetchOrGet(s: Speicher<T>, neu: Boolean, leer: (T) -> Boolean, laden: suspend () -> T): T? = s.sperre.withLock {
         val now = System.currentTimeMillis()
         s.stand?.takeIf { !neu && now - it.first < s.dauer }?.let { return@withLock it.second }
         val wert = runCatching { laden() }.getOrNull()
@@ -50,50 +50,50 @@ class Ersatzabrufe(private val api: MarketApi) {
 
     private fun heute() = LocalDate.now(ZoneOffset.UTC)
 
-    private suspend fun fred(reihe: String, von: LocalDate): List<Pair<Long, Double>> =
-        FredAbruf.geteilt(Ersatzquellen.fredAdresse(reihe, von)) {
-            api.anfrage(Ersatzquellen.fredAdresse(reihe, von), kopf + ("Accept" to "text/csv")).takeIf { it.ok }?.text
-                ?.let(Fruehindikatoren::fredLesen).orEmpty()
+    private suspend fun fredAnnualSeries(reihe: String, von: LocalDate): List<Pair<Long, Double>> =
+        FredAbruf.geteilt(Ersatzquellen.fredUrl(reihe, von)) {
+            api.buildRequest(Ersatzquellen.fredUrl(reihe, von), kopf + ("Accept" to "text/csv")).takeIf { it.ok }?.text
+                ?.let(Fruehindikatoren::parseFredSeries).orEmpty()
         }
 
-    // Shiller-KGV: erst die Seite, dann die verlinkte Datei (gut 1,5 MB).
-    suspend fun cape(neu: Boolean = false): Ersatzquellen.Cape? = holen(cape, neu, { it == null }) {
-        val seite = api.anfrage(Ersatzquellen.SHILLER_SEITE, kopf + ("Accept" to "text/html"), max = 2_000_000).takeIf { it.ok }?.text ?: return@holen null
-        val link = Ersatzquellen.shillerLink(seite) ?: Quellen.unerwartet("uswirtschaft", "shiller link")
-        val bytes = api.datei(link, 8_000_000, kopf) ?: return@holen null
-        withContext(Dispatchers.Default) { Ersatzquellen.capeLesen(bytes) } ?: Quellen.unerwartet("uswirtschaft", "shiller xls")
+    // Shiller P/E: first the page, then the linked file (a good 1.5 MB).
+    suspend fun cape(neu: Boolean = false): Ersatzquellen.Cape? = fetchOrGet(cape, neu, { it == null }) {
+        val seite = api.buildRequest(Ersatzquellen.SHILLER_SEITE, kopf + ("Accept" to "text/html"), max = 2_000_000).takeIf { it.ok }?.text ?: return@fetchOrGet null
+        val link = Ersatzquellen.shillerLink(seite) ?: Quellen.failUnexpected("uswirtschaft", "shiller link")
+        val bytes = api.fileOf(link, 8_000_000, kopf) ?: return@fetchOrGet null
+        withContext(Dispatchers.Default) { Ersatzquellen.parseCape(bytes) } ?: Quellen.failUnexpected("uswirtschaft", "shiller xls")
     }
 
-    // Margin-Kredite seit 1997 (Quartale, gut 100 Zeilen): das juengste Wachstum und der Verlauf mit den Hochs von 2000 und 2021.
+    // Margin debt since 1997 (quarters, a good 100 rows): the latest growth and the history with the highs of 2000 and 2021.
     suspend fun margin(neu: Boolean = false): Ersatzquellen.Margin? =
-        runCatching { Ersatzquellen.margin(fred(Ersatzquellen.MARGIN_REIHE, LocalDate.of(1997, 1, 1))) }
+        runCatching { Ersatzquellen.margin(fredAnnualSeries(Ersatzquellen.MARGIN_REIHE, LocalDate.of(1997, 1, 1))) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
 
-    // Lieferketten, Fracht, Bahn und Halbleiter, alle gleichzeitig.
-    suspend fun signale(neu: Boolean = false): Map<String, Ersatzquellen.Signal> =
+    // Supply chains, freight, rail and semiconductors, all at the same time.
+    suspend fun signalsOf(neu: Boolean = false): Map<String, Ersatzquellen.Signal> =
         coroutineScope {
             val fredTeile = Ersatzquellen.FRED_SIGNALE.map { (k, reihe) ->
-                async { runCatching { Ersatzquellen.jahresvergleich(k, fred(reihe, heute().minusYears(3))) }.getOrNull() }
+                async { runCatching { Ersatzquellen.yearComparison(k, fredAnnualSeries(reihe, heute().minusYears(3))) }.getOrNull() }
             }
             val gscpiTeil = async {
-                holen(gscpi, neu, { it == null }) {
+                fetchOrGet(gscpi, neu, { it == null }) {
                     runCatching {
-                        val bytes = api.datei(Ersatzquellen.GSCPI_DATEI, 4_000_000, kopf) ?: return@runCatching null
-                        val reihe = withContext(Dispatchers.Default) { Ersatzquellen.gscpiLesen(bytes, heute()) }
-                        if (reihe.isEmpty()) Quellen.unerwartet("uswirtschaft", "gscpi")
-                        Ersatzquellen.lieferketten(reihe)
+                        val bytes = api.fileOf(Ersatzquellen.GSCPI_DATEI, 4_000_000, kopf) ?: return@runCatching null
+                        val reihe = withContext(Dispatchers.Default) { Ersatzquellen.parseGscpi(bytes, heute()) }
+                        if (reihe.isEmpty()) Quellen.failUnexpected("uswirtschaft", "gscpi")
+                        Ersatzquellen.supplyChainSignal(reihe)
                     }.getOrNull()
                 }
             }
             (fredTeile.awaitAll() + gscpiTeil.await()).filterNotNull().associateBy { it.schluessel }
         }
 
-    // Erwaehnungen eines Unternehmens: Hacker News (sieben Tage und die vier Wochen davor) und der Hashtag auf
-    // mastodon.social (sieben Tage). Sechs Stunden je Name gespeichert.
+    // Mentions of a company: Hacker News (seven days and the four weeks before) and the hashtag on
+    // mastodon.social (seven days). Stored for six hours per name.
     data class Netz(val begriff: String, val hn: Ersatzquellen.HackerNews?, val hashtag: String?, val mastodon: List<Ersatzquellen.TagNutzung>)
 
-    suspend fun netz(name: String): Netz? {
-        val begriff = Ersatzquellen.suchname(name).takeIf { it.length >= 3 } ?: return null
+    suspend fun networkOf(name: String): Netz? {
+        val begriff = Ersatzquellen.searchName(name).takeIf { it.length >= 3 } ?: return null
         val now = System.currentTimeMillis()
         netz[begriff]?.takeIf { now - it.first < 6 * 3_600_000L }?.let { return it.second }
         return netzSperre.withLock {
@@ -101,9 +101,9 @@ class Ersatzabrufe(private val api: MarketApi) {
             val sek = now / 1000
             val tag = Ersatzquellen.hashtag(name)
             val aus = coroutineScope {
-                val woche = async { api.anfrage(Ersatzquellen.hnAdresse(begriff, sek - 7 * 86_400L), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::hnTreffer) }
-                val fuenf = async { api.anfrage(Ersatzquellen.hnAdresse(begriff, sek - 35 * 86_400L), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::hnTreffer) }
-                val masto = async { tag?.let { t -> api.anfrage(Ersatzquellen.mastodonAdresse(t), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::mastodonVerlauf) }.orEmpty() }
+                val woche = async { api.buildRequest(Ersatzquellen.hackerNewsUrl(begriff, sek - 7 * 86_400L), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::hackerNewsHits) }
+                val fuenf = async { api.buildRequest(Ersatzquellen.hackerNewsUrl(begriff, sek - 35 * 86_400L), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::hackerNewsHits) }
+                val masto = async { tag?.let { t -> api.buildRequest(Ersatzquellen.mastodonUrl(t), kopf).takeIf { it.ok }?.text?.let(Ersatzquellen::mastodonHistory) }.orEmpty() }
                 val w = woche.await()
                 val f = fuenf.await()
                 Netz(begriff, if (w != null && f != null) Ersatzquellen.hackerNews(w, f) else null, tag, masto.await())

@@ -1,15 +1,15 @@
 package app.tryfolio.engine
 
-// [0.90] Auszug aus den companyfacts der SEC (eine Datei je Firma, 3 bis 8 MB): Nur die genannten Begriffe bleiben, jeder samt allen Einheiten und
-// Eintraegen unveraendert, in derselben Form {"facts":{"us-gaap":{"Begriff":{...}},"dei":{...}}}. Die Leser der Datei (Kapitalverwendung, Verwaesserung,
-// Abweichung, SEC-Rueckfall) lesen den Auszug wie die ganze Datei, bekommen aber statt eines Baums mit mehreren hundert MB Objekten einen von wenigen
-// hundert KB. Der Auszug wird ohne Baum gebildet: ein Durchlauf ueber den Text, uebersprungene Begriffe kosten nichts ausser der Zeit.
-// Reine Rechnung, nur Kotlin (kein java.*), damit sie auch auf iOS und im Desktop gilt.
+// [0.90] Extract from the SEC companyfacts (one file per company, 3 to 8 MB): only the named concepts remain, each with all units and
+// entries unchanged, in the same form {"facts":{"us-gaap":{"Begriff":{...}},"dei":{...}}}. The readers of the file (capital use, dilution,
+// deviation, SEC fallback) read the extract like the whole file, but instead of a tree with several hundred MB of objects they get one of a few
+// hundred KB. The extract is built without a tree: one pass over the text, skipped concepts cost nothing but the time.
+// Pure calculation, Kotlin only (no java.*), so that it also works on iOS and desktop.
 object FaktenFilter {
 
-    // null bei einem Text, der kein Objekt mit "facts" ist (kaputte oder abgeschnittene Antwort)
-    fun filtern(text: String, begriffe: Set<String>): String? = try {
-        Leser(text, begriffe).auszug()
+    // null for a text that is not an object with "facts" (broken or truncated response)
+    fun filterItems(text: String, begriffe: Set<String>): String? = try {
+        Leser(text, begriffe).excerptOf()
     } catch (e: IllegalStateException) {
         null
     }
@@ -19,19 +19,19 @@ object FaktenFilter {
 
         fun fehler(): Nothing = throw IllegalStateException("kein gueltiges JSON bei $p")
 
-        fun leer() {
+        fun emptyOne() {
             while (p < s.length && s[p].let { it == ' ' || it == '\n' || it == '\r' || it == '\t' }) p++
         }
 
-        fun erwarte(c: Char) {
-            leer()
+        fun expectChar(c: Char) {
+            emptyOne()
             if (p >= s.length || s[p] != c) fehler()
             p++
         }
 
-        // Inhalt eines Strings ohne Anfuehrungszeichen, Escapes unveraendert (Schluessel der companyfacts sind einfache Namen)
+        // content of a string without quotes, escapes unchanged (companyfacts keys are simple names)
         fun text(): String {
-            leer()
+            emptyOne()
             if (p >= s.length || s[p] != '"') fehler()
             val von = ++p
             while (true) {
@@ -45,9 +45,9 @@ object FaktenFilter {
             }
         }
 
-        // Geht ueber einen Wert hinweg; liefert Anfang und Ende (exklusiv)
-        fun ueberspringen(): IntRange {
-            leer()
+        // skips over a value; returns start and end (exclusive)
+        fun skipValue(): IntRange {
+            emptyOne()
             val von = p
             if (p >= s.length) fehler()
             when (s[p]) {
@@ -69,20 +69,20 @@ object FaktenFilter {
             return von until p
         }
 
-        fun auszug(): String {
+        fun excerptOf(): String {
             val aus = StringBuilder("{\"facts\":{")
             var gefunden = false
-            erwarte('{')
-            leer()
+            expectChar('{')
+            emptyOne()
             if (p < s.length && s[p] == '}') fehler()
             while (true) {
                 val k = text()
-                erwarte(':')
+                expectChar(':')
                 if (k == "facts") {
                     gefunden = true
-                    namensraeume(aus)
-                } else ueberspringen()
-                leer()
+                    copyNamespaces(aus)
+                } else skipValue()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') break
@@ -92,20 +92,20 @@ object FaktenFilter {
             return aus.append("}}").toString()
         }
 
-        fun namensraeume(aus: StringBuilder) {
-            erwarte('{')
-            leer()
+        fun copyNamespaces(aus: StringBuilder) {
+            expectChar('{')
+            emptyOne()
             var erster = true
             if (p < s.length && s[p] == '}') { p++; return }
             while (true) {
                 val ns = text()
-                erwarte(':')
+                expectChar(':')
                 if (!erster) aus.append(',')
                 erster = false
                 aus.append('"').append(ns).append("\":{")
-                begriffeLesen(aus)
+                parseConcepts(aus)
                 aus.append('}')
-                leer()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') { p++; return }
@@ -113,21 +113,21 @@ object FaktenFilter {
             }
         }
 
-        fun begriffeLesen(aus: StringBuilder) {
-            erwarte('{')
-            leer()
+        fun parseConcepts(aus: StringBuilder) {
+            expectChar('{')
+            emptyOne()
             if (p < s.length && s[p] == '}') { p++; return }
             var erster = true
             while (true) {
                 val name = text()
-                erwarte(':')
-                val w = ueberspringen()
+                expectChar(':')
+                val w = skipValue()
                 if (name in begriffe) {
                     if (!erster) aus.append(',')
                     erster = false
                     aus.append('"').append(name).append("\":").appendRange(s, w.first, w.last + 1)
                 }
-                leer()
+                emptyOne()
                 if (p >= s.length) fehler()
                 if (s[p] == ',') { p++; continue }
                 if (s[p] == '}') { p++; return }

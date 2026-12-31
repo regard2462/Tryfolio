@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Auswahl nach Branche oder Thema in den Nachrichten (0.86) und der Zeile "Nachrichten" in den Trends.
+// Texts of the selection by industry or topic in the news (0.86) and of the line "Nachrichten" in the trends.
 object NewsBranchenTexte {
 
     private val DE: Map<String, String> = mapOf(

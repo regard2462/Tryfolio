@@ -1,18 +1,18 @@
 package app.tryfolio.engine
 
-// [0.76] Die Bausteine hinter dem Landrisiko (LandRisiko.punkte): Ausgangswert und Abzuege in Punkten, damit die Karte
-// zeigen kann, woraus die Zahl besteht. Die Summe der Bausteine ergibt die Punkte, solange sie nicht an 0 oder 100 stoessen.
+// [0.76] The building blocks behind the country risk (LandRisiko.punkte): starting value and deductions in points, so that the card
+// can show what the number consists of. The sum of the building blocks yields the points as long as they do not hit 0 or 100.
 object LandRisikoBausteine {
-    // key: BASIS, SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT, KRIEG, REISE, STRUKTUR; wert: Punkte (Abzuege negativ)
+    // key: BASIS, SANKTIONEN_EU, SANKTIONEN_US, REGISTER, KONFLIKT, KRIEG, REISE, STRUKTUR; wert: points (deductions negative)
     class Baustein(val key: String, val wert: Double)
 
-    fun zerlegen(f: LandRisiko.Fakten): List<Baustein> {
-        if (LandRisiko.punkte(f) == null) return emptyList()
+    fun splitApart(f: LandRisiko.Fakten): List<Baustein> {
+        if (LandRisiko.pointsOf(f) == null) return emptyList()
         val aus = ArrayList<Baustein>()
         var basis = f.wgi ?: 50.0
         if ((f.konflikt ?: 0) > 0 && f.wgi != null && f.stabilitaet != null) basis = (f.wgi * 6.0 - f.stabilitaet) / 5.0
         aus += Baustein("BASIS", basis)
-        LandRisiko.politischeAbzuege(f).forEach { aus += Baustein(it.first, -it.second) }
+        LandRisiko.politicalDeductions(f).forEach { aus += Baustein(it.first, -it.second) }
         if (f.strukturen > 0) aus += Baustein("STRUKTUR", -3.0 * f.strukturen.coerceIn(0, 3))
         return aus
     }

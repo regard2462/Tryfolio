@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/indikatoren/lebensrenditen.json: Verteilung der Lebensrenditen aller US-Stammaktien seit 1926
-# und die Verteilung des geschaffenen Vermoegens je Unternehmen, nur als Auszaehlung (Klassen und Anteile).
+# Builds app/src/main/assets/indikatoren/lebensrenditen.json: distribution of the lifetime returns of all US common stocks since 1926
+# and the distribution of the wealth created per company, only as a tally (classes and shares).
 #
-# Quelle und Bedingungen (am 12.11.2026 an der Quelle gelesen):
-#   Hendrik Bessembinder, Arizona State University, Seite "Do Stocks Outperform Treasury Bills?"
+# Source and terms (read at the source on 12.11.2026):
+#   Hendrik Bessembinder, Arizona State University, page "Do Stocks Outperform Treasury Bills?"
 #   https://wpcarey.asu.edu/department-finance/faculty-research/do-stocks-outperform-treasury-bills
-#   Tabelle WCandRets.100years_0.xlsx ("Updated compound returns and wealth creation, 1926-2025").
-#   Die Seite nennt keine Bedingungen fuer die Weitergabe der Tabelle; sie beruht auf Daten von CRSP. Darum liegt der App
-#   KEINE Zeile der Tabelle bei (keine Firma, keine Einzelrendite), nur die eigene Auszaehlung: Zahl der Aktien je
-#   Renditeklasse, Median, Zahl der Unternehmen mit positivem geschaffenem Vermoegen und Zahl der Unternehmen, die
-#   zusammen die Haelfte und das Ganze des Nettozuwachses ergeben.
+#   Table WCandRets.100years_0.xlsx ("Updated compound returns and wealth creation, 1926-2025").
+#   The page names no terms for redistributing the table; it is based on data from CRSP. Therefore NO row of the table
+#   is included with the app (no company, no individual return), only our own tally: number of stocks per
+#   return class, median, number of companies with positive wealth created and number of companies that
+#   together make up half and all of the net gain.
 #
-# Aufruf:
-#   python tools/daten/lebensrenditen.py holen <Ordner>                      laedt die Tabelle (Browserkennung, kein Konto)
-#   python tools/daten/lebensrenditen.py bauen <Ordner> --stand=JJJJ-MM-TT   liest die Tabelle aus dem Ordner
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren; das macht der Auftraggeber)
+# Invocation:
+#   python tools/daten/lebensrenditen.py holen <Ordner>                      downloads the table (browser user agent, no account)
+#   python tools/daten/lebensrenditen.py bauen <Ordner> --stand=JJJJ-MM-TT   reads the table from the folder
+# Then: python tools/daten/manifest.py bauen   (do not sign; the client does that)
 #
-# Pflege (jaehrlich, Fruehjahr): Die Seite bekommt jedes Jahr eine Tabelle mit einem weiteren Jahr unter neuem Namen.
-# ADRESSE, DATEI, die Blattnamen und BIS anpassen, neu bauen, die Zahlen im Test nachziehen.
+# Maintenance (annually, spring): the page gets a table with one more year under a new name every year.
+# Adjust ADRESSE, DATEI, the sheet names and BIS, rebuild, update the numbers in the test.
 #
-# Regeln: Blatt BuyHoldRets: je Aktie die Spalte "Cumulative Compound Buy-and-Hold Return" als Anteil (-1 = Totalverlust).
-# Klassen in Prozent, untere Grenze eingeschlossen. Blatt WealthCreation: je Unternehmen "Lifetime Wealth Creation" in
-# Millionen US-Dollar, gemessen gegen einmonatige US-Schatzwechsel; absteigend aufsummiert bis zur Haelfte und bis zum
-# Ganzen der Nettosumme.
+# Rules: sheet BuyHoldRets: per stock the column "Cumulative Compound Buy-and-Hold Return" as a fraction (-1 = total loss).
+# Classes in percent, lower limit included. Sheet WealthCreation: per company "Lifetime Wealth Creation" in
+# millions of US dollars, measured against one-month US Treasury bills; summed in descending order up to half and up to all
+# of the net total.
 
 import json
 import os
@@ -39,7 +39,7 @@ BLATT_RENDITEN = "BuyHoldRets.2025"
 BLATT_VERMOEGEN = "WealthCreation.2025"
 VON, BIS = 1926, 2025
 KENNUNG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-# Klassengrenzen der Lebensrendite in Prozent; die letzte Klasse ist nach oben offen
+# Class limits of the lifetime return in percent; the last class is open at the top
 GRENZEN = [-100, -75, -50, -25, 0, 100, 500, 1000]
 
 

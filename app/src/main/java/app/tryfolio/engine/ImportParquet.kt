@@ -3,30 +3,30 @@ package app.tryfolio.engine
 import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 
-// Schlanker Parquet-Leser in reinem Kotlin fuer Optionsketten (Databento, ORATS). Er liest flache Tabellen (keine
-// verschachtelten Spalten) und kennt: die Typen BOOLEAN, INT32, INT64, INT96, FLOAT, DOUBLE, BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY,
-// die Kodierungen PLAIN, Woerterbuch (PLAIN_DICTIONARY, RLE_DICTIONARY), RLE, DELTA_BINARY_PACKED und BYTE_STREAM_SPLIT,
-// Datenseiten in Fassung 1 und 2, optionale Spalten mit Nullwerten und die Kompression UNCOMPRESSED, SNAPPY (eigener Entpacker),
-// GZIP (Inflater) und ZSTD ueber den Haken ParquetKompression.zstd, den Android und Desktop mit einer Bibliothek fuellen.
-// Alles andere meldet ein ParquetFehler mit der Art, damit die Oberflaeche sagen kann, was fehlt (und die Person als CSV exportiert).
+// Lean Parquet reader in pure Kotlin for option chains (Databento, ORATS). It reads flat tables (no
+// nested columns) and knows: the types BOOLEAN, INT32, INT64, INT96, FLOAT, DOUBLE, BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY,
+// the encodings PLAIN, dictionary (PLAIN_DICTIONARY, RLE_DICTIONARY), RLE, DELTA_BINARY_PACKED and BYTE_STREAM_SPLIT,
+// data pages in version 1 and 2, optional columns with null values and the compression UNCOMPRESSED, SNAPPY (own decompressor),
+// GZIP (Inflater) and ZSTD via the hook ParquetKompression.zstd, which Android and desktop fill with a library.
+// Everything else is reported by a ParquetFehler with the type, so that the UI can say what is missing (and the person exports as CSV).
 class ParquetFehler(val art: String, val detail: String = "") : Exception("$art $detail")
 
 object ParquetKompression {
-    // Entpackt einen ZSTD-Block auf die genannte Laenge; null, wo keine Bibliothek da ist (iOS)
+    // Decompresses a ZSTD block to the stated length; null where there is no library (iOS)
     @Volatile var zstd: ((ByteArray, Int) -> ByteArray)? = null
 }
 
 object ImportParquet {
-    // Hoechste Zahl Zeilen, die gelesen werden (Speicher des Geraets)
+    // Maximum number of rows that are read (memory of the device)
     const val MAX_ZEILEN = 600_000
 
     class Spalte(val name: String, val typ: Int, val optional: Boolean, val laenge: Int, val logik: String, val skala: Int)
 
     class Ergebnis(val kopf: List<String>, val zeilen: List<List<String>>, val gesamtZeilen: Long, val zuViele: Boolean)
 
-    fun istParquet(b: ByteArray) = b.size > 12 && b[0] == 'P'.code.toByte() && b[1] == 'A'.code.toByte() && b[2] == 'R'.code.toByte() && b[3] == '1'.code.toByte()
+    fun isParquet(b: ByteArray) = b.size > 12 && b[0] == 'P'.code.toByte() && b[1] == 'A'.code.toByte() && b[2] == 'R'.code.toByte() && b[3] == '1'.code.toByte()
 
-    // ------------------------------------------------------------ Thrift (kompaktes Protokoll)
+    // ------------------------------------------------------------ Thrift (compact protocol)
 
     internal class Thrift(val b: ByteArray, var p: Int) {
         fun byte(): Int = b[p++].toInt() and 0xFF
@@ -43,7 +43,7 @@ object ImportParquet {
         }
         fun zigzag(): Long = varint().let { (it ushr 1) xor -(it and 1) }
 
-        fun wert(typ: Int): Any? = when (typ) {
+        fun valueFor(typ: Int): Any? = when (typ) {
             1 -> true
             2 -> false
             3 -> byte().toByte().toLong()
@@ -56,12 +56,12 @@ object ImportParquet {
                 val t = h and 0xF
                 if (n == 15) n = varint().toInt()
                 val l = ArrayList<Any?>(n)
-                for (i in 0 until n) l.add(if (t == 1 || t == 2) (byte() == 1) else wert(t))
+                for (i in 0 until n) l.add(if (t == 1 || t == 2) (byte() == 1) else valueFor(t))
                 l
             }
             11 -> {
                 val n = varint().toInt()
-                if (n > 0) { val kv = byte(); repeat(n) { wert(kv shr 4); wert(kv and 0xF) } }
+                if (n > 0) { val kv = byte(); repeat(n) { valueFor(kv shr 4); valueFor(kv and 0xF) } }
                 null
             }
             12 -> struct()
@@ -77,7 +77,7 @@ object ImportParquet {
                 val typ = h and 0xF
                 val delta = h shr 4
                 id = if (delta == 0) zigzag().toInt() else id + delta
-                m[id] = wert(typ)
+                m[id] = valueFor(typ)
             }
         }
     }
@@ -92,7 +92,7 @@ object ImportParquet {
 
     internal fun Map<Int, Any?>.s(k: Int): String = (this[k] as? ByteArray)?.decodeToString().orEmpty()
 
-    // ------------------------------------------------------------ Kompression
+    // ------------------------------------------------------------ Compression
 
     internal fun snappy(src: ByteArray, from: Int = 0, to: Int = src.size): ByteArray {
         var p = from
@@ -158,20 +158,20 @@ object ImportParquet {
         } finally { inf.end() }
     }
 
-    internal fun entpacken(codec: Int, d: ByteArray, laenge: Int): ByteArray = when (codec) {
+    internal fun unwrapData(codec: Int, d: ByteArray, laenge: Int): ByteArray = when (codec) {
         0 -> d
         1 -> snappy(d)
         2 -> gzip(d, laenge)
-        // Fehler der Bibliothek (etwa beim Laden auf dem Geraet) heissen: diese Kompression fehlt hier
+        // Errors of the library (e.g. when loading on the device) mean: this compression is missing here
         6 -> (ParquetKompression.zstd ?: throw ParquetFehler("kompression", "ZSTD")).let { z -> try { z(d, laenge) } catch (e: ParquetFehler) { throw e } catch (t: Throwable) { throw ParquetFehler("kompression", "ZSTD") } }
         else -> throw ParquetFehler("kompression", mapOf(3 to "LZO", 4 to "BROTLI", 5 to "LZ4", 7 to "LZ4_RAW")[codec] ?: codec.toString())
     }
 
-    // ------------------------------------------------------------ Rle und Bits
+    // ------------------------------------------------------------ Rle and bits
 
     internal class Bytes(val b: ByteArray, var p: Int, val ende: Int)
 
-    // Hybrid aus RLE und gepackten Gruppen; breite Bits je Wert
+    // Hybrid of RLE and packed groups; breite bits per value
     internal fun rleHybrid(r: Bytes, breite: Int, anzahl: Int): IntArray {
         val aus = IntArray(anzahl)
         var n = 0
@@ -210,9 +210,9 @@ object ImportParquet {
         return aus
     }
 
-    internal fun bitsFuer(max: Int): Int { var b = 0; var x = max; while (x > 0) { b++; x = x shr 1 }; return b }
+    internal fun bitsFor(max: Int): Int { var b = 0; var x = max; while (x > 0) { b++; x = x shr 1 }; return b }
 
-    // ------------------------------------------------------------ Werte
+    // ------------------------------------------------------------ Values
 
     private class Lieferant(val n: Int, val holen: (Int) -> Any?)
 
@@ -275,7 +275,7 @@ object ImportParquet {
         return aus
     }
 
-    private fun stromGeteilt(typ: Int, b: ByteArray, start: Int, n: Int): List<Any?> {
+    private fun decodeByteStreamSplit(typ: Int, b: ByteArray, start: Int, n: Int): List<Any?> {
         val k = if (typ == 4) 4 else if (typ == 5) 8 else throw ParquetFehler("kodierung", "BYTE_STREAM_SPLIT")
         val aus = ArrayList<Any?>(n)
         for (i in 0 until n) {
@@ -286,8 +286,8 @@ object ImportParquet {
         return aus
     }
 
-    // Werte einer Seite (ohne Nullwerte) nach Kodierung
-    internal fun werte(kod: Int, c: Spalte, b: ByteArray, start: Int, ende: Int, n: Int, woerterbuch: List<Any?>?): List<Any?> = when (kod) {
+    // Values of a page (without nulls) by encoding
+    internal fun valuesOf(kod: Int, c: Spalte, b: ByteArray, start: Int, ende: Int, n: Int, woerterbuch: List<Any?>?): List<Any?> = when (kod) {
         0 -> plain(c.typ, c.laenge, b, start, ende, n)
         2, 8 -> {
             val w = woerterbuch ?: throw ParquetFehler("format", "ohne Woerterbuch")
@@ -301,14 +301,14 @@ object ImportParquet {
             List(n) { idx[it] == 1 }
         }
         5 -> deltaBinary(b, start, n, c.typ == 2)
-        9 -> stromGeteilt(c.typ, b, start, n)
+        9 -> decodeByteStreamSplit(c.typ, b, start, n)
         else -> throw ParquetFehler("kodierung", mapOf(6 to "DELTA_LENGTH_BYTE_ARRAY", 7 to "DELTA_BYTE_ARRAY", 4 to "BIT_PACKED")[kod] ?: kod.toString())
     }
 
-    // ------------------------------------------------------------ Lesen
+    // ------------------------------------------------------------ Reading
 
-    fun lesen(b: ByteArray, maxZeilen: Int = MAX_ZEILEN): Ergebnis {
-        if (!istParquet(b) || String(b, b.size - 4, 4, Charsets.ISO_8859_1) != "PAR1") throw ParquetFehler("kein-parquet")
+    fun readFrom(b: ByteArray, maxZeilen: Int = MAX_ZEILEN): Ergebnis {
+        if (!isParquet(b) || String(b, b.size - 4, 4, Charsets.ISO_8859_1) != "PAR1") throw ParquetFehler("kein-parquet")
         val fl = le32(b, b.size - 8)
         if (fl <= 0 || fl > b.size - 12) throw ParquetFehler("kein-parquet")
         val meta = Thrift(b, b.size - 8 - fl).struct()
@@ -337,7 +337,7 @@ object ImportParquet {
             if (chunks.size != spalten.size) throw ParquetFehler("verschachtelt")
             val n = rg.i(3).toInt()
             val spaltenWerte = ArrayList<List<Any?>>(spalten.size)
-            for ((ci, cm) in chunks.withIndex()) spaltenWerte += spalteLesen(b, spalten[ci], cm, n)
+            for ((ci, cm) in chunks.withIndex()) spaltenWerte += readColumn(b, spalten[ci], cm, n)
             for (r in 0 until n) {
                 if (zeilen.size >= maxZeilen) { zuViele = true; break@rg }
                 zeilen.add(List(spalten.size) { ci -> text(spalten[ci], spaltenWerte[ci].getOrNull(r)) })
@@ -346,7 +346,7 @@ object ImportParquet {
         return Ergebnis(spalten.map { it.name }, zeilen, gesamt, zuViele)
     }
 
-    internal fun spalteLesen(b: ByteArray, c: Spalte, cm: Map<Int, Any?>, zeilen: Int, start: Int = -1): List<Any?> {
+    internal fun readColumn(b: ByteArray, c: Spalte, cm: Map<Int, Any?>, zeilen: Int, start: Int = -1): List<Any?> {
         val codec = cm.i(4).toInt()
         val sollWerte = cm.i(5).toInt()
         var pos = if (start >= 0) start else (if (cm.i(11) > 0) cm.i(11) else cm.i(9)).toInt()
@@ -365,22 +365,22 @@ object ImportParquet {
             when (typ) {
                 2 -> {
                     val d = h.m(7) ?: throw ParquetFehler("format", "woerterbuch")
-                    val inhalt = entpacken(codec, roh, unkomp)
+                    val inhalt = unwrapData(codec, roh, unkomp)
                     woerterbuch = plain(c.typ, c.laenge, inhalt, 0, inhalt.size, d.i(1).toInt())
                 }
                 0 -> {
                     val d = h.m(5) ?: throw ParquetFehler("format", "seite")
                     val nv = d.i(1).toInt()
-                    val inhalt = entpacken(codec, roh, unkomp)
+                    val inhalt = unwrapData(codec, roh, unkomp)
                     var p = 0
                     val def: IntArray? = if (maxDef > 0) {
                         val l = le32(inhalt, 0)
                         p = 4 + l
-                        rleHybrid(Bytes(inhalt, 4, 4 + l), bitsFuer(maxDef), nv)
+                        rleHybrid(Bytes(inhalt, 4, 4 + l), bitsFor(maxDef), nv)
                     } else null
                     val vorhanden = def?.count { it == maxDef } ?: nv
-                    val w = werte(d.i(2).toInt(), c, inhalt, p, inhalt.size, vorhanden, woerterbuch)
-                    zusammenfuegen(aus, def, maxDef, w, nv)
+                    val w = valuesOf(d.i(2).toInt(), c, inhalt, p, inhalt.size, vorhanden, woerterbuch)
+                    assembleValues(aus, def, maxDef, w, nv)
                 }
                 3 -> {
                     val d = h.m(8) ?: throw ParquetFehler("format", "seite2")
@@ -388,20 +388,20 @@ object ImportParquet {
                     val defLen = d.i(5).toInt()
                     val repLen = d.i(6).toInt()
                     val komprimiert = (d[7] as? Boolean) ?: true
-                    val def: IntArray? = if (maxDef > 0) rleHybrid(Bytes(roh, repLen, repLen + defLen), bitsFuer(maxDef), nv) else null
+                    val def: IntArray? = if (maxDef > 0) rleHybrid(Bytes(roh, repLen, repLen + defLen), bitsFor(maxDef), nv) else null
                     val rest = roh.copyOfRange(repLen + defLen, roh.size)
-                    val inhalt = if (komprimiert && codec != 0) entpacken(codec, rest, unkomp - repLen - defLen) else rest
+                    val inhalt = if (komprimiert && codec != 0) unwrapData(codec, rest, unkomp - repLen - defLen) else rest
                     val vorhanden = def?.count { it == maxDef } ?: nv
-                    val w = werte(d.i(4).toInt(), c, inhalt, 0, inhalt.size, vorhanden, woerterbuch)
-                    zusammenfuegen(aus, def, maxDef, w, nv)
+                    val w = valuesOf(d.i(4).toInt(), c, inhalt, 0, inhalt.size, vorhanden, woerterbuch)
+                    assembleValues(aus, def, maxDef, w, nv)
                 }
-                else -> { /* Indexseite: ueberspringen */ }
+                else -> { /* Index page: skip */ }
             }
         }
         return aus
     }
 
-    private fun zusammenfuegen(aus: ArrayList<Any?>, def: IntArray?, maxDef: Int, w: List<Any?>, nv: Int) {
+    private fun assembleValues(aus: ArrayList<Any?>, def: IntArray?, maxDef: Int, w: List<Any?>, nv: Int) {
         if (def == null) { aus.addAll(w); return }
         var k = 0
         for (i in 0 until nv) aus.add(if (def[i] == maxDef) w.getOrNull(k++) else null)
@@ -409,19 +409,19 @@ object ImportParquet {
 
     // ------------------------------------------------------------ Text
 
-    private fun zweiStellig(x: Int) = if (x < 10) "0$x" else x.toString()
+    private fun twoDigits(x: Int) = if (x < 10) "0$x" else x.toString()
 
-    private fun zeitText(ms: Long): String {
+    private fun formatMillis(ms: Long): String {
         val tage = Math.floorDiv(ms, 86_400_000L)
         val rest = Math.floorMod(ms, 86_400_000L)
-        val (j, m, d) = KursDatei.datumAusTagen(tage)
+        val (j, m, d) = KursDatei.dateFromDays(tage)
         val s = rest / 1000
         val frac = (rest % 1000).toInt()
-        return "%04d-%s-%sT%s:%s:%s%sZ".format(j, zweiStellig(m), zweiStellig(d), zweiStellig((s / 3600).toInt()), zweiStellig(((s / 60) % 60).toInt()), zweiStellig((s % 60).toInt()),
+        return "%04d-%s-%sT%s:%s:%s%sZ".format(j, twoDigits(m), twoDigits(d), twoDigits((s / 3600).toInt()), twoDigits(((s / 60) % 60).toInt()), twoDigits((s % 60).toInt()),
             if (frac == 0) "" else "." + frac.toString().padStart(3, '0'))
     }
 
-    private fun dezimal(unskaliert: Long, skala: Int): String {
+    private fun formatDecimal(unskaliert: Long, skala: Int): String {
         if (skala <= 0) return unskaliert.toString()
         val neg = unskaliert < 0
         val s = Math.abs(unskaliert).toString().padStart(skala + 1, '0')
@@ -431,18 +431,18 @@ object ImportParquet {
     private fun text(c: Spalte, v: Any?): String = when (v) {
         null -> ""
         is Boolean -> v.toString()
-        is Int -> when (c.logik) { "DATE" -> ImportKern.tagText(v.toLong()); "DECIMAL" -> dezimal(v.toLong(), c.skala); else -> v.toString() }
+        is Int -> when (c.logik) { "DATE" -> ImportKern.dayText(v.toLong()); "DECIMAL" -> formatDecimal(v.toLong(), c.skala); else -> v.toString() }
         is Long -> when (c.logik) {
-            "TS_MS" -> zeitText(v); "TS_US" -> zeitText(Math.floorDiv(v, 1000L)); "TS_NS" -> zeitText(Math.floorDiv(v, 1_000_000L))
-            "DECIMAL" -> dezimal(v, c.skala)
-            else -> if (c.typ == 3) zeitText(v) else v.toString()
+            "TS_MS" -> formatMillis(v); "TS_US" -> formatMillis(Math.floorDiv(v, 1000L)); "TS_NS" -> formatMillis(Math.floorDiv(v, 1_000_000L))
+            "DECIMAL" -> formatDecimal(v, c.skala)
+            else -> if (c.typ == 3) formatMillis(v) else v.toString()
         }
         is Double -> v.toString()
         is ByteArray -> if (c.logik == "DECIMAL" && v.size <= 8) {
             var x = 0L
             for (by in v) x = (x shl 8) or (by.toLong() and 0xFF)
             if (v.isNotEmpty() && v[0] < 0) x = x or (-1L shl (8 * v.size))
-            dezimal(x, c.skala)
+            formatDecimal(x, c.skala)
         } else v.decodeToString()
         else -> v.toString()
     }

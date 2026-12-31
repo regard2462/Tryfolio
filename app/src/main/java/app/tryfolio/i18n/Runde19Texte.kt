@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 19: Bezug der Veraenderung im Finanzblatt (3703), Waehrung der Kurzuebersicht (3810), Hinweise der Charts.
-// Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of round 19: reference of the change in the financials sheet (3703), currency of the short overview (3810), notes of the charts.
+// One key per text, placeholders {0}, {1}.
 object Runde19Texte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ object Runde19Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "bezug.vq" to "gegen Vorquartal",

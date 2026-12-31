@@ -32,26 +32,26 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Enso
 import app.tryfolio.i18n.DiagrammTexte
 import app.tryfolio.i18n.S
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import kotlin.math.abs
 
-// [Engpaesse] Weltlage unter der Ebene „Engpaesse“: ENSO (NOAA) und die Spannungsgebiete. Aufklappbar; die Daten werden
-// erst geladen, wenn der Kasten offen ist.
+// [Engpaesse] World situation below the layer „Engpaesse“ (bottlenecks): ENSO (NOAA) and the tension areas. Expandable; the data is
+// only loaded when the box is open.
 @Composable
-internal fun WeltlageKasten(state: AppState, onOpen: (String) -> Unit) {
+internal fun WorldSituationBox(state: AppState, onOpen: (String) -> Unit) {
     var offen by rememberSaveable { mutableStateOf(true) }
     Row(
         Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(S.weltlageTitel, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        AufklappPfeil(offen)
+        ExpandArrow(offen)
     }
     if (!offen) return
-    EnsoAbschnitt(state, onOpen)
-    SpannungsAbschnitt(state, onOpen)
-    UnsicherheitAbschnitt()
-    QuellenAnhang(
+    EnsoSection(state, onOpen)
+    TensionSection(state, onOpen)
+    UncertaintySection()
+    SourcesAppendix(
         listOf(
             QuelleLink("IWF PortWatch", "https://portwatch.imf.org/"), QuelleLink("GDELT", "https://www.gdeltproject.org/"),
             QuelleLink("Geopolitical Risk Index (CC BY), Caldara und Iacoviello", "https://www.matteoiacoviello.com/gpr.htm"),
@@ -60,17 +60,17 @@ internal fun WeltlageKasten(state: AppState, onOpen: (String) -> Unit) {
     )
 }
 
-private fun vorzeichen(v: Double): String = (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), 2)
+private fun signOf(v: Double): String = (if (v > 0) "+" else if (v < 0) "−" else "") + Fmt.num(abs(v), 2)
 
 @Composable
-private fun EnsoAbschnitt(state: AppState, onOpen: (String) -> Unit) {
+private fun EnsoSection(state: AppState, onOpen: (String) -> Unit) {
     var status by remember { mutableStateOf<Enso.Status?>(null) }
     var index by remember { mutableStateOf<Enso.Index?>(null) }
     var fertig by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(Unit) {
-        status = ohneAbbruch { state.ensoStatus() }.getOrNull()
-        index = ohneAbbruch { state.ensoIndex() }.getOrNull()
+        status = rethrowCancellation { state.ensoStatus() }.getOrNull()
+        index = rethrowCancellation { state.ensoIndex() }.getOrNull()
         fertig = true
     }
     if (!fertig) {
@@ -79,32 +79,32 @@ private fun EnsoAbschnitt(state: AppState, onOpen: (String) -> Unit) {
     }
     val letzter = index?.punkte?.lastOrNull()
     if (status == null && letzter == null) return
-    Zwischenkopf(S.ensoTitel)
+    IntermediateHeading(S.ensoTitel)
     status?.let { st ->
-        KeyValueRow(S.ensoStatus, S.ensoZustand(st.zustand), onClick = { info = S.ensoStatus to S.ensoStatusInfo })
+        KeyValueRow(S.ensoStatus, S.ensoStateText(st.zustand), onClick = { info = S.ensoStatus to S.ensoStatusInfo })
     }
     if (letzter != null) {
-        KeyValueRow(S.ensoIndex, vorzeichen(letzter.wert) + " (" + ensoSaison(letzter.saison) + " " + letzter.jahr + ")", onClick = { info = S.ensoIndex to S.ensoIndexInfo })
-        KeyValueRow(S.ensoStaerke, S.ensoStaerkeText(Enso.staerke(letzter.wert)), onClick = { info = S.ensoStaerke to S.ensoStaerkeInfo })
+        KeyValueRow(S.ensoIndex, signOf(letzter.wert) + " (" + ensoSeason(letzter.saison) + " " + letzter.jahr + ")", onClick = { info = S.ensoIndex to S.ensoIndexInfo })
+        KeyValueRow(S.ensoStaerke, S.ensoStrengthText(Enso.strengthOf(letzter.wert)), onClick = { info = S.ensoStaerke to S.ensoStaerkeInfo })
         val punkte = index?.punkte.orEmpty()
         if (punkte.size >= 6) {
-            IndexLinie(punkte.map { it.wert }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp).height(64.dp))
-            RandZeile(
-                ensoSaison(punkte.first().saison) + " " + punkte.first().jahr, ensoSaison(punkte.last().saison) + " " + punkte.last().jahr,
+            IndexLine(punkte.map { it.wert }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp).height(64.dp))
+            EdgeLabelRow(
+                ensoSeason(punkte.first().saison) + " " + punkte.first().jahr, ensoSeason(punkte.last().saison) + " " + punkte.last().jahr,
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp),
             )
         }
     }
     KeyValueRow(S.ensoFolgenNino, "", onClick = { info = S.ensoFolgenNino to S.ensoFolgenNinoInfo })
     KeyValueRow(S.ensoFolgenNina, "", onClick = { info = S.ensoFolgenNina to S.ensoFolgenNinaInfo })
-    WerteListe(Enso.WERTE, onOpen)
+    SecuritiesList(Enso.WERTE, onOpen)
     NavRow(S.wnTitel, S.abhWirkungUnter) { onOpen(WIRKUNG_PRAEFIX + "klima:enso") }
-    info?.let { (titel, text) -> MarktInfoBlatt(titel, text) { info = null } }
+    info?.let { (titel, text) -> MarketInfoSheet(titel, text) { info = null } }
 }
 
-// Dreimonatswerte des Index: Nulllinie, gestrichelt die Schwellen von plus und minus 0,5 Grad
+// Three-month values of the index: zero line, dashed the thresholds of plus and minus 0.5 degrees
 @Composable
-private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
+private fun IndexLine(werte: List<Double>, modifier: Modifier) {
     val farbe = MaterialTheme.colorScheme.onSurface
     val grau = MaterialTheme.colorScheme.outline
     val signal = LocalSignal.current
@@ -115,14 +115,14 @@ private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
         val lo = minOf(werte.min(), -1.0)
         fun y(v: Double) = size.height * (1f - ((v - lo) / (hi - lo)).toFloat())
         fun x(i: Int) = size.width * i / (werte.size - 1)
-        // Warme Phase (El Nino) oberhalb der oberen Schwelle, kalte (La Nina) unterhalb der unteren, hell getoent
+        // Warm phase (El Nino) above the upper threshold, cold one (La Nina) below the lower one, lightly tinted
         drawRect(signal.warn.copy(alpha = 0.14f), Offset(0f, 0f), Size(size.width, y(Enso.SCHWELLE)))
         drawRect(signal.link.copy(alpha = 0.14f), Offset(0f, y(-Enso.SCHWELLE)), Size(size.width, size.height - y(-Enso.SCHWELLE)))
         drawLine(grau, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), strokeWidth = 1.2f * density)
         for (s in listOf(Enso.SCHWELLE, -Enso.SCHWELLE)) drawLine(grau, Offset(0f, y(s)), Offset(size.width, y(s)), strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-        // Zahlen am linken Rand ueber ihrer Linie; die Namen der Phasen rechts in den Bereichen
+        // Numbers at the left edge above their line; the names of the phases on the right in the areas
         for (s in listOf(Enso.SCHWELLE, 0.0, -Enso.SCHWELLE)) {
-            val t = messer.measure(if (s == 0.0) "0" else vorzeichenZahl(s, 1), zahlStil)
+            val t = messer.measure(if (s == 0.0) "0" else signedNumber(s, 1), zahlStil)
             drawText(t, topLeft = Offset(0f, (y(s) - t.size.height).coerceAtLeast(0f)))
         }
         for ((name, oben) in listOf(DiagrammTexte.t("enso.nino") to true, DiagrammTexte.t("enso.nina") to false)) {
@@ -136,8 +136,8 @@ private fun IndexLinie(werte: List<Double>, modifier: Modifier) {
     }
 }
 
-// [UI-24] Dreimonatskuerzel des ENSO-Index als Monatsspanne: ASO wird zu "Aug bis Okt" (EN "Aug to Oct").
-internal fun ensoSaison(code: String): String {
+// [UI-24] Three-month abbreviation of the ENSO index as a month span: ASO becomes "Aug bis Okt" (EN "Aug to Oct").
+internal fun ensoSeason(code: String): String {
     val mitte = listOf("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ").indexOf(code)
     if (mitte < 0) return code
     val loc = app.tryfolio.i18n.I18n.locale

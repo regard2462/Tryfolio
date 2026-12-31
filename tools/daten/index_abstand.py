@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-# Baut etf-abstand.json (app/src/main/assets/): Abstand der Rendite von US-Indexfonds zu ihrem Index je Geschaeftsjahr.
+# Builds etf-abstand.json (app/src/main/assets/): difference between the return of US index funds and their index per fiscal year.
 #
-# Quelle: Form N-CEN Data Sets der SEC, je Quartal ein Zip mit Tabellen (TSV), seit 2018 Q3:
+# Source: Form N-CEN Data Sets of the SEC, one zip with tables (TSV) per quarter, since 2018 Q3:
 #   https://www.sec.gov/data-research/sec-markets-data/form-n-cen-data-sets
-# Die SEC liefert nur an Abrufe mit Kontaktangabe in der Kennung; die Zips koennen auch im Browser geladen werden.
+# The SEC only serves requests with contact details in the user agent; the zips can also be downloaded in the browser.
 #
-# Gelesen wird:
+# What is read:
 #   SUBMISSION.tsv           ACCESSION_NUMBER, SUBMISSION_TYPE, CIK, FILING_DATE, REPORT_ENDING_PERIOD, IS_REPORT_PERIOD_LT_12MONTH
-#   FUND_REPORTED_INFO.tsv   Item C.3.b: IS_INDEX, RETURN_B4_FEES_AND_EXPENSES und RETURN_AFTR_FEES_AND_EXPENSES (Rendite des Fonds
-#                            minus Rendite des Index, aufs Jahr gerechnet, in Prozentpunkten, vor und nach Kosten des Fonds),
-#                            STDV_AFTR_FEES_AND_EXPENSES (Schwankung des taeglichen Abstands)
-#   ETF.tsv                  dieselben Angaben fuer ETFs in Form eines Unit Investment Trust (ANNUAL_DIFF_...)
-#   SECURITY_EXCHANGE.tsv    Boersenkuerzel je Fonds
-# Den Namen des Index nennt das Formular nicht. Gehebelte und inverse Fonds (IS_MULTI_INVERSE_INDEX) und Berichte ueber
-# weniger als zwoelf Monate bleiben weg. Je Fonds und Geschaeftsjahr zaehlt die zuletzt eingereichte Meldung.
+#   FUND_REPORTED_INFO.tsv   Item C.3.b: IS_INDEX, RETURN_B4_FEES_AND_EXPENSES and RETURN_AFTR_FEES_AND_EXPENSES (return of the fund
+#                            minus return of the index, annualized, in percentage points, before and after the fund's costs),
+#                            STDV_AFTR_FEES_AND_EXPENSES (volatility of the daily difference)
+#   ETF.tsv                  the same figures for ETFs in the form of a Unit Investment Trust (ANNUAL_DIFF_...)
+#   SECURITY_EXCHANGE.tsv    ticker symbol per fund
+# The form does not give the name of the index. Leveraged and inverse funds (IS_MULTI_INVERSE_INDEX) and reports covering
+# less than twelve months are left out. Per fund and fiscal year, the most recently submitted filing counts.
 #
-# Die Datei traegt je Fonds mit Boersenkuerzel die Werte je Jahr (Hundertstel Prozentpunkte) und fuer alle Indexfonds
-# zusammen je Jahr die Verteilung des Abstands nach Kosten (auch Fonds ohne Kuerzel).
+# The file carries, per fund with a ticker symbol, the values per year (hundredths of a percentage point) and for all index funds
+# together per year the distribution of the difference after costs (also funds without a ticker).
 #
-# Aufruf: python tools/daten/index_abstand.py <Ordner mit den Zips> [JJJJ-MM-TT Stand]
-# Danach: python tools/daten/manifest.py bauen --signieren
-# Pflege: einmal im Jahr (die meisten Geschaeftsjahre enden im Dezember, die Meldungen stehen im Zip des zweiten Quartals).
+# Invocation: python tools/daten/index_abstand.py <folder with the zips> [JJJJ-MM-TT date]
+# Then: python tools/daten/manifest.py bauen --signieren
+# Maintenance: once a year (most fiscal years end in December, the filings are in the zip of the second quarter).
 
 import csv
 import datetime
@@ -34,10 +34,10 @@ import zipfile
 
 csv.field_size_limit(1 << 24)
 MONATE = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
-# Grenzen der Verteilung in Prozentpunkten (Abstand nach Kosten); Klassen: unter -2, -2 bis -1, ... , ueber 1
+# Limits of the distribution in percentage points (difference after costs); classes: below -2, -2 to -1, ... , above 1
 GRENZEN = [-2.0, -1.0, -0.5, -0.25, -0.1, 0.0, 0.1, 0.25, 0.5, 1.0]
-# Meldungen mit Abstaenden jenseits dieser Grenze oder mit mehr als MAX_KOSTEN Punkten zwischen "vor" und "nach Kosten"
-# gelten als Eingabefehler (manche Fonds tragen ihre Rendite statt des Abstands ein)
+# Filings with differences beyond this limit or with more than MAX_KOSTEN points between "before" and "after costs"
+# are treated as input errors (some funds enter their return instead of the difference)
 MAX_ABSTAND = 15.0
 MAX_KOSTEN = 5.0
 KUERZEL = re.compile(r"^[A-Z]{1,5}$")
@@ -56,7 +56,7 @@ def tabelle(z, name):
 
 
 def datum(s):
-    # '31-DEC-2025' oder '2025-12-31' -> (2025, 12, 31)
+    # '31-DEC-2025' or '2025-12-31' -> (2025, 12, 31)
     s = (s or "").strip()
     m = re.fullmatch(r"(\d{1,2})-([A-Za-z]{3})-(\d{4})", s)
     if m and m.group(2).upper() in MONATE:
@@ -76,7 +76,7 @@ def zahl(s):
 
 
 def lesen(pfad, funde):
-    """funde: Schluessel (Series-ID oder CIK+Name) -> {"name", "kuerzel": set, "jahre": {(jahr, monat): (eingereicht, vor, nach, stdv)}}"""
+    """funde: key (Series ID or CIK+name) -> {"name", "kuerzel": set, "jahre": {(year, month): (submitted, before, after, stdv)}}"""
     with zipfile.ZipFile(pfad) as z:
         meldung = {}
         for r in tabelle(z, "SUBMISSION.TSV"):
@@ -116,8 +116,8 @@ def lesen(pfad, funde):
             serie = (r.get("SERIES_ID") or "").strip().upper()
             schluessel = serie if re.fullmatch(r"S\d{9}", serie) else (meldung.get(acc, (0, 0, 0, ""))[3] + "|" + name.upper())
             merken(schluessel, name, r["FUND_ID"], acc, zahl(r.get("RETURN_B4_FEES_AND_EXPENSES")), zahl(r.get("RETURN_AFTR_FEES_AND_EXPENSES")), zahl(r.get("STDV_AFTR_FEES_AND_EXPENSES")))
-        # ETFs als Unit Investment Trust: ohne Series-ID und ohne Fondsnamen, FUND_ID beginnt mit der Meldung; der Name
-        # steht beim Registranten, das Kuerzel unter der Meldung
+        # ETFs as Unit Investment Trust: without Series ID and without fund name, FUND_ID begins with the filing; the name
+        # is with the registrant, the ticker under the filing
         registrant = {r["ACCESSION_NUMBER"]: " ".join((r.get("REGISTRANT_NAME") or "").split()) for r in tabelle(z, "REGISTRANT.TSV")}
         for r in tabelle(z, "ETF.TSV"):
             acc = r["FUND_ID"].split("_")[0]
@@ -155,7 +155,7 @@ def bauen(ordner, stand):
         raise SystemExit("keine Zips in " + ordner)
     for p in zips:
         lesen(p, funde)
-    # Verteilung je Kalenderjahr des Geschaeftsjahresendes ueber alle Indexfonds
+    # Distribution per calendar year of the fiscal year end over all index funds
     je_jahr = {}
     for f in funde.values():
         for (jahr, _monat), (_e, vor, nach, _s) in f["jahre"].items():
@@ -170,7 +170,7 @@ def bauen(ordner, stand):
         for v in nach:
             k[klasse(v)] += 1
         verteilung.append({"j": jahr, "n": len(nach), "m": hundertstel(median(nach)), "mv": hundertstel(median(vor)) if vor else None, "k": k})
-    # Fonds mit Kuerzel; ein Kuerzel gehoert dem Fonds mit der juengsten Meldung
+    # Funds with a ticker; a ticker belongs to the fund with the latest filing
     besitzer = {}
     for s, f in funde.items():
         for t in f["kuerzel"]:
@@ -182,7 +182,7 @@ def bauen(ordner, stand):
         if not ts or not f["jahre"]:
             continue
         jahre = sorted(f["jahre"])
-        # Ein Wert je Kalenderjahr (bei gewechseltem Geschaeftsjahr der spaetere Bericht)
+        # One value per calendar year (if the fiscal year changed, the later report)
         je = {}
         for (jahr, monat) in jahre:
             je[jahr] = (monat,) + f["jahre"][(jahr, monat)][1:]

@@ -22,20 +22,20 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Antwort einer Quelle in unerwarteter Form (Feld fehlt, JSON kaputt). Leser werfen sie statt still leer zu bleiben;
-// gezaehlt wird sie als DRIFT der Quelle.
+// Response of a source in an unexpected form (field missing, JSON broken). Readers throw it instead of silently staying empty;
+// it is counted as DRIFT of the source.
 class UnerwarteteAntwort(val quelle: String, val was: String) : IOException("unexpected response from $quelle: $was")
 
-// Selbstreparatur der Datenquellen (seit 5.92), Laufzeitteil. Alle Abrufe ueber MarketApi laufen durch abfang: Abschalter,
-// Umzug von Hosts und Pfaden, Kopfzeilen aus dem Buendel, Ersatzhosts bei Fehlern, Pause nach 403/429 und die
-// Gesundheitszaehler je Quelle. Es gilt das eingebaute Buendel (Quellenbuendel.EINGEBAUT); die App holt kein Buendel aus dem Netz.
+// Self-repair of the data sources (since 5.92), runtime part. All fetches via MarketApi go through abfang: kill switches,
+// relocation of hosts and paths, headers from the bundle, fallback hosts on errors, pause after 403/429 and the
+// health counters per source. The built-in bundle applies (Quellenbuendel.EINGEBAUT); the app fetches no bundle from the network.
 object Quellen {
-    // Oeffentlicher Ed25519-Schluessel des Buendels. Der private liegt nur beim Herausgeber (tools/quellen/signieren.py).
+    // Public Ed25519 key of the bundle. The private one is held only by the publisher (tools/quellen/signieren.py).
     const val SCHLUESSEL = "d343f2ac7b8b0cf943d15731ac429516317f6c83a48d478bcbe99a8111206582"
 
-    // Ersatz-Hauptschluessel: ein Buendel gilt mit dem Hauptschluessel oder mit diesem. Der private Teil liegt getrennt vom
-    // Hauptschluessel (tools/quellen/signieren.py neu ersatz), damit der Verlust einer Schluesseldatei die Fernkorrektur
-    // nicht beendet.
+    // Fallback master key: a bundle is valid with the master key or with this one. The private part is kept separate from
+    // the master key (tools/quellen/signieren.py neu ersatz), so that losing a key file does not end
+    // remote correction.
     const val ERSATZ_SCHLUESSEL = "36223a27ec3195c31a0734f69aa196034c30a9e76cc996d315db769ab4234f02"
 
     @Volatile var aktiv: Quellenbuendel.Buendel = Quellenbuendel.EINGEBAUT
@@ -44,7 +44,7 @@ object Quellen {
     private val _gesundheit = MutableStateFlow<Map<String, Gesundheit>>(emptyMap())
     val gesundheit: StateFlow<Map<String, Gesundheit>> = _gesundheit
 
-    // Zuletzt gueltig gelesene Inhalte (Seite Datenquellen: "zuletzt gueltig geholt vor N Tagen")
+    // Contents last read validly (page data sources: "zuletzt gueltig geholt vor N Tagen" (last validly fetched N days ago))
     private val _inhalte = MutableStateFlow<Map<String, Quellenbuendel.InhaltStand>>(emptyMap())
     val inhalte: StateFlow<Map<String, Quellenbuendel.InhaltStand>> = _inhalte
 
@@ -53,133 +53,133 @@ object Quellen {
 
     private val gestartet = AtomicBoolean(false)
 
-    // Inhalte, die die App nicht mehr aus dem Netz holt (alte Staende auf dem Geraet werden nicht mehr angezeigt)
+    // Contents the app no longer fetches from the network (old states on the device are no longer displayed)
     private val VERALTETE_INHALTE = setOf("datenbuendel", "senat", "kongress")
     @Volatile private var ordner: File? = null
     @Volatile private var geaendert = false
     private val naechsterAbruf = ConcurrentHashMap<String, Long>()
 
-    // Beide Hauptschluessel; ein Buendel gilt mit einem von beiden (nur noch fuer die Pruefung im Test und die Werkzeuge).
+    // Both master keys; a bundle is valid with either of the two (now only for verification in the test and the tools).
     val schluessel: List<ByteArray> by lazy { listOf(Quellenbuendel.hex(SCHLUESSEL), Quellenbuendel.hex(ERSATZ_SCHLUESSEL)) }
 
-    // ------------------------------------------------------------ Start und Laden
+    // ------------------------------------------------------------ Start and loading
 
-    // Einmal je Prozess: Zaehler laden und regelmaessig sichern. Ein frueher gespeichertes Buendel aus dem Netz wird entfernt.
-    fun starten(datenOrdner: File, scope: CoroutineScope) {
+    // Once per process: load counters and save them regularly. A bundle from the network stored earlier is removed.
+    fun startUp(datenOrdner: File, scope: CoroutineScope) {
         if (!gestartet.compareAndSet(false, true)) return
         val o = File(datenOrdner, "quellen")
         ordner = o
-        AbrufAblage.starten(o)
+        AbrufAblage.startUp(o)
         runCatching { for (n in listOf("quellen.json", "quellen.json.sig", "geprueft.txt")) File(o, n).delete() }
-        runCatching { _gesundheit.value = Quellenbuendel.gesundheitLesen(File(o, "gesundheit.json").readText()) }
-        runCatching { _inhalte.value = Quellenbuendel.inhalteLesen(File(o, "inhalte.txt").readText()).filterKeys { it !in VERALTETE_INHALTE } }
+        runCatching { _gesundheit.value = Quellenbuendel.parseHealth(File(o, "gesundheit.json").readText()) }
+        runCatching { _inhalte.value = Quellenbuendel.parseContentStates(File(o, "inhalte.txt").readText()).filterKeys { it !in VERALTETE_INHALTE } }
         runCatching { _gesehen.value = File(o, "gesehen.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
         scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(60_000)
-                if (geaendert) runCatching { gesundheitSichern() }
+                if (geaendert) runCatching { persistSourceHealth() }
             }
         }
     }
 
-    // ------------------------------------------------------------ Werte fuer Leser
+    // ------------------------------------------------------------ Values for readers
 
-    // Feldname fuer einen Leser; standard, wenn das Buendel keinen nennt.
-    fun feld(quelle: String, name: String, standard: String): String =
+    // Field name for a reader; standard if the bundle names none.
+    fun fieldOf(quelle: String, name: String, standard: String): String =
         aktiv.quelle(quelle).felder[name]?.takeIf { it.isNotBlank() } ?: standard
 
-    // Kommagetrennte Feldliste fuer einen Leser.
-    fun felder(quelle: String, name: String, standard: List<String>): List<String> =
+    // Comma-separated field list for a reader.
+    fun fieldsOf(quelle: String, name: String, standard: List<String>): List<String> =
         aktiv.quelle(quelle).felder[name]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: standard
 
-    // Einstellrad aus dem Buendel (tuning).
-    fun einstellung(name: String, standard: Double): Double = aktiv.einstellungen[name] ?: standard
+    // Tuning knob from the bundle (tuning).
+    fun sourceSetting(name: String, standard: Double): Double = aktiv.einstellungen[name] ?: standard
 
-    // Eigene Projektadresse nach Namen (repo, releases, releasesApi, issues, spenden, lizenz).
+    // Own project address by name (repo, releases, releasesApi, issues, spenden, lizenz).
     fun link(name: String, standard: String): String = aktiv.links[name] ?: standard
 
-    // Hinweise des Buendels, die noch nicht weggeklickt sind.
-    fun hinweise(): List<Quellenbuendel.Hinweis> = aktiv.hinweise.filter { it.gilt(Aktualisierung.FASSUNG) && it.id !in _gesehen.value }
+    // Notices of the bundle that have not been dismissed yet.
+    fun structureClues(): List<Quellenbuendel.Hinweis> = aktiv.hinweise.filter { it.appliesTo(Aktualisierung.FASSUNG) && it.id !in _gesehen.value }
 
-    fun hinweisGesehen(id: String) {
+    fun markNoteSeen(id: String) {
         _gesehen.update { it + id }
         ordner?.let { o -> runCatching { o.mkdirs(); File(o, "gesehen.txt").writeText(_gesehen.value.joinToString("\n")) } }
     }
 
-    // Nur fuer Tests: ein Buendel ohne Signatur setzen (null: eingebaut) und alle Zaehler leeren.
-    internal fun fuerTest(b: Quellenbuendel.Buendel?) {
+    // For tests only: set a bundle without signature (null: built-in) and clear all counters.
+    internal fun resetForTest(b: Quellenbuendel.Buendel?) {
         aktiv = b ?: Quellenbuendel.EINGEBAUT
         _gesundheit.value = emptyMap()
         _inhalte.value = emptyMap()
-        AbrufAblage.zuruecksetzen()
+        AbrufAblage.resetState()
         naechsterAbruf.clear()
     }
 
-    fun zaehlerZuruecksetzen() {
+    fun resetHealthCounters() {
         _gesundheit.value = emptyMap()
-        AbrufAblage.zuruecksetzen()
+        AbrufAblage.resetState()
         geaendert = true
-        runCatching { gesundheitSichern() }
+        runCatching { persistSourceHealth() }
     }
 
-    // Ein Inhalt kam lesbar (ok) oder unlesbar an; die Seite Datenquellen zeigt, wann er zuletzt gueltig war.
-    fun inhaltGelesen(inhalt: String, ok: Boolean) {
-        _inhalte.update { m -> m + (inhalt to Quellenbuendel.inhaltGelesen(m[inhalt], ok, app.tryfolio.engine.Uhr.jetzt())) }
+    // A content arrived readable (ok) or unreadable; the data sources page shows when it was last valid.
+    fun contentParsed(inhalt: String, ok: Boolean) {
+        _inhalte.update { m -> m + (inhalt to Quellenbuendel.contentParsed(m[inhalt], ok, app.tryfolio.engine.Uhr.nowValue())) }
         geaendert = true
     }
 
-    // Lesen mit Zaehler: liefert der Leser nichts oder nur eine leere Liste, obwohl eine Antwort kam, zaehlt das als DRIFT der
-    // Quelle und der Inhalt gilt nicht als gueltig geholt; sonst wird der Zeitpunkt gemerkt.
-    fun <T> lesen(quelle: String, inhalt: String, leser: () -> T?): T? {
+    // Reading with counter: if the reader delivers nothing or only an empty list although a response came, this counts as DRIFT of the
+    // source and the content does not count as validly fetched; otherwise the time is remembered.
+    fun <T> readFrom(quelle: String, inhalt: String, leser: () -> T?): T? {
         val r = runCatching(leser).getOrNull()
         val leer = r == null || (r is Collection<*> && r.isEmpty()) || (r is Map<*, *> && r.isEmpty())
-        if (leer) drift(quelle)
-        inhaltGelesen(inhalt, !leer)
+        if (leer) recordSchemaDrift(quelle)
+        contentParsed(inhalt, !leer)
         return r
     }
 
-    // Unerwartete Form zaehlen (DRIFT), etwa wenn ein Leser die Antwort nicht versteht.
-    fun drift(quelle: String) = zaehlen(quelle) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.FORM) }
+    // Count an unexpected form (DRIFT), e.g. when a reader does not understand the response.
+    fun recordSchemaDrift(quelle: String) = countThem(quelle) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.FORM) }
 
-    // Zaehlen und werfen: fuer Leser, die eine unlesbare Antwort melden sollen.
-    fun unerwartet(quelle: String, was: String): Nothing {
-        drift(quelle)
+    // Count and throw: for readers that are to report an unreadable response.
+    fun failUnexpected(quelle: String, was: String): Nothing {
+        recordSchemaDrift(quelle)
         throw UnerwarteteAntwort(quelle, was)
     }
 
-    private fun zaehlen(quelle: String, ausnahme: Throwable? = null, f: (Gesundheit) -> Gesundheit) {
+    private fun countThem(quelle: String, ausnahme: Throwable? = null, f: (Gesundheit) -> Gesundheit) {
         var vorher = 0
         var neu = Gesundheit()
         _gesundheit.update { m -> vorher = m[quelle]?.fehler ?: 0; neu = f(m[quelle] ?: Gesundheit()); m + (quelle to neu) }
         geaendert = true
-        // Fehlerprotokoll (Fehlerbericht): nur Quelle, Art, Status und Klasse der Ausnahme, nie Adresse oder Antwort
+        // Error log (error report): only source, type, status and class of the exception, never address or response
         if (neu.fehler > vorher && neu.art != Fehler.AUS) {
-            app.tryfolio.engine.Fehlerprotokoll.melden(
+            app.tryfolio.engine.Fehlerprotokoll.reportIt(
                 "fetch",
-                quelle + " " + app.tryfolio.engine.Fehlerbericht.art(neu.art?.name) + (if (neu.code > 0) " " + neu.code else "") + (ausnahme?.let { " " + (it::class.simpleName ?: "IOException") } ?: ""),
+                quelle + " " + app.tryfolio.engine.Fehlerbericht.kindFor(neu.art?.name) + (if (neu.code > 0) " " + neu.code else "") + (ausnahme?.let { " " + (it::class.simpleName ?: "IOException") } ?: ""),
             )
         }
     }
 
-    // Zaehler eines Hosts innerhalb einer Gruppe mit mehreren Betreibern (Schluessel gruppe@host); ohne Eintrag im Fehlerprotokoll
-    private fun zaehlenHost(zaehler: String?, f: (Gesundheit) -> Gesundheit) {
+    // Counter of a host within a group with several operators (key gruppe@host); without entry in the error log
+    private fun countHostHealth(zaehler: String?, f: (Gesundheit) -> Gesundheit) {
         if (zaehler == null) return
         _gesundheit.update { m -> m + (zaehler to f(m[zaehler] ?: Gesundheit())) }
         geaendert = true
     }
 
-    private fun gesundheitSichern() {
+    private fun persistSourceHealth() {
         val o = ordner ?: return
         geaendert = false
         o.mkdirs()
-        app.tryfolio.plattform.SichereDatei(File(o, "gesundheit.json")).schreiben(Quellenbuendel.gesundheitText(_gesundheit.value).toByteArray())
-        app.tryfolio.plattform.SichereDatei(File(o, "inhalte.txt")).schreiben(Quellenbuendel.inhalteText(_inhalte.value).toByteArray())
+        app.tryfolio.plattform.SichereDatei(File(o, "gesundheit.json")).writeOut(Quellenbuendel.serializeHealth(_gesundheit.value).toByteArray())
+        app.tryfolio.plattform.SichereDatei(File(o, "inhalte.txt")).writeOut(Quellenbuendel.serializeContentStates(_inhalte.value).toByteArray())
     }
 
-    // ------------------------------------------------------------ Abfang fuer OkHttp
+    // ------------------------------------------------------------ Interceptor for OkHttp
 
-    // Mindestabstand je Quelle: wartet hoechstens zehn Sekunden.
-    private fun abstandHalten(id: String, ms: Int) {
+    // Minimum interval per source: waits at most ten seconds.
+    private fun keepRequestSpacing(id: String, ms: Int) {
         if (ms <= 0) return
         val jetzt = System.currentTimeMillis()
         var warten = 0L
@@ -191,93 +191,93 @@ object Quellen {
         if (warten > 0) Thread.sleep(minOf(warten, 10_000L))
     }
 
-    // Host fuer das Fehlerprotokoll: nur oeffentliche Namen, keine Adresse und kein Rechner im eigenen Netz (eigene Server der Person)
-    internal fun hostFuerProtokoll(host: String): String {
+    // Host for the error log: only public names, no address and no host in the own network (the person's own servers)
+    internal fun hostForLog(host: String): String {
         val h = host.lowercase().trimEnd('.')
         val privat = !h.contains('.') || h.contains(':') || h.all { it.isDigit() || it == '.' } || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".internal")
         return if (privat) "[host]" else h
     }
 
-    // Hosts ohne Quelle im Buendel (Nachrichtenfeeds, Seiten der Behoerden und Boersen): 429 sperrt den Host, 403 und 503 mit
-    // Retry-After die Adresse ohne Abfrageteil. Die Sperre steht auf dem Geraet; ein Erfolg hebt sie auf. Nur GET.
+    // Hosts without a source in the bundle (news feeds, pages of agencies and exchanges): 429 blocks the host, 403 and 503 with
+    // Retry-After the address without query part. The block is stored on the device; a success lifts it. GET only.
     val abfangSonstige = Interceptor { chain ->
         val anfrage = chain.request()
         val host = anfrage.url.host
-        if (anfrage.method != "GET" || Quellenbuendel.quelleZu(host) != null) return@Interceptor chain.proceed(anfrage)
+        if (anfrage.method != "GET" || Quellenbuendel.sourceForHost(host) != null) return@Interceptor chain.proceed(anfrage)
         val hostSchluessel = "h:$host"
         val adressSchluessel = "u:$host${anfrage.url.encodedPath}"
         val jetzt = System.currentTimeMillis()
-        if (AbrufAblage.gesperrtBis(hostSchluessel) > jetzt || AbrufAblage.gesperrtBis(adressSchluessel) > jetzt) throw IOException("host $host paused")
+        if (AbrufAblage.blockedUntil(hostSchluessel) > jetzt || AbrufAblage.blockedUntil(adressSchluessel) > jetzt) throw IOException("host $host paused")
         val antwort = try {
             chain.proceed(anfrage)
         } catch (e: IOException) {
-            if (!chain.call().isCanceled()) app.tryfolio.engine.Fehlerprotokoll.melden("fetch", "host " + hostFuerProtokoll(host) + " " + (e::class.simpleName ?: "IOException"))
+            if (!chain.call().isCanceled()) app.tryfolio.engine.Fehlerprotokoll.reportIt("fetch", "host " + hostForLog(host) + " " + (e::class.simpleName ?: "IOException"))
             throw e
         }
         if (antwort.code == 429 || antwort.code == 403 || antwort.code >= 500) {
-            app.tryfolio.engine.Fehlerprotokoll.melden("fetch", "host " + hostFuerProtokoll(host) + " " + antwort.code)
+            app.tryfolio.engine.Fehlerprotokoll.reportIt("fetch", "host " + hostForLog(host) + " " + antwort.code)
         }
         val warten = antwort.header("Retry-After")
         when {
-            antwort.code == 429 -> AbrufAblage.ablehnung(hostSchluessel, 429, warten)
-            antwort.code == 403 -> AbrufAblage.ablehnung(adressSchluessel, 403, warten)
-            antwort.code == 503 && warten != null -> AbrufAblage.ablehnung(adressSchluessel, 503, warten)
-            antwort.isSuccessful -> { AbrufAblage.erfolg(hostSchluessel); AbrufAblage.erfolg(adressSchluessel) }
+            antwort.code == 429 -> AbrufAblage.rejectionOf(hostSchluessel, 429, warten)
+            antwort.code == 403 -> AbrufAblage.rejectionOf(adressSchluessel, 403, warten)
+            antwort.code == 503 && warten != null -> AbrufAblage.rejectionOf(adressSchluessel, 503, warten)
+            antwort.isSuccessful -> { AbrufAblage.markSuccess(hostSchluessel); AbrufAblage.markSuccess(adressSchluessel) }
         }
         antwort
     }
 
-    // Hosts, bei denen 403 nur „nicht im Tarif“ heisst (Sperren kommen dort als 429). Die Quelle merkt sich das selbst,
-    // eine Pause der ganzen Gruppe wuerde die freien Abrufe mit anhalten.
+    // Hosts where 403 only means „not in the plan“ (blocks come there as 429). The source remembers this itself,
+    // a pause of the whole group would stop the free fetches too.
     private val TARIF_403 = listOf("finnhub.io")
 
-    internal fun nurTarif403(host: String): Boolean = TARIF_403.any { host == it || host.endsWith(".$it") }
+    internal fun isPlanOnly403(host: String): Boolean = TARIF_403.any { host == it || host.endsWith(".$it") }
 
-    // Die SEC antwortet auf eine Adresse ohne Datei (Tagesverzeichnis eines Tages ohne Veroeffentlichung, noch nicht abgelegter Bericht) mit
-    // 403 und einer Fehlerseite des Dateispeichers (AccessDenied). Das ist keine Drosselung: Es ruht nur die Adresse (Staffel), nicht die
-    // ganze Quelle. Die Sperrseiten der SEC (Rate Threshold, Undeclared Automated Tool) und 403 ohne lesbaren Text bleiben eine Sperre.
-    internal fun fehlendeSecDatei(host: String, antwort: Response): Boolean {
-        if (!Browserkennung.istSec(host)) return false
+    // The SEC answers an address without a file (daily directory of a day without publication, report not yet filed) with
+    // 403 and an error page of the file storage (AccessDenied). That is no throttling: only the address rests (backoff), not the
+    // whole source. The SEC's block pages (Rate Threshold, Undeclared Automated Tool) and 403 without readable text remain a block.
+    internal fun isMissingSecFile(host: String, antwort: Response): Boolean {
+        if (!Browserkennung.isSecHost(host)) return false
         val text = runCatching { antwort.peekBody(2048).string() }.getOrNull() ?: return false
-        return fehlendeSecDatei(text)
+        return isMissingSecFile(text)
     }
 
-    internal fun fehlendeSecDatei(text: String): Boolean =
+    internal fun isMissingSecFile(text: String): Boolean =
         text.contains("<Code>AccessDenied</Code>") && !text.contains("Request Rate", ignoreCase = true) && !text.contains("Automated", ignoreCase = true)
 
-    // Anwendungs-Interceptor in MarketApi. Hosts ohne Quelle (DeepL, Feeds) laufen unveraendert durch.
+    // Application interceptor in MarketApi. Hosts without a source (DeepL, feeds) pass through unchanged.
     val abfang = Interceptor { chain ->
         val anfrage = chain.request()
-        // [0.81] Quelle vom Nutzer abgeschaltet (Seite Datenquellen): Abruf endet sofort, ohne als Fehler der Quelle zu zaehlen
-        app.tryfolio.engine.Quellenwahl.quelleZuHost(anfrage.url.host)?.let { k ->
-            if (app.tryfolio.engine.Quellenwahl.nutzerAus(k)) throw IOException("source $k switched off by user")
+        // [0.81] Source switched off by the user (data sources page): the fetch ends immediately, without counting as an error of the source
+        app.tryfolio.engine.Quellenwahl.sourceKeyForHost(anfrage.url.host)?.let { k ->
+            if (app.tryfolio.engine.Quellenwahl.isDisabledByUser(k)) throw IOException("source $k switched off by user")
         }
-        val id = Quellenbuendel.quelleZu(anfrage.url.host) ?: return@Interceptor chain.proceed(anfrage)
+        val id = Quellenbuendel.sourceForHost(anfrage.url.host) ?: return@Interceptor chain.proceed(anfrage)
         val q = aktiv.quelle(id)
         val jetzt = System.currentTimeMillis()
         if (q.aus) {
-            zaehlen(id) { Quellenbuendel.fehler(it, jetzt, Fehler.AUS) }
+            countThem(id) { Quellenbuendel.fehler(it, jetzt, Fehler.AUS) }
             throw IOException("source $id switched off")
         }
-        // Nach 403/429 bleibt die Quelle eine Weile still.
-        // Die Sperre steht auf dem Geraet (AbrufAblage) und gilt auch nach einem Neustart der App.
-        // In Gruppen mit mehreren Betreibern gilt die Pause je Host: die Ablehnung eines Hosts haelt die anderen nicht an.
-        val sperre = Quellenbuendel.sperrSchluessel(id, anfrage.url.host)
-        val hostZaehler = Quellenbuendel.hostZaehler(id, anfrage.url.host)
-        if (AbrufAblage.gesperrtBis(sperre) > jetzt) throw IOException("source $id paused")
-        // Fehlende Datei bei der SEC (403 mit Fehlerseite des Dateispeichers): nur diese Adresse ruht, nicht die Quelle
+        // After 403/429 the source stays silent for a while.
+        // The block is stored on the device (AbrufAblage) and also applies after an app restart.
+        // In groups with several operators the pause applies per host: the refusal of one host does not stop the others.
+        val sperre = Quellenbuendel.blockKey(id, anfrage.url.host)
+        val hostZaehler = Quellenbuendel.hostCounterKey(id, anfrage.url.host)
+        if (AbrufAblage.blockedUntil(sperre) > jetzt) throw IOException("source $id paused")
+        // Missing file at the SEC (403 with error page of the file storage): only this address rests, not the source
         val dateiSchluessel = "u:${anfrage.url.host}${anfrage.url.encodedPath}"
-        if (Browserkennung.istSec(anfrage.url.host) && AbrufAblage.gesperrtBis(dateiSchluessel) > jetzt) throw IOException("source $id path paused")
-        abstandHalten(id, q.abstandMs)
+        if (Browserkennung.isSecHost(anfrage.url.host) && AbrufAblage.blockedUntil(dateiSchluessel) > jetzt) throw IOException("source $id path paused")
+        keepRequestSpacing(id, q.abstandMs)
 
-        val (host, pfad) = Quellenbuendel.umschreiben(q, anfrage.url.host, anfrage.url.encodedPath)
+        val (host, pfad) = Quellenbuendel.rewriteRequest(q, anfrage.url.host, anfrage.url.encodedPath)
         val basis = anfrage.newBuilder()
         q.kopf.forEach { (k, v) -> if (anfrage.header(k) == null) basis.header(k, v) }
         val vorlage = basis.build()
         val kette = if (q.zeitlimitMs > 0) chain.withReadTimeout(q.zeitlimitMs, TimeUnit.MILLISECONDS).withConnectTimeout(minOf(q.zeitlimitMs, 15_000), TimeUnit.MILLISECONDS) else chain
-        // Ersatzhosts nur fuer Abrufe ohne Koerper, damit nichts doppelt gesendet wird
+        // Fallback hosts only for fetches without a body, so that nothing is sent twice
         val hosts = if (anfrage.method == "GET" || anfrage.method == "HEAD") {
-            Quellenbuendel.versuche(q, host, Quellenbuendel.umwegAktiv(_gesundheit.value[id], jetzt))
+            Quellenbuendel.hostAttempts(q, host, Quellenbuendel.activeDetour(_gesundheit.value[id], jetzt))
         } else listOf(host)
 
         var letzterFehler: IOException? = null
@@ -286,39 +286,39 @@ object Quellen {
             val antwort: Response = try {
                 kette.proceed(vorlage.newBuilder().url(url).build())
             } catch (e: IOException) {
-                // Abgebrochene Abrufe (Seite verlassen) zaehlen nicht
+                // Cancelled fetches (page left) do not count
                 if (chain.call().isCanceled()) throw e
                 val netzFehler = if (e is SocketTimeoutException || e is InterruptedIOException) Fehler.ZEIT else Fehler.NETZ
-                zaehlen(id, e) { Quellenbuendel.fehler(it, System.currentTimeMillis(), netzFehler) }
-                zaehlenHost(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), netzFehler) }
+                countThem(id, e) { Quellenbuendel.fehler(it, System.currentTimeMillis(), netzFehler) }
+                countHostHealth(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), netzFehler) }
                 letzterFehler = e
                 continue
             }
             val leer = antwort.body?.contentLength() == 0L
-            val dateiFehlt = antwort.code == 403 && fehlendeSecDatei(h, antwort)
-            if (dateiFehlt) AbrufAblage.ablehnung(dateiSchluessel, 403, null, 0L)
-            val ausgang = if (antwort.code == 403 && (nurTarif403(h) || dateiFehlt)) Ausgang.NEUTRAL else Quellenbuendel.einordnen(antwort.code, leer)
+            val dateiFehlt = antwort.code == 403 && isMissingSecFile(h, antwort)
+            if (dateiFehlt) AbrufAblage.rejectionOf(dateiSchluessel, 403, null, 0L)
+            val ausgang = if (antwort.code == 403 && (isPlanOnly403(h) || dateiFehlt)) Ausgang.NEUTRAL else Quellenbuendel.classify(antwort.code, leer)
             when (ausgang) {
                 Ausgang.OK -> {
-                    AbrufAblage.erfolg(sperre)
-                    if (Browserkennung.istSec(h)) AbrufAblage.erfolg(dateiSchluessel)
-                    zaehlen(id) { Quellenbuendel.erfolg(it, System.currentTimeMillis(), if (h != anfrage.url.host) h else "") }
-                    zaehlenHost(hostZaehler) { Quellenbuendel.erfolg(it, System.currentTimeMillis(), if (h != anfrage.url.host) h else "") }
+                    AbrufAblage.markSuccess(sperre)
+                    if (Browserkennung.isSecHost(h)) AbrufAblage.markSuccess(dateiSchluessel)
+                    countThem(id) { Quellenbuendel.markSuccess(it, System.currentTimeMillis(), if (h != anfrage.url.host) h else "") }
+                    countHostHealth(hostZaehler) { Quellenbuendel.markSuccess(it, System.currentTimeMillis(), if (h != anfrage.url.host) h else "") }
                     return@Interceptor antwort
                 }
                 Ausgang.NEUTRAL -> return@Interceptor antwort
                 Ausgang.GESPERRT -> {
-                    zaehlen(id) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.GESPERRT, antwort.code) }
-                    zaehlenHost(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.GESPERRT, antwort.code) }
-                    // Retry-After, sonst gestaffelt (5 Minuten bis 12 Stunden); die Pause des Buendels gilt als Mindestwert
-                    AbrufAblage.ablehnung(sperre, antwort.code, antwort.header("Retry-After"), q.pauseMs.toLong())
+                    countThem(id) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.GESPERRT, antwort.code) }
+                    countHostHealth(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), Fehler.GESPERRT, antwort.code) }
+                    // Retry-After, otherwise staggered (5 minutes to 12 hours); the bundle's pause applies as a minimum
+                    AbrufAblage.rejectionOf(sperre, antwort.code, antwort.header("Retry-After"), q.pauseMs.toLong())
                     return@Interceptor antwort
                 }
                 Ausgang.LEER, Ausgang.SERVER -> {
-                    zaehlen(id) { Quellenbuendel.fehler(it, System.currentTimeMillis(), if (antwort.code >= 500) Fehler.SERVER else Fehler.LEER, antwort.code) }
-                    zaehlenHost(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), if (antwort.code >= 500) Fehler.SERVER else Fehler.LEER, antwort.code) }
-                    // 503 mit Retry-After heisst: spaeter wiederkommen, auch ueber einen Neustart hinweg
-                    if (antwort.code == 503 && antwort.header("Retry-After") != null) AbrufAblage.ablehnung(sperre, 503, antwort.header("Retry-After"), 0L)
+                    countThem(id) { Quellenbuendel.fehler(it, System.currentTimeMillis(), if (antwort.code >= 500) Fehler.SERVER else Fehler.LEER, antwort.code) }
+                    countHostHealth(hostZaehler) { Quellenbuendel.fehler(it, System.currentTimeMillis(), if (antwort.code >= 500) Fehler.SERVER else Fehler.LEER, antwort.code) }
+                    // 503 with Retry-After means: come back later, even across a restart
+                    if (antwort.code == 503 && antwort.header("Retry-After") != null) AbrufAblage.rejectionOf(sperre, 503, antwort.header("Retry-After"), 0L)
                     if (i == hosts.lastIndex) return@Interceptor antwort
                     antwort.close()
                 }

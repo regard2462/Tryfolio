@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Heatmap eines ETFs, dessen Liste vom Anbieter oder vom US-Zwilling stammt. Ein Schluessel je Text, Platzhalter {0}, {1};
-// der Test vergleicht beide Sprachen.
+// Texts of the heatmap of an ETF whose list comes from the provider or from the US twin. One key per text, placeholders {0}, {1};
+// the test compares both languages.
 internal object EtfAnbieterTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object EtfAnbieterTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "hm.standAnbieter" to "Bestand laut {0}, Stand {1}",

@@ -4,7 +4,7 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Prueft den Bestand an Asset-Dateien gegen eine freigegebene Liste. Der Inhalt von finanzwissen/data zaehlt als Ordner.
+// Checks the set of asset files against an approved list. The content of finanzwissen/data counts as a folder.
 class AssetBestandTest {
     private val erlaubt: Set<String> = """
 analysten
@@ -831,6 +831,7 @@ indikatoren/lange_reihen.json
 indikatoren/lebensrenditen.json
 indikatoren/rezession_nyfed.json
 indikatoren/tendenz_rueckblick.json
+indikatoren/valuation_backtest.json
 indikatoren/warnzeichen_rueckblick.json
 indikatoren/weisheiten.json
 indikatoren/zeichen_rueckblick.json
@@ -866,25 +867,25 @@ welt/oel.json
 welt/rohstoffe.json
 """.trim().lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
-    private fun wurzel(): File = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { it.isDirectory }
+    private fun rootOf(): File = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { it.isDirectory }
 
-    private fun bestand(): Set<String> {
-        val w = wurzel()
+    private fun holdingOf(): Set<String> {
+        val w = rootOf()
         val ergebnis = mutableSetOf<String>()
-        fun lauf(d: File) {
+        fun runOnce(d: File) {
             val rel = d.relativeTo(w).invariantSeparatorsPath
             if (rel == "finanzwissen/data") return
             for (k in d.listFiles().orEmpty()) {
                 ergebnis += k.relativeTo(w).invariantSeparatorsPath
-                if (k.isDirectory) lauf(k)
+                if (k.isDirectory) runOnce(k)
             }
         }
-        lauf(w)
+        runOnce(w)
         return ergebnis
     }
 
-    @Test fun nurFreigegebeneAssets() {
-        val neu = (bestand() - erlaubt).sorted()
+    @Test fun onlyApprovedAssets() {
+        val neu = (holdingOf() - erlaubt).sorted()
         assertTrue(
             "Neue Asset-Dateien muessen bewusst freigegeben werden (Liste in AssetBestandTest). Nicht freigegeben: " + neu.joinToString(", "),
             neu.isEmpty(),

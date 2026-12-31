@@ -3,29 +3,29 @@ package app.tryfolio.engine
 import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
 
-// Mit und ohne Wiederanlage der Dividenden (0.81), rueckblickend und hypothetisch: Jede erhaltene Dividende (netto) kauft zum
-// Schlusskurs ihres Tages weitere Stuecke derselben Aktie, die spaeter selbst Dividenden bringen. Ohne Wiederanlage bleibt
-// das Geld als Guthaben. Der Bestand ohne die Dividenden ist in beiden Faellen gleich und faellt heraus: gerechnet wird nur
-// der Unterschied. Nicht gezaehlt werden Dividenden, die die App schon wirklich wieder angelegt hat (sie stecken im
-// Bestand), Positionen mit Aktienteilung (Stueckzahl und Kurs passen nicht zusammen) und Positionen, die nicht mehr im
-// Depot liegen.
+// With and without reinvestment of dividends (0.81), retrospective and hypothetical: each dividend received (net) buys
+// further shares of the same stock at the closing price of its day, which later bring dividends themselves. Without reinvestment
+// the money stays as a balance. The holding without the dividends is the same in both cases and cancels out: only the
+// difference is computed. Not counted are dividends that the app has already actually reinvested (they are in the
+// holding), positions with a stock split (share count and price do not match) and positions that are no longer in the
+// portfolio.
 object Wiederanlage {
 
-    // Ein Punkt der Differenz: Wert der zusaetzlichen Stuecke abzueglich der Dividenden als Guthaben, in Euro.
+    // One point of the difference: value of the additional shares minus the dividends as a balance, in euros.
     class Ergebnis(
-        val ohne: Double,          // Dividenden als Guthaben (Summe, netto)
-        val mit: Double,           // Wert der zusaetzlichen Stuecke heute
+        val ohne: Double,          // Dividends as a balance (sum, net)
+        val mit: Double,           // Value of the additional shares today
         val verlauf: List<Pair<Long, Double>>,
         val positionen: Int,
         val ausgelassen: Int,
     ) {
         val unterschied: Double get() = mit - ohne
-        // Unterschied in Prozent der Dividenden
+        // Difference in percent of the dividends
         val aufschlag: Double? get() = if (ohne > 0) unterschied / ohne else null
     }
 
-    // Kurs am oder vor t (reihe aufsteigend), null davor.
-    internal fun kursAm(reihe: List<Pair<Long, Double>>, t: Long): Double? {
+    // Price at or before t (reihe ascending), null before that.
+    internal fun priceOnDay(reihe: List<Pair<Long, Double>>, t: Long): Double? {
         var lo = 0
         var hi = reihe.size - 1
         var r = -1
@@ -38,9 +38,9 @@ object Wiederanlage {
 
     private class Ereignis(val ts: Long, val netto: Double, val stueck: Double)
 
-    // gehalten: Positionsschluessel im Depot. kurse: Tagesschlusskurse (Zeit, Euro) je Symbol, aufsteigend. jetzt: heutiger
-    // Kurs je Symbol. schritte: Punkte des Verlaufs zwischen erster Dividende und heute.
-    fun rechnen(
+    // gehalten: position keys in the portfolio. kurse: daily closing prices (time, euros) per symbol, ascending. jetzt: today's
+    // price per symbol. schritte: points of the history between the first dividend and today.
+    fun calculateIt(
         txs: List<Transaction>, gehalten: Set<String>, kurse: Map<String, List<Pair<Long, Double>>>, jetzt: Map<String, Double>,
         heute: Long, schritte: Int = 24,
     ): Ergebnis? {
@@ -59,8 +59,8 @@ object Wiederanlage {
         if (je.isEmpty()) return null
         val erste = je.values.minOf { l -> l.first().ts }
 
-        // Stand zum Zeitpunkt t: Wert der zusaetzlichen Stuecke zum Kurs von t und Summe der Dividenden bis t
-        fun stand(t: Long, preis: (String) -> Double?): Pair<Double, Double>? {
+        // State at time t: value of the additional shares at the price of t and sum of the dividends up to t
+        fun stateOf(t: Long, preis: (String) -> Double?): Pair<Double, Double>? {
             var mit = 0.0
             var ohne = 0.0
             for ((key, l) in je) {
@@ -69,7 +69,7 @@ object Wiederanlage {
                 for (e in l) {
                     if (e.ts > t) break
                     val netto = e.netto + extra * (e.netto / e.stueck)
-                    val p = kursAm(reihe, e.ts) ?: continue
+                    val p = priceOnDay(reihe, e.ts) ?: continue
                     extra += netto / p
                     ohne += e.netto
                 }
@@ -79,12 +79,12 @@ object Wiederanlage {
             return mit to ohne
         }
 
-        val ende = stand(heute) { jetzt[it] } ?: return null
+        val ende = stateOf(heute) { jetzt[it] } ?: return null
         val punkte = ArrayList<Pair<Long, Double>>()
         val n = schritte.coerceAtLeast(2)
         for (i in 0..n) {
             val t = erste + (heute - erste) * i / n
-            val s = stand(t) { kursAm(kurse.getValue(it), t) } ?: continue
+            val s = stateOf(t) { priceOnDay(kurse.getValue(it), t) } ?: continue
             punkte += t to (s.first - s.second)
         }
         punkte += heute to (ende.first - ende.second)

@@ -1,7 +1,7 @@
 package app.tryfolio.i18n
 
-// Texte der Steuer je Wohnsitzland (0.80): Steuerseite, Profilzeile. Ein Schluessel je Text, Platzhalter {0}, {1}.
-// Die Hinweise je Land stehen in steuerlaender.json.
+// Texts on tax per country of residence (0.80): tax page, profile line. One key per text, placeholders {0}, {1}.
+// The notes per country are in steuerlaender.json.
 internal object SteuerTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -10,8 +10,8 @@ internal object SteuerTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "begriff" to "Steuer",

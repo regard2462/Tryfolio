@@ -1,7 +1,7 @@
-# Windows-OCR (Windows.Media.Ocr, lokal, ohne Netz) fuer alle PNG-Dateien eines Ordners.
-# Schreibt je Bild eine JSON-Datei mit Zeilen und Woertern (Pixelkoordinaten).
-# Vorhandene JSON-Dateien werden uebersprungen.
-# Aufruf: powershell -NoProfile -File winocr.ps1 <ordner>
+# Windows OCR (Windows.Media.Ocr, local, without network) for all PNG files of a folder.
+# Writes one JSON file per image with lines and words (pixel coordinates).
+# Existing JSON files are skipped.
+# Invocation: powershell -NoProfile -File winocr.ps1 <ordner>
 param([string]$Ordner)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime

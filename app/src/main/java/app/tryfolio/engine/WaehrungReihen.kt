@@ -3,35 +3,35 @@ package app.tryfolio.engine
 import app.tryfolio.engine.LangeReihen.Monatsreihe
 import app.tryfolio.engine.LangeReihen.Reihe
 
-// Wechselkurse der langen Reihen: Wert eines US-Dollars in einer anderen Waehrung, monatlich ab 1971 (Monatsmittel des
-// H.10 der Federal Reserve). Die Datei traegt die Kurse so, wie die Quelle sie nennt (Yen, Franken, kanadische Dollar und
-// D-Mark je US-Dollar, Dollar je Pfund und je Euro); hier werden sie einheitlich als Fremdwaehrung je US-Dollar gelesen.
-// Der Euro beginnt 1999, davor gilt die D-Mark zum festen Umrechnungskurs.
+// Exchange rates of the long series: value of one US dollar in another currency, monthly from 1971 (monthly average of
+// H.10 of the Federal Reserve). The file carries the rates as the source states them (yen, francs, Canadian dollars and
+// D-mark per US dollar, dollars per pound and per euro); here they are read uniformly as foreign currency per US dollar.
+// The euro begins in 1999, before that the D-mark applies at the fixed conversion rate.
 object WaehrungReihen {
 
-    // Feste Umrechnung der D-Mark in Euro (1 Euro = 1,95583 Mark)
+    // Fixed conversion of the D-mark into euros (1 euro = 1.95583 marks)
     const val MARK_JE_EURO = 1.95583
 
     enum class Waehrung(val kuerzel: String) { EUR("EUR"), GBP("GBP"), JPY("JPY"), CHF("CHF"), CAD("CAD") }
 
     class Punkt(val monat: Int, val wert: Double)
 
-    // erster und letzter Wert der Reihe, hoechster und tiefster Stand
+    // first and last value of the series, highest and lowest level
     class Spanne(val erster: Punkt, val letzter: Punkt, val hoch: Punkt, val tief: Punkt) {
-        // Veraenderung des Dollars seit dem ersten Wert in Prozent
+        // Change of the dollar since the first value in percent
         val aenderung: Double get() = (letzter.wert / erster.wert - 1.0) * 100.0
     }
 
-    // Erster Monat, ab dem die D-Mark durch den Euro ersetzt ist
-    private val EURO_AB = LangeReihen.monat(1999, 1)
+    // First month from which the D-mark is replaced by the euro
+    private val EURO_AB = LangeReihen.monthOf(1999, 1)
 
-    private fun invers(r: Monatsreihe): Monatsreihe = Monatsreihe(r.ab, r.werte.map { v -> v?.takeIf { it > 0.0 }?.let { 1.0 / it } })
+    private fun inverseSeries(r: Monatsreihe): Monatsreihe = Monatsreihe(r.ab, r.werte.map { v -> v?.takeIf { it > 0.0 }?.let { 1.0 / it } })
 
-    // Wert eines US-Dollars in der Waehrung je Monat; null, wenn die Datei die Reihe nicht hat.
-    fun dollarIn(d: LangeReihen.Datei, w: Waehrung): Monatsreihe? = when (w) {
+    // Value of one US dollar in the currency per month; null if the file does not have the series.
+    fun dollarInCurrency(d: LangeReihen.Datei, w: Waehrung): Monatsreihe? = when (w) {
         Waehrung.EUR -> {
             val mark = d.reihen[Reihe.KURS_DEM]
-            val euro = d.reihen[Reihe.KURS_EUR]?.let { invers(it) }
+            val euro = d.reihen[Reihe.KURS_EUR]?.let { inverseSeries(it) }
             when {
                 mark == null && euro == null -> null
                 euro == null -> Monatsreihe(mark!!.ab, mark.werte.map { v -> v?.takeIf { it > 0.0 }?.let { it / MARK_JE_EURO } })
@@ -42,30 +42,30 @@ object WaehrungReihen {
                     Monatsreihe(
                         ab,
                         (ab..bis).map { m ->
-                            if (m >= maxOf(EURO_AB, euro.ab)) euro.wert(m)
-                            else mark.wert(m)?.takeIf { it > 0.0 }?.let { it / MARK_JE_EURO }
+                            if (m >= maxOf(EURO_AB, euro.ab)) euro.valueFor(m)
+                            else mark.valueFor(m)?.takeIf { it > 0.0 }?.let { it / MARK_JE_EURO }
                         },
                     )
                 }
             }
         }
-        Waehrung.GBP -> d.reihen[Reihe.KURS_GBP]?.let { invers(it) }
+        Waehrung.GBP -> d.reihen[Reihe.KURS_GBP]?.let { inverseSeries(it) }
         Waehrung.JPY -> d.reihen[Reihe.KURS_JPY]
         Waehrung.CHF -> d.reihen[Reihe.KURS_CHF]
         Waehrung.CAD -> d.reihen[Reihe.KURS_CAD]
     }
 
-    // Waehrungen, die die Datei mit Werten fuehrt
-    fun verfuegbar(d: LangeReihen.Datei): List<Waehrung> =
-        Waehrung.entries.filter { w -> dollarIn(d, w)?.werte?.any { it != null } == true }
+    // Currencies that the file holds with values
+    fun availableCurrencies(d: LangeReihen.Datei): List<Waehrung> =
+        Waehrung.entries.filter { w -> dollarInCurrency(d, w)?.werte?.any { it != null } == true }
 
-    fun spanne(r: Monatsreihe): Spanne? {
+    fun spreadOf(r: Monatsreihe): Spanne? {
         val punkte = r.werte.mapIndexedNotNull { i, v -> v?.let { Punkt(r.ab + i, it) } }
         if (punkte.size < 2) return null
         return Spanne(punkte.first(), punkte.last(), punkte.maxBy { it.wert }, punkte.minBy { it.wert })
     }
 
-    // Jahr und Monat (1 bis 12) einer Monatszahl
-    fun jahr(monat: Int): Int = LangeReihen.jahr(monat)
-    fun monatImJahr(monat: Int): Int = monat - LangeReihen.jahr(monat) * 12 + 1
+    // Year and month (1 to 12) of a month number
+    fun yearFor(monat: Int): Int = LangeReihen.yearFor(monat)
+    fun monthOfYear(monat: Int): Int = monat - LangeReihen.yearFor(monat) * 12 + 1
 }

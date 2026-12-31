@@ -10,47 +10,47 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
-// Verdichtete Kaufhistorie je Firma (aus aelteren Form-345-Datensaetzen der SEC, ohne Personen). Je Ticker nur, was
-// InsiderSeltenheit braucht: Zahl der Kaeufe, die Kette der Rekordkaeufe und die Kette der Wochen mit mindestens drei
-// Kaeufern, jeweils neueste zuerst mit steigendem Mass. Ohne Eintrag eines Tickers gilt das Verhalten ohne Historie.
+// Condensed buying history per company (from older Form 345 data sets of the SEC, without persons). Per ticker only what
+// InsiderSeltenheit needs: number of buys, the chain of record buys and the chain of weeks with at least three
+// buyers, each newest first with increasing magnitude. Without an entry for a ticker, the behaviour without history applies.
 class InsiderHistorie(val von: String, val bis: String, val firmen: Map<String, Firma>) {
 
-    // tag: Tage seit 1970; wert: Dollar (Kaeufe) oder Zahl der Kaeufer (Wochen)
+    // tag: days since 1970; wert: dollars (buys) or number of buyers (weeks)
     class Eintrag(val tag: Long, val wert: Double)
 
     class Firma(val n: Int, val kaeufe: List<Eintrag>, val wochen: List<Eintrag>) {
-        // Letzter Kauf der Historie, null ohne Kauf
+        // Last buy of the history, null without a buy
         val letzter: Eintrag? get() = kaeufe.firstOrNull()
 
-        // Groesster Kauf der Historie, 0 ohne Kauf
+        // Largest buy of the history, 0 without a buy
         val groesster: Double get() = kaeufe.lastOrNull()?.wert ?: 0.0
 
-        // Letzter Kauf mit mindestens dem Betrag
-        fun letzterMit(betrag: Double): Eintrag? = kaeufe.firstOrNull { it.wert >= betrag }
+        // Last buy with at least the amount
+        fun lastWithAmount(betrag: Double): Eintrag? = kaeufe.firstOrNull { it.wert >= betrag }
 
-        // Letzte Woche mit mindestens so vielen Kaeufern
-        fun letzteWoche(kaeufer: Int): Eintrag? = wochen.firstOrNull { it.wert >= kaeufer }
+        // Last week with at least that many buyers
+        fun lastWeekWith(kaeufer: Int): Eintrag? = wochen.firstOrNull { it.wert >= kaeufer }
     }
 
     val jahr: Int get() = von.take(4).toIntOrNull() ?: 0
 
     companion object {
-        private fun tag(nr: Int): Long = LocalDate.of(nr / 10000, nr / 100 % 100, nr % 100).toEpochDay()
+        private fun dayOf(nr: Int): Long = LocalDate.of(nr / 10000, nr / 100 % 100, nr % 100).toEpochDay()
 
-        private fun eintraege(a: JsonArray): List<Eintrag> = a.map { e ->
+        private fun listEntries(a: JsonArray): List<Eintrag> = a.map { e ->
             val p = e.jsonArray
-            Eintrag(tag(p[0].jsonPrimitive.intOrNull ?: error("Tag")), p[1].jsonPrimitive.doubleOrNull ?: error("Wert"))
+            Eintrag(dayOf(p[0].jsonPrimitive.intOrNull ?: error("Tag")), p[1].jsonPrimitive.doubleOrNull ?: error("Wert"))
         }
 
-        // null bei unlesbarem Text oder ohne Zeitraum
-        fun lesen(text: String): InsiderHistorie? = runCatching {
+        // null for unreadable text or without a period
+        fun readFrom(text: String): InsiderHistorie? = runCatching {
             val o = Json.parseToJsonElement(text).jsonObject
             val von = o["von"]?.jsonPrimitive?.content.orEmpty()
             val bis = o["bis"]?.jsonPrimitive?.content.orEmpty()
             if (von.isBlank() || bis.isBlank()) return@runCatching null
             val firmen = (o["firmen"] as? JsonObject).orEmpty().mapValues { (_, v) ->
                 val a = v.jsonArray
-                Firma(a[0].jsonPrimitive.intOrNull ?: 0, eintraege(a[1].jsonArray), eintraege(a[2].jsonArray))
+                Firma(a[0].jsonPrimitive.intOrNull ?: 0, listEntries(a[1].jsonArray), listEntries(a[2].jsonArray))
             }
             InsiderHistorie(von, bis, firmen)
         }.getOrNull()

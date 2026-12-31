@@ -21,7 +21,7 @@ def datei(stand, n, **extra):
     return json.dumps(o, separators=(",", ":")).encode("utf-8")
 
 
-# Dieselben Vektoren wie app/src/test/java/app/tryfolio/engine/Fassung083DatenstandTest.kt
+# The same vectors as app/src/test/java/app/tryfolio/engine/Fassung083DatenstandTest.kt
 class Regeln(unittest.TestCase):
     def test_zeilen(self):
         self.assertEqual(5, a.zeilen({"a": [1, 2, 3], "b": {"x": 1, "y": 2}, "c": "text"}))
@@ -102,7 +102,7 @@ class CopytradingB6(unittest.TestCase):
             ],
         }
         spiegel = [
-            # Bereits bekannte UUID: muss dedupliziert werden
+            # Already known UUID: must be deduplicated
             {
                 "id": "senate_11111111-1111-1111-1111-111111111111_t0",
                 "chamber": "senate",
@@ -116,7 +116,7 @@ class CopytradingB6(unittest.TestCase):
                 "filer_id": "senate_sheldon_whitehouse",
                 "filer_name": "Sheldon Whitehouse",
             },
-            # House-Eintrag: darf nicht uebernommen werden
+            # House entry: must not be taken over
             {
                 "id": "house_22222222-2222-2222-2222-222222222222_t0",
                 "chamber": "house",
@@ -129,7 +129,7 @@ class CopytradingB6(unittest.TestCase):
                 "asset_name": "Apple",
                 "filer_name": "Someone",
             },
-            # Neue Senatsmeldung fuer bekannten Senator
+            # New Senate filing for a known senator
             {
                 "id": "senate_33333333-3333-3333-3333-333333333333_t0",
                 "chamber": "senate",

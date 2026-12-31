@@ -3,7 +3,7 @@ package app.tryfolio.engine
 import app.tryfolio.AktienfinderSpeicher
 import app.tryfolio.FINDER_REGIONEN
 import app.tryfolio.FinderLauf
-import app.tryfolio.finderAktienIm
+import app.tryfolio.finderStocksIn
 import app.tryfolio.market.Catalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,25 +11,25 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Regionen des Aktienfinders aus dem Katalog (Land und Region) und der Anfangszustand des Hintergrund-Auftrags.
+// Version 5.93: regions of the stock finder from the catalog (country and region) and the initial state of the background job.
 class Fassung593FinderRegionenTest {
 
     private fun a(s: String, c: String, x: List<String> = emptyList()) = Catalog.Stock(s = s, n = "Aktie $s", c = c, x = x)
 
-    @Test fun regionenFilter() {
+    @Test fun regionFilter() {
         val d = Catalog.Data(aktien = listOf(
             a("US1", "US"), a("FR1", "FR"), a("DE1", "DE"), a("GB1", "GB"), a("CH1", "CH"), a("JP1", "JP"),
             a("CA1", "CA"), a("HK1", "HK"), a("CN1", "CN"), a("DAX1", "DE", listOf("DAX")),
         ))
-        val sym = { code: String -> finderAktienIm(code, d).map { it.s } }
+        val sym = { code: String -> finderStocksIn(code, d).map { it.s } }
 
-        // DAX1 ist ebenfalls eine deutsche Aktie und gehoert dazu
+        // DAX1 is also a German stock and belongs to it
         assertEquals(listOf("DE1", "DAX1"), sym("DEUTSCHLAND"))
         assertEquals(listOf("GB1"), sym("GROSSBRITANNIEN"))
         assertEquals(listOf("CH1"), sym("SCHWEIZ"))
         assertEquals(listOf("JP1"), sym("JAPAN"))
         assertEquals(listOf("CA1"), sym("KANADA"))
-        // Asien enthaelt Japan und Hongkong, nicht China (Schwellenland) und nicht die USA
+        // Asia contains Japan and Hong Kong, not China (emerging market) and not the USA
         val asien = sym("ASIEN")
         assertTrue(asien.containsAll(listOf("JP1", "HK1")))
         assertFalse(asien.contains("CN1"))
@@ -43,33 +43,33 @@ class Fassung593FinderRegionenTest {
         assertEquals(listOf("DAX1"), sym("DAX"))
     }
 
-    @Test fun keineDoppeltenSymbole() {
+    @Test fun noDuplicateSymbols() {
         val d = Catalog.Data(aktien = listOf(a("DE1", "DE"), a("DE1", "DE"), a("GB1", "GB")))
-        assertEquals(listOf("DE1", "GB1"), finderAktienIm("ALLE", d).map { it.s })
+        assertEquals(listOf("DE1", "GB1"), finderStocksIn("ALLE", d).map { it.s })
     }
 
-    @Test fun regionenListe() {
+    @Test fun regionList() {
         for (code in listOf("DEUTSCHLAND", "GROSSBRITANNIEN", "SCHWEIZ", "JAPAN", "KANADA", "ASIEN", "SCHWELLEN")) {
             assertTrue("fehlender Code $code", code in FINDER_REGIONEN)
         }
         assertFalse("SP500", "SP500" in FINDER_REGIONEN)
     }
 
-    @Test fun uebernehmenAusSpeicher() {
+    @Test fun restoreFromStore() {
         AktienfinderSpeicher.universum = "ALLE"
         AktienfinderSpeicher.zeit = 42L
-        FinderLauf.uebernehmen("ALLE")
+        FinderLauf.takeOver("ALLE")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         assertEquals(42L, FinderLauf.zustand.value.stand)
-        // Ein Markt ohne Treffer im Speicher aendert nichts, ein schon aktueller auch nicht
-        FinderLauf.uebernehmen("JAPAN")
+        // A market without matches in memory changes nothing, an already current one neither
+        FinderLauf.takeOver("JAPAN")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
-        FinderLauf.uebernehmen("ALLE")
+        FinderLauf.takeOver("ALLE")
         assertEquals("ALLE", FinderLauf.zustand.value.universum)
         assertEquals(42L, FinderLauf.zustand.value.stand)
     }
 
-    @Test fun anfangszustand() {
+    @Test fun stateAtTheStart() {
         assertNull(FinderLauf.zustand.value.laedt)
         assertNull(FinderLauf.zustand.value.details)
         assertFalse(FinderLauf.zustand.value.bilanzAktiv)

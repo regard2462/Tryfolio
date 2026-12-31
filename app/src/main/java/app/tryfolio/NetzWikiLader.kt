@@ -18,9 +18,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 import java.io.File
 
-// [0.80] Wikipedia und Wikidata zu einem Knoten des Netzes (Regeln der Zuordnung in market/NetzWiki.kt). Ergebnis je Knoten,
-// Sprache und Firmen des Mandats 30 Tage auf dem Geraet in netz_wiki.json, auch "kein eindeutiger Eintrag"; ein Fehlschlag
-// (kein Netz) wird nicht gespeichert. Urheber und Lizenz des Bilds stehen im Profil (Abfrage bei Commons, gedrosselt).
+// [0.80] Wikipedia and Wikidata for a node of the network (rules of assignment in market/NetzWiki.kt). Result per node,
+// language and companies of the mandate 30 days on the device in netz_wiki.json, also "no unambiguous entry"; a failure
+// (no network) is not stored. Author and license of the image are in the profile (query at Commons, throttled).
 
 @Serializable
 private class NetzWikiEintrag(val z: Long = 0L, val p: NetzWiki.Profil? = null)
@@ -32,53 +32,53 @@ private val netzWikiStand = java.util.concurrent.ConcurrentHashMap<String, NetzW
 private const val NETZ_WIKI_TAGE_MS = 30L * 86_400_000L
 private const val NETZ_WIKI_MAX = 300
 
-private fun AppState.netzWikiDatei(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "netz_wiki.json"))
+private fun AppState.networkWikiFile(): SichereDatei = SichereDatei(File(File(store.ordner, "globus").apply { mkdirs() }, "netz_wiki.json"))
 
-// Commons: Lizenzabfragen der Bilder hoechstens zwei je Sekunde, nacheinander (API:Etiquette: Abrufe in Reihe, nicht parallel)
+// Commons: license queries of the images at most two per second, in succession (API:Etiquette: fetches in series, not in parallel)
 private val commonsSperre = Mutex()
 private var commonsLetzter = 0L
 private const val COMMONS_ABSTAND_MS = 500L
 
-// Abruf mit Antworttext oder null; HTML statt Daten (Sperrseiten) zaehlt als Fehlschlag
-internal suspend fun MarketApi.wikiHolen(url: String, bei429: () -> Unit = {}): String? {
+// Fetch with response text or null; HTML instead of data (block pages) counts as a failure
+internal suspend fun MarketApi.fetchWiki(url: String, bei429: () -> Unit = {}): String? {
     if (url.startsWith("https://commons.wikimedia.org/")) commonsSperre.withLock {
         val warte = commonsLetzter + COMMONS_ABSTAND_MS - System.currentTimeMillis()
         if (warte > 0) delay(warte)
         commonsLetzter = System.currentTimeMillis()
     }
-    return runCatching { anfrage(url, mapOf("Accept" to "application/json"), max = 4_000_000).also { if (it.code == 429) bei429() }.takeIf { it.ok }?.text }.getOrNull()
-        ?.takeIf { !Abrufgedaechtnis.htmlStattDaten(it) }
+    return runCatching { buildRequest(url, mapOf("Accept" to "application/json"), max = 4_000_000).also { if (it.code == 429) bei429() }.takeIf { it.ok }?.text }.getOrNull()
+        ?.takeIf { !Abrufgedaechtnis.isHtmlInsteadOfData(it) }
 }
 
-suspend fun AppState.netzProfil(k: Netz.Knoten, graph: Netz.Graph): NetzWiki.Profil? {
+suspend fun AppState.networkProfile(k: Netz.Knoten, graph: Netz.Graph): NetzWiki.Profil? {
     if (k.typ != Netz.Typ.FIRMA && k.typ != Netz.Typ.PERSON) return null
     val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-    val firmen = if (k.typ == Netz.Typ.PERSON) graph.kanten(k.id).filter { it.art == Netz.Art.MANDAT }.map { it.andere(k.id) }.distinct().sorted().joinToString(",") else ""
+    val firmen = if (k.typ == Netz.Typ.PERSON) graph.edgesOf(k.id).filter { it.art == Netz.Art.MANDAT }.map { it.oppositeEnd(k.id) }.distinct().sorted().joinToString(",") else ""
     val schluessel = "$sprache|${k.id}|$firmen"
     val jetzt = System.currentTimeMillis()
     return netzWikiSperre.withLock {
         if (netzWikiStand.isEmpty()) {
-            val g = withContext(Dispatchers.IO) { runCatching { netzWikiDatei().lesen().toString(Charsets.UTF_8) }.getOrNull() }
+            val g = withContext(Dispatchers.IO) { runCatching { networkWikiFile().readFrom().toString(Charsets.UTF_8) }.getOrNull() }
             g?.let { runCatching { netzWikiJson.decodeFromString(netzWikiListe, it) }.getOrNull() }?.let { netzWikiStand.putAll(it) }
         }
-        // Ein gespeichertes Bild ohne gepruefte Lizenz (alter Stand, Commons nicht erreichbar) zaehlt nicht: neu laden
-        netzWikiStand[schluessel]?.takeIf { jetzt - it.z < NETZ_WIKI_TAGE_MS && it.p?.bildOffen() != true }?.let { return@withLock it.p }
+        // A stored image without a checked license (old state, Commons not reachable) does not count: load anew
+        netzWikiStand[schluessel]?.takeIf { jetzt - it.z < NETZ_WIKI_TAGE_MS && it.p?.isImagePending() != true }?.let { return@withLock it.p }
         val api = MarketApi()
         val isin = k.symbol?.let { runCatching { isinFor(it) }.getOrNull() }?.takeIf { it.length == 12 }
         val ergebnis = runCatching {
-            NetzWiki.laden(k, graph, isin, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { AbrufAblage.gesperrt(MarketApi.WIKI_SPERRE) }) { api.wikiHolen(it) }
+            NetzWiki.loadFrom(k, graph, isin, sprache, { java.net.URLEncoder.encode(it, "UTF-8") }, { AbrufAblage.isBlocked(MarketApi.WIKI_SPERRE) }) { api.fetchWiki(it) }
         }
         if (ergebnis.isFailure) return@withLock null
         netzWikiStand[schluessel] = NetzWikiEintrag(jetzt, ergebnis.getOrNull())
         if (netzWikiStand.size > NETZ_WIKI_MAX) netzWikiStand.entries.sortedBy { it.value.z }.take(netzWikiStand.size - NETZ_WIKI_MAX).forEach { netzWikiStand.remove(it.key) }
-        withContext(Dispatchers.IO) { runCatching { netzWikiDatei().schreiben(netzWikiJson.encodeToString(netzWikiListe, netzWikiStand.toMap()).toByteArray()) } }
+        withContext(Dispatchers.IO) { runCatching { networkWikiFile().writeOut(netzWikiJson.encodeToString(netzWikiListe, netzWikiStand.toMap()).toByteArray()) } }
         ergebnis.getOrNull()
     }
 }
 
-// Lateinischer Name zu einem Knoten, dessen Name in anderer Schrift steht und keine Umschrift hat: Beschriftung des Wikidata-Eintrags
-// ueber die Kennung (LEI, CIK, Wikidata). Ohne eindeutigen Eintrag oder ohne Netz null.
-internal suspend fun AppState.netzLateinName(k: Netz.Knoten, api: MarketApi): String? {
+// Latin name for a node whose name is in another script and has no transliteration: label of the Wikidata entry
+// via the identifier (LEI, CIK, Wikidata). Without an unambiguous entry or without network null.
+internal suspend fun AppState.networkLatinName(k: Netz.Knoten, api: MarketApi): String? {
     val sprache = if (settingsFlow.value.sprache == Lang.DE) "de" else "en"
-    return runCatching { NetzWiki.lateinName(k, sprache) { api.wikiHolen(it) } }.getOrNull()
+    return runCatching { NetzWiki.latinName(k, sprache) { api.fetchWiki(it) } }.getOrNull()
 }

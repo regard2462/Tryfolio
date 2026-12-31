@@ -10,28 +10,28 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlin.math.pow
 
-// Laenderrenditen und Krisen seit 1870 [0.78]: 18 Laender, jaehrlich, aus der Jorda-Schularick-Taylor Macrohistory Database
-// (CC BY-NC-SA 4.0). Die Datei, die HistorieJstAbruf auf dem Geraet baut, traegt reale Renditen als Hundertstel Prozent (500 = 5 %, hier als
-// Anteile gelesen), Kredit zu BIP in Prozent und die Krisenjahre. Alle Aussagen der Anzeige werden hier aus den Zahlen gerechnet.
+// Country returns and crises since 1870 [0.78]: 18 countries, annual, from the Jorda-Schularick-Taylor Macrohistory Database
+// (CC BY-NC-SA 4.0). The file that HistorieJstAbruf builds on the device carries real returns as hundredths of a percent (500 = 5 %, read here
+// as fractions), credit to GDP in percent and the crisis years. All statements of the display are computed here from the numbers.
 object HistorieJst {
 
-    // Die 18 Laender der Datenbank (ISO-3-Kuerzel)
+    // The 18 countries of the database (ISO-3 codes)
     val LAENDER = setOf("AUS", "BEL", "CAN", "CHE", "DEU", "DNK", "ESP", "FIN", "FRA", "GBR", "IRL", "ITA", "JPN", "NLD", "NOR", "PRT", "SWE", "USA")
 
     enum class Art(val schluessel: String) { AKTIEN("akt"), ANLEIHEN("anl"), IMMOBILIEN("imm"), ZINS("zins"), INFLATION("infl") }
 
-    // reihen: je Art ein Wert je Jahr ab `von`, null bei Luecke. Fehlt eine Art ganz (Kanada, Irland: keine Renditen), fehlt der Schluessel.
+    // reihen: per kind one value per year from `von`, null for a gap. If a kind is missing entirely (Canada, Ireland: no returns), the key is missing.
     class Land(
         val a3: String, val von: Int, val reihen: Map<Art, List<Double?>>, val kredit: List<Double?>, val krisen: List<Int>,
-        // Jahre ohne Werte wegen Hyperinflation (erstes und letztes), sonst null
+        // Years without values due to hyperinflation (first and last), otherwise null
         val leer: Pair<Int, Int>? = null,
     )
 
     class Datei(val stand: String, val ende: Int, val laender: Map<String, Land>, val zitat: List<String>, val lizenz: String)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val ende = (w["ende"] as? JsonPrimitive)?.intOrNull ?: return null
         val zitat = (w["zitat"] as? JsonArray)?.map { (it as JsonPrimitive).content }.orEmpty()
         val lizenz = (w["lizenz"] as? JsonPrimitive)?.content.orEmpty()
@@ -41,8 +41,8 @@ object HistorieJst {
             val o = v.jsonObject
             val von = (o["a"] as? JsonPrimitive)?.intOrNull ?: return null
             val reihen = HashMap<Art, List<Double?>>()
-            for (a in Art.entries) (o[a.schluessel] as? JsonArray)?.let { r -> reihen[a] = r.map { x -> zahl(x)?.div(10000.0) } }
-            val kredit = (o["kredit"] as? JsonArray)?.map { zahl(it) }.orEmpty()
+            for (a in Art.entries) (o[a.schluessel] as? JsonArray)?.let { r -> reihen[a] = r.map { x -> numberFrom(x)?.div(10000.0) } }
+            val kredit = (o["kredit"] as? JsonArray)?.map { numberFrom(it) }.orEmpty()
             val krisen = (o["krise"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
             val leer = (o["leer"] as? JsonArray)?.let { a -> ((a[0] as JsonPrimitive).intOrNull ?: return null) to ((a[1] as JsonPrimitive).intOrNull ?: return null) }
             aus[k] = Land(k, von, reihen, kredit, krisen, leer)
@@ -50,12 +50,12 @@ object HistorieJst {
         if (aus.isEmpty()) null else Datei(stand, ende, aus, zitat, lizenz)
     }.getOrNull()
 
-    private fun zahl(e: kotlinx.serialization.json.JsonElement): Double? = if (e is JsonNull) null else (e as? JsonPrimitive)?.doubleOrNull
+    private fun numberFrom(e: kotlinx.serialization.json.JsonElement): Double? = if (e is JsonNull) null else (e as? JsonPrimitive)?.doubleOrNull
 
-    // Durchschnittliche Rendite je Jahr (geometrisch, Anteil) ueber alle Jahre mit Wert zwischen ab und bis; jahre = Zahl dieser Jahre.
+    // Average return per year (geometric, fraction) over all years with a value between ab and bis; jahre = number of these years.
     class Spanne(val rendite: Double, val erstes: Int, val letztes: Int, val jahre: Int)
 
-    fun spanne(land: Land, art: Art, ab: Int = 0, bis: Int = Int.MAX_VALUE): Spanne? {
+    fun spreadOf(land: Land, art: Art, ab: Int = 0, bis: Int = Int.MAX_VALUE): Spanne? {
         val r = land.reihen[art] ?: return null
         var wachstum = 1.0
         var n = 0
@@ -74,9 +74,9 @@ object HistorieJst {
         return Spanne(wachstum.pow(1.0 / n) - 1.0, erstes, letztes, n)
     }
 
-    // Verlauf des realen Vermoegens: 1 im Jahr vor dem ersten Wert, danach je Jahr mit Wert der Vorjahreswert mal (1 + Rendite);
-    // Luecken lassen den Stand unveraendert. Das Jahr eines Punkts ist das Jahr, an dessen Ende der Stand gilt.
-    fun vermoegen(land: Land, art: Art): List<Pair<Int, Double>> {
+    // Curve of real wealth: 1 in the year before the first value, then for each year with a value the previous year's value times (1 + return);
+    // gaps leave the level unchanged. The year of a point is the year at whose end the level applies.
+    fun wealthSeries(land: Land, art: Art): List<Pair<Int, Double>> {
         val r = land.reihen[art] ?: return emptyList()
         val erster = r.indexOfFirst { it != null }
         if (erster < 0) return emptyList()
@@ -91,11 +91,11 @@ object HistorieJst {
         return aus
     }
 
-    // Ein Zehnjahreszeitraum mit Rendite je Jahr; von und bis einschliesslich.
+    // A ten-year period with return per year; von and bis inclusive.
     class Jahrzehnt(val von: Int, val bis: Int, val rendite: Double)
 
-    // Die n schlechtesten Zehnjahreszeitraeume der Art, ohne gemeinsame Jahre (zuerst der schlechteste). Ein Zeitraum zaehlt nur,
-    // wenn alle zehn Jahre einen Wert haben.
+    // The n worst ten-year periods of the kind, without common years (the worst first). A period only counts
+    // if all ten years have a value.
     fun schlechteste(land: Land, art: Art = Art.AKTIEN, n: Int = 3): List<Jahrzehnt> {
         val r = land.reihen[art] ?: return emptyList()
         val alle = ArrayList<Jahrzehnt>()
@@ -117,17 +117,17 @@ object HistorieJst {
         return gewaehlt
     }
 
-    // Reale Aktienrendite je Jahr in Prozent seit `ab` (0: ab dem ersten Jahr der Reihe); null ohne Aktienreihe oder bei weniger
-    // als minJahre Jahren mit Wert.
-    fun aktienRendite(land: Land, ab: Int = 0, minJahre: Int = 30): Double? =
-        spanne(land, Art.AKTIEN, ab)?.takeIf { it.jahre >= minJahre }?.let { it.rendite * 100.0 }
+    // Real stock return per year in percent since `ab` (0: from the first year of the series); null without a stock series or with fewer
+    // than minJahre years with a value.
+    fun stockReturn(land: Land, ab: Int = 0, minJahre: Int = 30): Double? =
+        spreadOf(land, Art.AKTIEN, ab)?.takeIf { it.jahre >= minJahre }?.let { it.rendite * 100.0 }
 
-    // Rangliste der Laender nach realer Aktienrendite je Jahr seit `ab`, die beste zuerst. Laender ohne Aktienreihe fehlen.
-    fun rangliste(d: Datei, ab: Int = 0, minJahre: Int = 30): List<GlobusEbenen.Rang> =
-        d.laender.values.mapNotNull { l -> aktienRendite(l, ab, minJahre)?.let { GlobusEbenen.Rang(l.a3, it) } }.sortedByDescending { it.wert }
+    // Ranking of the countries by real stock return per year since `ab`, the best first. Countries without a stock series are missing.
+    fun rankingOf(d: Datei, ab: Int = 0, minJahre: Int = 30): List<GlobusEbenen.Rang> =
+        d.laender.values.mapNotNull { l -> stockReturn(l, ab, minJahre)?.let { GlobusEbenen.Rang(l.a3, it) } }.sortedByDescending { it.wert }
 
-    // Kredit zu BIP (Prozent) im letzten Jahr mit Wert
-    fun letzterKredit(land: Land): Pair<Int, Double>? {
+    // Credit to GDP (percent) in the last year with a value
+    fun latestCredit(land: Land): Pair<Int, Double>? {
         val i = land.kredit.indexOfLast { it != null }
         return if (i < 0) null else (land.von + i) to land.kredit[i]!!
     }

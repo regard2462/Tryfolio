@@ -5,25 +5,25 @@ import app.tryfolio.engine.Gesamtrendite
 import app.tryfolio.engine.Kaufkraft
 import app.tryfolio.market.Symbols
 
-// Lange Gesamtrendite eines Werts (seit Beginn der Notierung, Dividenden am Ex-Tag wiederangelegt) mit der Handelswaehrung, fuer
-// Rueckgang und rollierende Renditen im Kennzahlen-Vergleich. Die Kurse stehen in Handelswaehrung, die Renditen sind also die
-// der Waehrung, in der der Wert notiert. Ohne lange Historie gilt die Reihe der letzten zehn Jahre (ohne Umrechnung in Handelswaehrung,
-// aber mit gleicher Rendite, weil nur ein fester Faktor dazwischen liegt).
+// Long total return of a security (since the start of its listing, dividends reinvested on the ex-date) with the trading currency, for
+// drawdown and rolling returns in the metric comparison. The prices are in trading currency, so the returns are those
+// of the currency in which the security is listed. Without long history the series of the last ten years applies (without conversion to trading currency,
+// but with the same return, because only a fixed factor lies in between).
 internal class LangeGesamtreihe(val kerzen: List<Candle>, val waehrung: String?)
 
-// Abrufwege der Ansicht; die Bildtests setzen Ersaetze ohne Netz
+// Fetch paths of the view; the screenshot tests set substitutes without network
 internal object Gesamtreihen {
-    var reihe: suspend (AppState, String) -> LangeGesamtreihe = { s, sym -> s.langeGesamtreiheAbrufen(sym) }
-    var preiseUsa: suspend (AppState) -> List<Kaufkraft.Monat> = { it.verbraucherpreiseUsa() }
-    var preiseEuro: suspend (AppState) -> List<Kaufkraft.Monat> = { it.verbraucherpreiseEuro() }
+    var reihe: suspend (AppState, String) -> LangeGesamtreihe = { s, sym -> s.fetchLongTotalReturn(sym) }
+    var preiseUsa: suspend (AppState) -> List<Kaufkraft.Monat> = { it.usConsumerPrices() }
+    var preiseEuro: suspend (AppState) -> List<Kaufkraft.Monat> = { it.euroConsumerPrices() }
 }
 
-internal suspend fun AppState.langeGesamtreiheAbrufen(symbol: String): LangeGesamtreihe {
-    val waehrung = runCatching { market.handelswaehrung(symbol) }.getOrNull()
-    val roh = gesamtHistorie(symbol)
-    if (roh.size < 300) return LangeGesamtreihe(dailyGesamt(symbol), waehrung)
-    val divs = if (Gesamtrendite.traegtDividenden(Symbols.typeOf(symbol))) {
-        runCatching { market.gesamtDividendenNativ(symbol) }.getOrDefault(emptyList()).map { it.exDate to it.amount }
+internal suspend fun AppState.fetchLongTotalReturn(symbol: String): LangeGesamtreihe {
+    val waehrung = runCatching { market.tradingCurrency(symbol) }.getOrNull()
+    val roh = fullPriceHistory(symbol)
+    if (roh.size < 300) return LangeGesamtreihe(dailyTotalReturn(symbol), waehrung)
+    val divs = if (Gesamtrendite.paysDividends(Symbols.typeOf(symbol))) {
+        runCatching { market.fullDividendsNative(symbol) }.getOrDefault(emptyList()).map { it.exDate to it.amount }
     } else emptyList()
-    return LangeGesamtreihe(Gesamtrendite.reihe(roh, divs), waehrung)
+    return LangeGesamtreihe(Gesamtrendite.seriesOf(roh, divs), waehrung)
 }

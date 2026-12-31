@@ -1,7 +1,7 @@
-# Bildschirmfotos der Android-App fuer die Kurzanleitung (seit 4.9). Startet die App im Emulator mit einem
-# Beispieldepot, fotografiert die wichtigsten Seiten auf Deutsch und Englisch und legt die Fotos verkleinert (WebP)
-# in den Branch „anleitungsbilder“ und als Artefakt ab. Von dort kommen sie nach Pruefung in
-# app/src/main/assets/anleitung. Laeuft nur von Hand.
+# Screenshots of the Android app for the quick guide (since 4.9). Starts the app in the emulator with a
+# sample portfolio, photographs the most important pages in German and English and stores the shrunk photos (WebP)
+# in the branch „anleitungsbilder“ and as an artifact. From there, after review, they go into
+# app/src/main/assets/anleitung. Runs only manually.
 name: Anleitungsbilder
 
 on:
@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Platz schaffen
         run: |
-          # Der Emulator legt eine Datenpartition von mehreren GB an; das Abbild hat dafuer zu wenig frei
+          # The emulator creates a data partition of several GB; the image has too little free space for it
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
           df -h /
 
@@ -37,7 +37,7 @@ jobs:
 
       - name: KVM und Bibliotheken fuer den Emulator
         run: |
-          # Der Emulator braucht libpulse, die dem Abbild fehlt
+          # The emulator needs libpulse, which the image lacks
           sudo apt-get update -q
           sudo apt-get install -y -q libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libasound2t64
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/fatf.json: graue und schwarze Liste der FATF (Financial Action Task Force).
+# Builds app/src/main/assets/globus/fatf.json: grey and black list of the FATF (Financial Action Task Force).
 #
-# Quelle und Bedingungen (am 26.11.2026 auf https://www.fatf-gafi.org/en/pages/terms-conditions.html gelesen): "Written content
+# Source and terms (read on 26.11.2026 on https://www.fatf-gafi.org/en/pages/terms-conditions.html): "Written content
 # published by the FATF is licensed under a Creative Commons Attribution BY 4.0 licence (CC BY 4.0). This licence permits users to
 # reproduce, distribute and adapt (including translate) such content for any purpose without seeking authorisation from the FATF."
-# Verlangt: Quellenangabe "FATF (Monat, Jahr), Titel, Adresse" und bei Anpassung den Hinweis "This is an adaptation of an original
+# Required: source citation "FATF (month, year), title, address" and for adaptation the note "This is an adaptation of an original
 # work by the Financial Action Task Force (FATF). The opinions expressed and arguments employed in this adaptation should not be
-# reported as representing the official views of the FATF or of its Members or of its Secretariat." (steht in NOTICE), kein Logo.
-# Die Datei traegt nur die Namen der Laender, die auf den beiden Listen stehen, und die Stufe (eine Anpassung).
-# robots.txt von www.fatf-gafi.org sperrt nur /content/dam/fatf-gafi/ und /adobe/dynamicmedia/deliver/.
-#   Seite 1: Jurisdictions under Increased Monitoring (graue Liste, Ueberschriften der Laender vor dem Abschnitt
-#            "No Longer subject to Increased Monitoring", die dort genannten Laender sind entfernt und zaehlen nicht)
-#   Seite 2: High-Risk Jurisdictions subject to a Call for Action (schwarze Liste): Laender unter der Ueberschrift der
-#            Gegenmassnahmen (countermeasures) und die uebrigen Laender (verstaerkte Sorgfalt, enhanced due diligence)
+# reported as representing the official views of the FATF or of its Members or of its Secretariat." (is in NOTICE), no logo.
+# The file carries only the names of the countries on the two lists and the level (an adaptation).
+# robots.txt of www.fatf-gafi.org blocks only /content/dam/fatf-gafi/ and /adobe/dynamicmedia/deliver/.
+#   Page 1: Jurisdictions under Increased Monitoring (grey list, headings of the countries before the section
+#            "No Longer subject to Increased Monitoring", the countries named there have been removed and do not count)
+#   Page 2: High-Risk Jurisdictions subject to a Call for Action (black list): countries under the heading of the
+#            countermeasures and the remaining countries (enhanced due diligence)
 #
-# Aufruf:
-#   python -I tools/daten/fatf_listen.py holen <Ordner>                      laedt die beiden Seiten (Browserkennung, 2 s Pause)
-#   python -I tools/daten/fatf_listen.py bauen <Ordner>                      liest sie aus dem Ordner und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python -I tools/daten/fatf_listen.py holen <Ordner>                      downloads the two pages (browser user agent, 2 s pause)
+#   python -I tools/daten/fatf_listen.py bauen <Ordner>                      reads them from the folder and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: die Listen aendern sich dreimal im Jahr (Februar, Juni, Oktober); die Adressen tragen Monat und Jahr (unten
-# anpassen, die Listenseite der FATF verweist auf die neuen). Bei 403 oder 429 aufhoeren.
+# Maintenance: the lists change three times a year (February, June, October); the addresses carry month and year (adjust
+# below, the list page of the FATF links to the new ones). Stop on 403 or 429.
 #
-# Schnittstelle der Datei: stand (Tag der Veroeffentlichung), l = {alpha-3: Stufe}, Stufe 1 = graue Liste (verstaerkte
-# Ueberwachung), 2 = schwarze Liste mit Aufruf zu verstaerkter Sorgfalt, 3 = schwarze Liste mit Aufruf zu Gegenmassnahmen
+# Interface of the file: stand (day of publication), l = {alpha-3: level}, level 1 = grey list (increased
+# monitoring), 2 = black list with call for enhanced due diligence, 3 = black list with call for countermeasures
 
 import html
 import json
@@ -115,7 +115,7 @@ def schwarze_liste(text, namen):
             links.append(m.group(1))
     if not 1 <= len(links) <= 10:
         raise SystemExit("unplausible schwarze Liste: %s" % links)
-    # Gegenmassnahmen: Ueberschriften zwischen der h2 mit "countermeasures" und der naechsten h2
+    # Countermeasures: headings between the h2 with "countermeasures" and the next h2
     h2 = [(m.start(), klartext(m.group(1))) for m in re.finditer(r"<h2[^>]*>(.*?)</h2>", text, re.S)]
     start = next((p for p, t in h2 if "countermeasures" in t.lower()), None)
     if start is None:

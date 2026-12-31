@@ -42,9 +42,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.NasdaqKalender
 import app.tryfolio.market.Quartalszahlen
 import app.tryfolio.market.Symbols
-import app.tryfolio.market.ohneAbbruch
-import app.tryfolio.plattform.horizontalScrollMaus
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.market.rethrowCancellation
+import app.tryfolio.plattform.horizontalMouseScroll
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -56,24 +56,24 @@ import java.time.ZonedDateTime
 
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
 
-// Termine des naechsten Handelstags, die im Reiter Ausblick ohne Aufklappen stehen
+// Dates of the next trading day that are shown in the outlook tab without expanding
 private const val WIRTSCHAFT_VORSCHAU = 6
-// Hoehe der Zeile "Alle (n)" unter den Wirtschaftsterminen, im Platzhalter mit reserviert
+// Height of the "Alle (n)" (all n) row below the economic dates, also reserved in the placeholder
 private const val WIRTSCHAFT_PFEIL_HOEHE = 48
 
-// Dividendentermine, Aktiensplits und Wirtschaftstermine aus den Kalendern der Nasdaq (5.95): die Wochen als
-// wischbare Reiter, je Handelstag die Termine. Bei den Dividenden zuerst nur bekannte Werte (Depot, Merkliste und
-// Verzeichnis der App), auf Wunsch alle. Dazu der Abschnitt Wirtschaftstermine fuer den Reiter Ausblick und der
-// Abschnitt Ex-Tage fuer den Reiter Bewegungen.
+// Dividend dates, stock splits and economic dates from the Nasdaq calendars (5.95): the weeks as
+// swipeable tabs, per trading day the dates. For dividends at first only known securities (portfolio, watchlist and
+// the app's directory), on request all. Plus the economic dates section for the outlook tab and the
+// ex-days section for the movers tab.
 
-// Ex-Tage der Woche: Vorwoche bis in zwei Wochen, je Handelstag die Dividenden und darunter die am selben Tag
-// wirksamen Splits. Rechts der Betrag je Aktie, darunter die Summe eines Jahres laut Quelle.
+// Ex-days of the week: previous week up to two weeks ahead, per trading day the dividends and below them the splits
+// taking effect the same day. On the right the amount per share, below it the total of a year per the source.
 @Composable
-fun DividendenPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
-    // Wahl Bekannte oder Alle bleibt gespeichert und gilt auch fuer die Vorschau im Reiter Bewegungen (0.68)
+fun DividendsPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}) {
+    // The choice Known or All stays saved and also applies to the preview in the movers tab (0.68)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val alle = settings.dividendenAlle
-    // Heute in New York; wechselt um Mitternacht dort, auch wenn die Seite offen bleibt
+    // Today in New York; changes at midnight there, even if the page stays open
     var heute by remember { mutableStateOf(LocalDate.now(NEW_YORK)) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -84,10 +84,10 @@ fun DividendenPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit
         }
     }
     val versaetze = remember { (-1..2).toList() }
-    val wochen = remember(heute) { versaetze.map { Quartalszahlen.woche(heute, it) } }
+    val wochen = remember(heute) { versaetze.map { Quartalszahlen.weekOf(heute, it) } }
     val pager = rememberPagerState(initialPage = versaetze.indexOf(0)) { versaetze.size }
     val listen = remember { versaetze.map { LazyListState() } }
-    // Geladene Wochen bleiben, auch wenn der Pager eine Seite ausser Sicht verwirft; die Splits je Seite einmal
+    // Loaded weeks stay even if the pager discards a page out of view; the splits once per page
     val geladen = remember(wochen) { wochen.map { mutableStateOf<Pair<Map<LocalDate, List<NasdaqKalender.Dividende>?>, List<NasdaqKalender.Split>?>?>(null) } }
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -99,24 +99,24 @@ fun DividendenPage(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         ScreenHeader(S.nkDivTitel, null, onBack)
-        val wm = rememberReiterWidgetMenue(state) { app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_DIVIDENDEN) }
-        MitlaufendeReiter(
+        val wm = rememberTabWidgetMenu(state) { app.tryfolio.data.WidgetVorgabe.eventsOf(app.tryfolio.data.WidgetVorgabe.TERMIN_DIVIDENDEN) }
+        TrackingTabs(
             anzahl = wochen.size,
             pager = pager,
             langDruecken = wm.langDruecken,
-            menue = { i -> wm.menue(i) },
-            titel = { i -> wochenText(wochen[i]) },
+            menue = { i -> wm.openTabMenu(i) },
+            titel = { i -> weekRangeText(wochen[i]) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager)) { seite ->
-            DividendenWoche(state, wochen[seite], heute, alle, { v -> scope.launch { state.settings.update { it.copy(dividendenAlle = v) } } }, eigeneSymbole, geladen[seite], listen[seite], onOpen, oeffnen)
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager)) { seite ->
+            DividendWeek(state, wochen[seite], heute, alle, { v -> scope.launch { state.settings.update { it.copy(dividendenAlle = v) } } }, eigeneSymbole, geladen[seite], listen[seite], onOpen, oeffnen)
         }
     }
 }
 
-// Eine Woche: Einleitung, Wahl Bekannte oder Alle, dann die Handelstage mit Ex-Tagen und Splits.
+// A week: introduction, choice Known or All, then the trading days with ex-days and splits.
 @Composable
-private fun DividendenWoche(
+private fun DividendWeek(
     state: AppState,
     tage: List<LocalDate>,
     heute: LocalDate,
@@ -128,13 +128,13 @@ private fun DividendenWoche(
     onOpen: (String) -> Unit,
     oeffnen: (String) -> Unit,
 ) {
-    // Die Termine kommen von Nasdaq (Zustimmungspflicht): ohne Zustimmung Hinweis mit Schalter, nach der Zustimmung laedt die Woche neu
-    val nasdaqAus = rememberNasdaqAus()
+    // The dates come from Nasdaq (consent required): without consent a note with a switch, after consenting the week reloads
+    val nasdaqAus = rememberNasdaqOff()
     LaunchedEffect(tage, nasdaqAus) {
         if (nasdaqAus) { geladen.value = null; return@LaunchedEffect }
         if (geladen.value != null) return@LaunchedEffect
-        val d = ohneAbbruch { state.nasdaqDividenden(tage) }.getOrElse { tage.associateWith { null } }
-        val s = ohneAbbruch { state.nasdaqSplits() }.getOrNull()
+        val d = rethrowCancellation { state.nasdaqDividends(tage) }.getOrElse { tage.associateWith { null } }
+        val s = rethrowCancellation { state.nasdaqSplits() }.getOrNull()
         currentCoroutineContext().ensureActive()
         geladen.value = d to s
     }
@@ -149,7 +149,7 @@ private fun DividendenWoche(
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         item(key = "auswahl") {
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 FilterChipPill(S.qzBekannte, selected = !alle, dropdown = false) { alleSetzen(false) }
@@ -157,13 +157,13 @@ private fun DividendenWoche(
             }
         }
         val d = daten
-        if (nasdaqAus && (d == null || d.values.all { it == null })) item(key = "nasdaq-aus") { NasdaqKalenderHinweis(oeffnen) }
+        if (nasdaqAus && (d == null || d.values.all { it == null })) item(key = "nasdaq-aus") { NasdaqCalendarNote(oeffnen) }
         if (d == null) {
-            if (!nasdaqAus) item(key = "lade", contentType = "kalender-platz") { KalenderPlatzhalter(zeilen = 5) }
+            if (!nasdaqAus) item(key = "lade", contentType = "kalender-platz") { CalendarPlaceholder(zeilen = 5) }
         } else {
-            // auch wenn alle Dividendentage fehlen, folgen darunter noch die Tage mit Splits
+            // even if all dividend days are missing, the days with splits still follow below
             if (d.values.all { it == null } && !nasdaqAus) item(key = "fehlt") { EmptyHint(S.nkNichtVerfuegbar) }
-            // Splits je Ausfuehrungstag; am Wochenende wirksame zaehlen zum folgenden Montag
+            // Splits per execution day; those taking effect on the weekend count towards the following Monday
             val splitsJeTag = mutableMapOf<LocalDate, MutableList<NasdaqKalender.Split>>()
             for (s in splits.orEmpty()) {
                 var st = LocalDate.ofEpochDay(s.tag)
@@ -173,23 +173,23 @@ private fun DividendenWoche(
             }
             val alleFehlen = d.values.all { it == null }
             for (t in tage.filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }) {
-                // ohne alle Dividendendaten nur die Tage mit Splits
+                // without all dividend data only the days with splits
                 if (alleFehlen && splitsJeTag[t].isNullOrEmpty()) continue
                 val gesamt = jeTag[t].orEmpty()
-                val zeigen = if (alle) NasdaqKalender.dividendenOrdnen(gesamt) else NasdaqKalender.dividendenBekannte(gesamt)
+                val zeigen = if (alle) NasdaqKalender.sortDividends(gesamt) else NasdaqKalender.knownDividends(gesamt)
                 val fehlt = d[t] == null
-                item(key = "tag-$t") { TagKopf(t, t == heute, zeigen.size, gesamt.size, fehlt) }
+                item(key = "tag-$t") { DayHeader(t, t == heute, zeigen.size, gesamt.size, fehlt) }
                 if (zeigen.isEmpty() && !fehlt) item(key = "leer-$t") {
                     Text(
-                        if (gesamt.isEmpty()) S.nkDivKeine else S.nkDivKeineBekannten(gesamt.size),
+                        if (gesamt.isEmpty()) S.nkDivKeine else S.nkDivNoneKnown(gesamt.size),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
                 itemsIndexed(zeigen, key = { _, it -> "d-$t-" + it.symbol + "-" + it.exTag }, contentType = { _, _ -> "dividende" }) { zi, e ->
-                    MitTrenner(zi > 0) { DividendenZeile(e, state) { onOpen(e.symbol) } }
+                    WithDivider(zi > 0) { DividendenZeile(e, state) { onOpen(e.symbol) } }
                 }
-                // Am selben Tag wirksame Splits, unabhaengig von der Wahl oben und von den Dividendendaten
+                // Splits taking effect the same day, independent of the choice above and of the dividend data
                 val tagSplits = splitsJeTag[t].orEmpty()
                 if (tagSplits.isNotEmpty()) {
                     item(key = "splits-$t") {
@@ -199,30 +199,30 @@ private fun DividendenWoche(
                         )
                     }
                     itemsIndexed(tagSplits, key = { _, it -> "s-$t-" + it.symbol + "-" + it.tag }, contentType = { _, _ -> "split" }) { zi, s ->
-                        MitTrenner(zi > 0) { SplitZeile(s, s.symbol in eigeneSymbole) { onOpen(s.symbol) } }
+                        WithDivider(zi > 0) { SplitRow(s, s.symbol in eigeneSymbole) { onOpen(s.symbol) } }
                     }
                 }
             }
         }
-        item(key = "hinweis") { HinweisInfo(S.nkDivHinweis) }
+        item(key = "hinweis") { NoteInfo(S.nkDivHinweis) }
         item(key = "ende") { Spacer(Modifier.height(40.dp)) }
     }
 }
 
-// Eine Dividende: Name aus dem eigenen Verzeichnis, sonst von der Quelle; darunter Kuerzel, Zahltag und Depot-Hinweis.
-// Rechts der Betrag je Aktie, darunter die Summe eines Jahres laut Quelle.
+// One dividend: name from the own directory, otherwise from the source; below it ticker, pay date and portfolio note.
+// On the right the amount per share, below it the total of a year per the source.
 @Composable
 internal fun DividendenZeile(d: NasdaqKalender.Dividende, state: AppState? = null, onClick: () -> Unit) {
-    // Erhoehung gegen die letzte Zahlung (0.76), aus der Historie des Werts; nur fuer US-Werte mit Betrag
+    // Increase versus the last payment (0.76), from the security's history; only for US securities with an amount
     var erhoeht by remember(d.symbol, d.exTag) { mutableStateOf<Double?>(null) }
     LaunchedEffect(d.symbol, d.exTag, d.betrag) {
         val b = d.betrag
         if (state == null || b == null || '.' in d.symbol) return@LaunchedEffect
-        val historie = ohneAbbruch { state.dividendsFor(d.symbol) }.getOrNull().orEmpty()
-        // Die Historie steht in Euro, der Betrag der Quelle in Dollar: ohne Umrechnung erschien bei allen der Kurs des Dollars als Erhoehung (9,9 %)
+        val historie = rethrowCancellation { state.dividendsFor(d.symbol) }.getOrNull().orEmpty()
+        // The history is in euros, the source's amount in dollars: without conversion the dollar rate appeared as an increase for all (9,9 %)
         val usdJeEuro = Fmt.usdJeEuro
         if (usdJeEuro <= 0.0) return@LaunchedEffect
-        erhoeht = app.tryfolio.engine.DividendenUeberblick.erhoehung(b / usdJeEuro, d.exTag * 86_400_000L, historie)
+        erhoeht = app.tryfolio.engine.DividendenUeberblick.dividendIncrease(b / usdJeEuro, d.exTag * 86_400_000L, historie)
     }
     val erhoehung = erhoeht
     AssetRow(
@@ -230,20 +230,20 @@ internal fun DividendenZeile(d: NasdaqKalender.Dividende, state: AppState? = nul
         name = Symbols.find(d.symbol)?.name ?: d.name,
         subtitle = listOfNotNull(
             d.symbol,
-            d.zahltag?.let { S.nkZahltag(Fmt.dayMonthNum(mittag(LocalDate.ofEpochDay(it)))) },
-            erhoehung?.let { S.nkErhoeht(Fmt.pct(it, 1)) },
+            d.zahltag?.let { S.nkPayDate(Fmt.dayMonthNum(noonMillis(LocalDate.ofEpochDay(it)))) },
+            erhoehung?.let { S.nkRaised(Fmt.pct(it, 1)) },
             if (d.eigen) S.qzEigen else null,
         ).joinToString(PUNKT),
         subtitleColor = if (erhoehung != null) LocalSignal.current.up else null,
-        rightPlain = d.betrag?.let { Fmt.mitSymbol(Fmt.num(it, if (it < 0.10) 4 else 2), "$") },
-        rightCaption = d.jeJahr?.let { S.nkJeJahr(Fmt.mitSymbol(Fmt.num(it, 2), "$")) },
+        rightPlain = d.betrag?.let { Fmt.textWithSymbol(Fmt.num(it, if (it < 0.10) 4 else 2), "$") },
+        rightCaption = d.jeJahr?.let { S.nkPerYear(Fmt.textWithSymbol(Fmt.num(it, 2), "$")) },
         onClick = onClick,
     )
 }
 
-// Ein Split: rechts das Verhaeltnis, darunter in Worten, wie viele alte Aktien in wie viele neue uebergehen.
+// A split: on the right the ratio, below it in words how many old shares turn into how many new ones.
 @Composable
-internal fun SplitZeile(s: NasdaqKalender.Split, eigen: Boolean, onClick: () -> Unit) {
+internal fun SplitRow(s: NasdaqKalender.Split, eigen: Boolean, onClick: () -> Unit) {
     AssetRow(
         symbol = s.symbol,
         name = Symbols.find(s.symbol)?.name ?: s.name,
@@ -258,12 +258,12 @@ internal fun SplitZeile(s: NasdaqKalender.Split, eigen: Boolean, onClick: () -> 
     )
 }
 
-// Wirtschaftstermine der Woche: Vorwoche bis naechste Woche, je Tag Montag bis Freitag. Zuerst nur wichtige Laender,
-// auf Wunsch alle. Rechts der gemeldete Wert, darunter die Erwartung der Fachleute.
+// Economic dates of the week: previous week to next week, per day Monday to Friday. At first only important countries,
+// on request all. On the right the reported value, below it the experts' expectation.
 @Composable
-fun WirtschaftPage(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit = {}) {
+fun EconomyPage(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Unit = {}) {
     var wichtige by rememberSaveable { mutableStateOf(true) }
-    // Heute in New York; wechselt um Mitternacht dort, auch wenn die Seite offen bleibt
+    // Today in New York; changes at midnight there, even if the page stays open
     var heute by remember { mutableStateOf(LocalDate.now(NEW_YORK)) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -274,10 +274,10 @@ fun WirtschaftPage(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
         }
     }
     val versaetze = remember { (-1..1).toList() }
-    val wochen = remember(heute) { versaetze.map { Quartalszahlen.woche(heute, it) } }
+    val wochen = remember(heute) { versaetze.map { Quartalszahlen.weekOf(heute, it) } }
     val pager = rememberPagerState(initialPage = versaetze.indexOf(0)) { versaetze.size }
     val listen = remember { versaetze.map { LazyListState() } }
-    // Geladene Wochen bleiben, auch wenn der Pager eine Seite ausser Sicht verwirft
+    // Loaded weeks stay even if the pager discards a page out of view
     val geladen = remember(wochen) { wochen.map { mutableStateOf<Map<LocalDate, List<NasdaqKalender.Wirtschaftstermin>?>?>(null) } }
     val scope = rememberCoroutineScope()
     val dismiss = rememberSwipeDownDismiss(onBack)
@@ -287,24 +287,24 @@ fun WirtschaftPage(state: AppState, onBack: () -> Unit, oeffnen: (String) -> Uni
             .sheetDismiss(dismiss) { listen.getOrNull(pager.currentPage)?.canScrollBackward != true },
     ) {
         ScreenHeader(S.nkWiTitel, null, onBack)
-        val wm = rememberReiterWidgetMenue(state) { app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_WIRTSCHAFT) }
-        MitlaufendeReiter(
+        val wm = rememberTabWidgetMenu(state) { app.tryfolio.data.WidgetVorgabe.eventsOf(app.tryfolio.data.WidgetVorgabe.TERMIN_WIRTSCHAFT) }
+        TrackingTabs(
             anzahl = wochen.size,
             pager = pager,
             langDruecken = wm.langDruecken,
-            menue = { i -> wm.menue(i) },
-            titel = { i -> wochenText(wochen[i]) },
+            menue = { i -> wm.openTabMenu(i) },
+            titel = { i -> weekRangeText(wochen[i]) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager)) { seite ->
-            WirtschaftWoche(state, wochen[seite], heute, wichtige, { wichtige = it }, geladen[seite], listen[seite], oeffnen)
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager)) { seite ->
+            EconomyWeek(state, wochen[seite], heute, wichtige, { wichtige = it }, geladen[seite], listen[seite], oeffnen)
         }
     }
 }
 
-// Eine Woche: Einleitung, Wahl Wichtige Laender oder Alle, dann die Tage Montag bis Freitag.
+// A week: introduction, choice Important countries or All, then the days Monday to Friday.
 @Composable
-private fun WirtschaftWoche(
+private fun EconomyWeek(
     state: AppState,
     tage: List<LocalDate>,
     heute: LocalDate,
@@ -314,12 +314,12 @@ private fun WirtschaftWoche(
     liste: LazyListState,
     oeffnen: (String) -> Unit,
 ) {
-    // Die Termine kommen von Nasdaq (Zustimmungspflicht): ohne Zustimmung Hinweis mit Schalter, nach der Zustimmung laedt die Woche neu
-    val nasdaqAus = rememberNasdaqAus()
+    // The dates come from Nasdaq (consent required): without consent a note with a switch, after consenting the week reloads
+    val nasdaqAus = rememberNasdaqOff()
     LaunchedEffect(tage, nasdaqAus) {
         if (nasdaqAus) { geladen.value = null; return@LaunchedEffect }
         if (geladen.value != null) return@LaunchedEffect
-        val d = ohneAbbruch { state.nasdaqWirtschaft(tage) }.getOrElse { tage.associateWith { null } }
+        val d = rethrowCancellation { state.nasdaqEconomy(tage) }.getOrElse { tage.associateWith { null } }
         currentCoroutineContext().ensureActive()
         geladen.value = d
     }
@@ -328,7 +328,7 @@ private fun WirtschaftWoche(
     LazyColumn(Modifier.fillMaxSize(), state = liste) {
         item(key = "auswahl") {
             Row(
-                Modifier.fillMaxWidth().horizontalScrollMaus(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().horizontalMouseScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 FilterChipPill(S.nkWichtige, selected = wichtige, dropdown = false) { wichtigeSetzen(true) }
@@ -337,71 +337,71 @@ private fun WirtschaftWoche(
         }
         val d = daten
         when {
-            nasdaqAus -> item(key = "nasdaq-aus") { NasdaqKalenderHinweis(oeffnen) }
-            d == null -> item(key = "lade", contentType = "kalender-platz") { KalenderPlatzhalter(zeilen = WIRTSCHAFT_VORSCHAU, zeilenHoehe = KalenderZustand.WIRTSCHAFT_HOEHE, mitLogo = false) }
+            nasdaqAus -> item(key = "nasdaq-aus") { NasdaqCalendarNote(oeffnen) }
+            d == null -> item(key = "lade", contentType = "kalender-platz") { CalendarPlaceholder(zeilen = WIRTSCHAFT_VORSCHAU, zeilenHoehe = KalenderZustand.WIRTSCHAFT_HOEHE, mitLogo = false) }
             d.values.all { it == null } -> item(key = "fehlt") { EmptyHint(S.nkNichtVerfuegbar) }
             else -> for (t in tage.filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }) {
                 val gesamt = d[t].orEmpty()
-                val zeigen0 = if (wichtige) NasdaqKalender.wirtschaftWichtige(gesamt) else gesamt
-                // Termine des eigenen Landes zuerst, dann nach Uhrzeit (sortedBy ist stabil)
+                val zeigen0 = if (wichtige) NasdaqKalender.importantEconomicEvents(gesamt) else gesamt
+                // Dates of the own country first, then by time (sortedBy is stable)
                 val eigen = Regionen.LAENDER.firstOrNull { it.code == Regionen.aktuell }?.en
                 val zeigen = if (eigen != null) zeigen0.sortedBy { if (it.land == eigen) 0 else 1 } else zeigen0
                 val fehlt = d[t] == null
-                item(key = "tag-$t") { TagKopf(t, t == heute, zeigen.size, gesamt.size, fehlt) }
+                item(key = "tag-$t") { DayHeader(t, t == heute, zeigen.size, gesamt.size, fehlt) }
                 if (zeigen.isEmpty() && !fehlt) item(key = "leer-$t") {
                     Text(
                         S.qzKeine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
-                // Index im Schluessel: gleicher Name und gleiche Uhrzeit mit verschiedenen Werten kommen vor
-                // Gleichnamige Preiskennzahlen: Monat und Vorjahr unterscheiden (877)
-                val perioden = Runde8aLogik.periodenZusatz(zeigen.map { it.name }, zeigen.map { it.land }, zeigen.map { it.minute }, zeigen.map { Runde8aLogik.zahlAusText(it.erwartet ?: it.vorher ?: it.ist) })
+                // Index in the key: the same name and same time with different values do occur
+                // Price metrics of the same name: distinguish month and previous year (877)
+                val perioden = Runde8aLogik.periodSuffixes(zeigen.map { it.name }, zeigen.map { it.land }, zeigen.map { it.minute }, zeigen.map { Runde8aLogik.numberFromText(it.erwartet ?: it.vorher ?: it.ist) })
                 itemsIndexed(zeigen, key = { i, _ -> "w-$t-$i" }, contentType = { _, _ -> "termin" }) { zi, e ->
-                    MitTrenner(zi > 0) { WirtschaftZeile(e, perioden.getOrNull(zi)?.let { p -> app.tryfolio.i18n.Runde8aTexte.t(if (p == "MONAT") "wt.monat" else "wt.jahr") }) }
+                    WithDivider(zi > 0) { EconomyRow(e, perioden.getOrNull(zi)?.let { p -> app.tryfolio.i18n.Runde8aTexte.t(if (p == "MONAT") "wt.monat" else "wt.jahr") }) }
                 }
             }
         }
-        item(key = "hinweis") { HinweisInfo(S.nkWiHinweis) }
+        item(key = "hinweis") { NoteInfo(S.nkWiHinweis) }
         item(key = "ende") { Spacer(Modifier.height(40.dp)) }
     }
 }
 
-// Ein Wirtschaftstermin, eigene Zeile ohne Klick (AssetRow verlangte einen): Name wie bei der Quelle, darunter Uhrzeit,
-// Land und Vorwert. Rechts der gemeldete Wert, darunter die Erwartung der Fachleute.
+// An economic date, own row without click (AssetRow required one): name as at the source, below it time,
+// country and previous value. On the right the reported value, below it the experts' expectation.
 @Composable
-internal fun WirtschaftZeile(t: NasdaqKalender.Wirtschaftstermin, periode: String? = null) {
+internal fun EconomyRow(t: NasdaqKalender.Wirtschaftstermin, periode: String? = null) {
     val deutsch = I18n.lang == Lang.DE
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(if (deutsch) app.tryfolio.engine.WirtschaftNamen.deutsch(t.name) else t.name, style = MaterialTheme.typography.titleSmall)
-            PunktText(
+            Text(if (deutsch) app.tryfolio.engine.WirtschaftNamen.inGerman(t.name) else t.name, style = MaterialTheme.typography.titleSmall)
+            DotSeparatedText(
                 listOfNotNull(
-                    NasdaqKalender.zeitpunkt(t)?.let(Fmt::time) ?: S.nkGanztags,
-                    nkLandName(t.land),
+                    NasdaqKalender.instantOf(t)?.let(Fmt::time) ?: S.nkGanztags,
+                    nkCountryName(t.land),
                     periode,
-                    t.vorher?.let { S.nkVorher(NasdaqKalender.wertText(it, deutsch)) },
+                    t.vorher?.let { S.nkPrevious(NasdaqKalender.economicValueText(it, deutsch)) },
                 ).joinToString(PUNKT),
             )
-            WirkungBedeutung(t)
+            ImpactMeaning(t)
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
             t.ist?.let { ist ->
-                Text(NasdaqKalender.wertText(ist, deutsch), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                Text(NasdaqKalender.economicValueText(ist, deutsch), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
             }
             t.erwartet?.let { erwartet ->
                 Text(
-                    S.qzErwartet(NasdaqKalender.wertText(erwartet, deutsch)),
+                    S.qzExpected(NasdaqKalender.economicValueText(erwartet, deutsch)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
                 )
             }
-            // Abweichung des gemeldeten Werts von der Erwartung, ohne Wertung
+            // Deviation of the reported value from the expectation, without judgment
             app.tryfolio.engine.Abweichung.diff(t.ist, t.erwartet)?.let { d ->
                 val z = if (d.zusatz.length <= 2) d.zusatz else ""
                 val text = (if (d.betrag > 0) "+" else if (d.betrag < 0) "−" else "") + Fmt.num(kotlin.math.abs(d.betrag), d.nachkommastellen) + (if (z == "%" && deutsch) " %" else z)
                 Text(
-                    S.vbAbweichung(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    S.vbDeviation(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, softWrap = false,
                 )
             }
@@ -409,97 +409,97 @@ internal fun WirtschaftZeile(t: NasdaqKalender.Wirtschaftstermin, periode: Strin
     }
 }
 
-// Landesname in der Sprache der App; der Euroraum fehlt im Verzeichnis
-internal fun nkLandName(en: String): String =
+// Country name in the app's language; the euro area is missing from the directory
+internal fun nkCountryName(en: String): String =
     Regionen.LAENDER.firstOrNull { it.en == en }?.name(I18n.lang == Lang.DE) ?: (if (en == "Euro Zone") S.nkEuroraum else en)
 
-// Reiter „Ausblick“: die wichtigsten Termine des naechsten Handelstags, die ganze Woche auf eigener Seite. Ein
-// einzelnes LazyColumn-item, darum alles in einer Column.
+// „Ausblick“ (outlook) tab: the most important dates of the next trading day, the whole week on its own page. A
+// single LazyColumn item, hence everything in one Column.
 @Composable
-internal fun WirtschaftAbschnitt(state: AppState, oeffnen: (String) -> Unit) {
+internal fun EconomySection(state: AppState, oeffnen: (String) -> Unit) {
     var tag by remember { mutableStateOf<LocalDate?>(null) }
-    // null: wird noch geladen
+    // null: still loading
     var termine by remember { mutableStateOf<List<NasdaqKalender.Wirtschaftstermin>?>(null) }
     var fehlt by remember { mutableStateOf(false) }
-    // Die Termine kommen von Nasdaq (Zustimmungspflicht): ohne Zustimmung steht der Hinweis mit Schalter da, nach der Zustimmung laedt der Block neu
-    val nasdaqAus = rememberNasdaqAus()
+    // The dates come from Nasdaq (consent required): without consent the note with a switch is shown, after consenting the block reloads
+    val nasdaqAus = rememberNasdaqOff()
     LaunchedEffect(nasdaqAus) {
         val heute = LocalDate.now(NEW_YORK)
-        val t = Quartalszahlen.woche(heute, 0).first { it >= heute || it.dayOfWeek == DayOfWeek.FRIDAY }
+        val t = Quartalszahlen.weekOf(heute, 0).first { it >= heute || it.dayOfWeek == DayOfWeek.FRIDAY }
         tag = t
         termine = null
         fehlt = false
         if (nasdaqAus) return@LaunchedEffect
-        val l = ohneAbbruch { state.nasdaqWirtschaft(listOf(t))[t] }.getOrNull()
+        val l = rethrowCancellation { state.nasdaqEconomy(listOf(t))[t] }.getOrNull()
         currentCoroutineContext().ensureActive()
         if (l == null) { fehlt = true; return@LaunchedEffect }
-        val w = NasdaqKalender.wirtschaftWichtige(l)
-        // Bevorzugt Termine mit Erwartung, danach in Zeitreihenfolge (ganztaegige ohne Uhrzeit ans Ende)
-        fun folgen(g: List<NasdaqKalender.Wirtschaftstermin>) = g.sortedBy { NasdaqKalender.zeitpunkt(it) ?: Long.MAX_VALUE }
-        // Wichtigste zuerst (mit Erwartung), die ersten sechs stehen da, der Rest hinter „Alle“
+        val w = NasdaqKalender.importantEconomicEvents(l)
+        // Preferably dates with an expectation, then in time order (all-day ones without a time at the end)
+        fun setFollowing(g: List<NasdaqKalender.Wirtschaftstermin>) = g.sortedBy { NasdaqKalender.instantOf(it) ?: Long.MAX_VALUE }
+        // Most important first (with expectation), the first six are shown, the rest behind „Alle“ (all)
         val eigen = Regionen.LAENDER.firstOrNull { it.code == Regionen.aktuell }?.en
-        termine = (folgen(w.filter { it.erwartet != null }) + folgen(w.filter { it.erwartet == null })).let { l2 -> if (eigen != null) l2.sortedBy { if (it.land == eigen) 0 else 1 } else l2 }
+        termine = (setFollowing(w.filter { it.erwartet != null }) + setFollowing(w.filter { it.erwartet == null })).let { l2 -> if (eigen != null) l2.sortedBy { if (it.land == eigen) 0 else 1 } else l2 }
     }
     var alleTermine by rememberSaveable { mutableStateOf(false) }
     val uri = appLinks()
     Column {
-        WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_WIRTSCHAFT), Modifier.fillMaxWidth()) { SectionHeader(S.nkWiTitel, chevron = true, onClick = { oeffnen("discover/economy") }) }
+        WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.eventsOf(app.tryfolio.data.WidgetVorgabe.TERMIN_WIRTSCHAFT), Modifier.fillMaxWidth()) { SectionHeader(S.nkWiTitel, chevron = true, onClick = { oeffnen("discover/economy") }) }
         val l = termine
         when {
-            KalenderZustand.von(nasdaqAus, l != null, fehlt) == KalenderAnsicht.HINWEIS -> NasdaqKalenderHinweis(oeffnen)
-            l == null && !fehlt -> KalenderPlatzhalter(zeilen = WIRTSCHAFT_VORSCHAU, zeilenHoehe = KalenderZustand.WIRTSCHAFT_HOEHE, zusatzDp = WIRTSCHAFT_PFEIL_HOEHE, mitLogo = false)
+            KalenderZustand.von(nasdaqAus, l != null, fehlt) == KalenderAnsicht.HINWEIS -> NasdaqCalendarNote(oeffnen)
+            l == null && !fehlt -> CalendarPlaceholder(zeilen = WIRTSCHAFT_VORSCHAU, zeilenHoehe = KalenderZustand.WIRTSCHAFT_HOEHE, zusatzDp = WIRTSCHAFT_PFEIL_HOEHE, mitLogo = false)
             l == null -> EmptyHint(S.nkNichtVerfuegbar)
             l.isEmpty() -> EmptyHint(S.nkWiKeine)
             else -> {
                 Text(
-                    wochentag(tag!!) + " " + Fmt.dayMonthNum(mittag(tag!!)),
+                    weekdayLabel(tag!!) + " " + Fmt.dayMonthNum(noonMillis(tag!!)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 val sicht = if (alleTermine || l.size <= WIRTSCHAFT_VORSCHAU) l else l.take(WIRTSCHAFT_VORSCHAU)
-                sicht.sortedBy { NasdaqKalender.zeitpunkt(it) ?: Long.MAX_VALUE }.forEachIndexed { i, t -> MitTrenner(i > 0) { WirtschaftZeile(t) } }
-                if (l.size > WIRTSCHAFT_VORSCHAU) ListenPfeil(alleTermine, label = if (alleTermine) S.less else "${S.all} (${l.size})") { alleTermine = !alleTermine }
+                sicht.sortedBy { NasdaqKalender.instantOf(it) ?: Long.MAX_VALUE }.forEachIndexed { i, t -> WithDivider(i > 0) { EconomyRow(t) } }
+                if (l.size > WIRTSCHAFT_VORSCHAU) ListArrow(alleTermine, label = if (alleTermine) S.less else "${S.all} (${l.size})") { alleTermine = !alleTermine }
             }
         }
     }
 }
 
-// Reiter „Bewegungen“: die Ex-Tage des naechsten Handelstags (bekannte oder alle, wie gewaehlt), die ganze Woche auf eigener Seite. Ein
-// einzelnes LazyColumn-item, darum alles in einer Column.
+// „Bewegungen“ (movers) tab: the ex-days of the next trading day (known or all, as chosen), the whole week on its own page. A
+// single LazyColumn item, hence everything in one Column.
 @Composable
-internal fun DividendenAbschnitt(state: AppState, tag: LocalDate, onOpen: (String) -> Unit, oeffnen: (String) -> Unit, hinweisZeigen: Boolean = true) {
+internal fun DividendDaySection(state: AppState, tag: LocalDate, onOpen: (String) -> Unit, oeffnen: (String) -> Unit, hinweisZeigen: Boolean = true) {
     val konto by state.account.collectAsStateWithLifecycle()
     val eigeneSymbole = remember(konto) { (konto.positions.filter { !it.isDerivative }.map { it.symbol } + konto.watchlist).toSet() }
     var gesamt by remember { mutableStateOf<List<NasdaqKalender.Dividende>?>(null) }
     var fehlt by remember { mutableStateOf(false) }
-    // Die Termine kommen von Nasdaq (Zustimmungspflicht): ohne Zustimmung nur der Hinweis, nach der Zustimmung laedt der Block neu
-    val nasdaqAus = rememberNasdaqAus()
+    // The dates come from Nasdaq (consent required): without consent only the note, after consenting the block reloads
+    val nasdaqAus = rememberNasdaqOff()
     LaunchedEffect(tag, nasdaqAus) {
         gesamt = null
         fehlt = false
         if (nasdaqAus) return@LaunchedEffect
-        val l = ohneAbbruch { state.nasdaqDividenden(listOf(tag))[tag] }.getOrNull()
+        val l = rethrowCancellation { state.nasdaqDividends(listOf(tag))[tag] }.getOrNull()
         currentCoroutineContext().ensureActive()
         if (l == null) { fehlt = true; return@LaunchedEffect }
         gesamt = l
     }
-    // Gleiche Wahl Bekannte oder Alle wie auf der Seite der Dividendentermine (0.68)
+    // Same choice Known or All as on the dividend dates page (0.68)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val alle = settings.dividendenAlle
-    // abgeleitet, damit auch spaeter auf die Merkliste gesetzte Werte weiterhin erkannt werden
-    val zeigen = remember(gesamt, eigeneSymbole, alle) { gesamt?.let { l -> NasdaqKalender.dividendenVorschau(l.map { if (it.symbol in eigeneSymbole) it.copy(eigen = true) else it }, alle) } }
-    // Steht der Hinweis schon bei den Quartalszahlen, entfaellt der Block ganz
+    // derived, so securities added to the watchlist later are still recognised
+    val zeigen = remember(gesamt, eigeneSymbole, alle) { gesamt?.let { l -> NasdaqKalender.dividendPreview(l.map { if (it.symbol in eigeneSymbole) it.copy(eigen = true) else it }, alle) } }
+    // If the note is already shown for the quarterly results, the block is dropped entirely
     if (nasdaqAus && gesamt == null && !hinweisZeigen) return
     Column {
-        WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.termine(app.tryfolio.data.WidgetVorgabe.TERMIN_DIVIDENDEN), Modifier.fillMaxWidth()) { SectionHeader(S.nkDivTitel, chevron = true, onClick = { oeffnen("discover/dividends") }) }
+        WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.eventsOf(app.tryfolio.data.WidgetVorgabe.TERMIN_DIVIDENDEN), Modifier.fillMaxWidth()) { SectionHeader(S.nkDivTitel, chevron = true, onClick = { oeffnen("discover/dividends") }) }
         val g = gesamt
         when {
-            KalenderZustand.von(nasdaqAus, g != null, fehlt) == KalenderAnsicht.HINWEIS -> NasdaqKalenderHinweis(oeffnen)
-            g == null && !fehlt -> KalenderPlatzhalter(zeilen = 5)
+            KalenderZustand.von(nasdaqAus, g != null, fehlt) == KalenderAnsicht.HINWEIS -> NasdaqCalendarNote(oeffnen)
+            g == null && !fehlt -> CalendarPlaceholder(zeilen = 5)
             g == null -> EmptyHint(S.nkNichtVerfuegbar)
             else -> {
                 Text(
-                    wochentag(tag) + " " + Fmt.dayMonthNum(mittag(tag)),
+                    weekdayLabel(tag) + " " + Fmt.dayMonthNum(noonMillis(tag)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
@@ -507,11 +507,11 @@ internal fun DividendenAbschnitt(state: AppState, tag: LocalDate, onOpen: (Strin
                 if (b.isEmpty()) {
                     if (g.isEmpty()) EmptyHint(S.nkDivKeine)
                     else Text(
-                        S.nkDivKeineBekannten(g.size),
+                        S.nkDivNoneKnown(g.size),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
-                } else b.forEachIndexed { i, d -> MitTrenner(i > 0) { DividendenZeile(d, state) { onOpen(d.symbol) } } }
+                } else b.forEachIndexed { i, d -> WithDivider(i > 0) { DividendenZeile(d, state) { onOpen(d.symbol) } } }
             }
         }
     }

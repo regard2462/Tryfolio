@@ -1,21 +1,21 @@
 /* ============================================================
-   werkzeuge2.js - zweiter Satz Rechner
-   Sichtbare Texte laufen ueber K.t (Schluessel = deutscher Text), Zahlen mit Einheit ueber
-   K.mitEinheit, K.eur und K.pro. Einheiten in einheit/xEinheit/yEinheit bleiben deutsch;
-   Schieber und Diagramme uebersetzen sie selbst.
+   werkzeuge2.js - second set of calculators
+   Visible texts go through K.t (key = German text), numbers with units through
+   K.mitEinheit, K.eur and K.pro. Units in einheit/xEinheit/yEinheit stay German;
+   sliders and charts translate them themselves.
    ============================================================ */
 (function () {
   'use strict';
   var W = window.Werkzeuge, ui = W.ui, el = K.el;
 
-  /* ---------- Vorabpauschale ---------- */
+  /* ---------- Advance lump-sum tax (Vorabpauschale) ---------- */
   W.registrieren({
     id: 'vorabpauschale', land: 'de', titel: K.t('Vorabpauschale'), kategorie: K.t('Kosten und Steuern'),
     unter: K.t('Steuer, die im Januar vom Verrechnungskonto abgebucht wird, obwohl nichts verkauft wurde.'),
     bauen: function (w, v) {
       var anf = ui.schieber(w, { name: 'anf', label: K.t('Fondswert am 1. Januar'), min: 1000, max: 500000, schritt: 1000, wert: v.anf || 50000, format: function (x) { return K.eur(x, 0); } }, rechnen);
       var rend = ui.schieber(w, { name: 'rend', label: K.t('Wertentwicklung im Jahr'), min: -30, max: 40, schritt: 0.5, wert: v.rend === undefined ? 8 : v.rend, nachkomma: 1, einheit: ' %' }, rechnen);
-      // Basiszins: wird jedes Jahr vom BMF festgesetzt; Voreinstellung ist der Wert des laufenden Jahres, sonst der juengste bekannte
+      // Base interest rate: set every year by the BMF; the default is the value of the current year, otherwise the latest known one
       var bz = R.basiszinsFuer(R.jahr());
       var basis = ui.schieber(w, { name: 'basis', label: K.t('Basiszins ({0}: {1})', bz.jahr, K.pro(bz.wert, 2)), min: 0, max: Math.max(4, Math.ceil(bz.wert)), schritt: 0.01, wert: v.basis || bz.wert, nachkomma: 2, einheit: ' %' }, rechnen);
       var aus = ui.schieber(w, { name: 'aus', label: K.t('Ausschüttung im Jahr'), min: 0, max: 10000, schritt: 50, wert: v.aus || 0, format: function (x) { return K.eur(x, 0); } }, rechnen);
@@ -39,7 +39,7 @@
     }
   });
 
-  /* ---------- Brutto / Netto ---------- */
+  /* ---------- Gross / net ---------- */
   W.registrieren({
     id: 'netto', land: 'de', titel: K.t('Steuerlast und Grenzsteuersatz'), kategorie: K.t('Kosten und Steuern'),
     unter: K.t('Einkommensteuer, Durchschnittssatz und Grenzsteuersatz, also der Steueranteil am nächsten verdienten Euro.'),
@@ -47,7 +47,7 @@
       var zve = ui.schieber(w, { name: 'zve', label: K.t('zu versteuerndes Einkommen'), min: 0, max: 200000, schritt: 500, wert: v.zve || 45000, format: function (x) { return K.eur(x, 0); } }, rechnen);
       var kirche = ui.schalter(w, { name: 'kirche', label: K.t('Kirchensteuer'), wert: v.kirche || 0, optionen: [{ wert: 0, text: K.t('keine') }, { wert: 8, text: K.pro(8, 0) }, { wert: 9, text: K.pro(9, 0) }] }, rechnen);
       var erg = ui.ergebnis(w);
-      // Der Tarif wird jedes Jahr angepasst: fehlt der des laufenden Jahres, sagt der Rechner, mit welchem er rechnet
+      // The tariff is adjusted every year: if that of the current year is missing, the calculator says which one it computes with
       var tf = R.tarifFuer(R.jahr());
       if (tf.geschaetzt) ui.notiz(w, K.t('Es liegt kein Tarif für {0} vor, der Rechner nutzt den Tarif {1}. Die Beträge können abweichen.', R.jahr(), tf.jahr), 'warn');
       var bild = ui.platz(w);
@@ -79,11 +79,11 @@
       }
       rechnen();
     },
-    // Das Jahr des Tarifs steht erst nach dem Laden der Steuerwerte fest: der Hinweis entsteht beim Aufbau
+    // The year of the tariff is only known after the tax values are loaded: the note is created during construction
     hinweis: function () { return K.t('Die Rechnung wendet den Grundtarif {0} (§ 32a EStG, ohne Splitting) auf das eingegebene zu versteuernde Einkommen an, also auf das Einkommen nach Abzug von Freibeträgen und Sonderausgaben. Zur gesamten Belastung kommen die Beiträge zur Kranken-, Pflege-, Renten- und Arbeitslosenversicherung hinzu.', R.tarifFuer(R.jahr()).jahr); }
   });
 
-  /* ---------- Kredit ---------- */
+  /* ---------- Loan ---------- */
   W.registrieren({
     id: 'kredit', land: 'de', titel: K.t('Annuitätendarlehen und Tilgungsplan'), kategorie: K.t('Immobilien'),
     unter: K.t('Rate, Restschuld nach der Zinsbindung und Gesamtzinsen, dazu die Wirkung von einem Prozent mehr Tilgung.'),
@@ -130,7 +130,7 @@
     hinweis: K.t('Nach Ende der Zinsbindung wird die Restschuld zu dem dann gültigen Zins neu finanziert. Rechne zur Probe mit einem um zwei Prozentpunkte höheren Zins. Ist die Rate dann nicht mehr tragbar, ist das Darlehen zu groß.')
   });
 
-  /* ---------- Anleihe ---------- */
+  /* ---------- Bond ---------- */
   W.registrieren({
     id: 'anleihe', titel: K.t('Anleihekurs, Rendite und Duration'), kategorie: K.t('Anlegen'),
     unter: K.t('Gegenläufige Bewegung von Kurs und Rendite einer Anleihe und wie stark sie bei langer Laufzeit ausfällt.'),
@@ -183,7 +183,7 @@
       function rechnen() {
         var r = R.dcf({ fcf: fcf.wert(), wachstum1: w1.wert(), wachstumEwig: w2.wert(), wacc: wacc.wert(), jahre: 10, nettoschulden: schuld.wert(), aktien: aktien.wert() });
         if (!r.gueltig) {
-          // Endwert nach der Gordon-Formel: nur endlich, wenn die Kapitalkosten ueber dem ewigen Wachstum liegen
+          // Terminal value by the Gordon formula: only finite if the cost of capital is above the perpetual growth
           erg.setzen([
             { wert: '–', label: K.t('Unternehmenswert') },
             { wert: '–', label: K.t('Eigenkapitalwert') },
@@ -202,7 +202,7 @@
         ]);
         var kat = [], serie = [];
         for (var x = wacc.wert() - 2; x <= wacc.wert() + 2.01; x += 1) {
-          // Nur Kapitalkosten ueber dem ewigen Wachstum ergeben einen Wert
+          // Only a cost of capital above the perpetual growth yields a value
           if (x <= w2.wert()) continue;
           kat.push(K.mitEinheit(K.z(x, 1), ' %'));
           serie.push(R.dcf({ fcf: fcf.wert(), wachstum1: w1.wert(), wachstumEwig: w2.wert(), wacc: x, jahre: 10, nettoschulden: schuld.wert(), aktien: aktien.wert() }).jeAktie);
@@ -219,7 +219,7 @@
     }
   });
 
-  /* ---------- Optionen ---------- */
+  /* ---------- Options ---------- */
   W.registrieren({
     id: 'option', titel: K.t('Optionspreis und Kennzahlen'), kategorie: K.t('Derivate'),
     unter: K.t('Optionspreis nach Black-Scholes und wie er auf Änderungen von Kurs, Zeit oder Volatilität reagiert.'),
@@ -263,7 +263,7 @@
     }
   });
 
-  /* ---------- Allokation ---------- */
+  /* ---------- Allocation ---------- */
   W.registrieren({
     id: 'allokation', titel: K.t('Mischung aus Aktien und sicherer Anlage'), kategorie: K.t('Anlegen'),
     unter: K.t('Erwartete Rendite, Schwankung und grober Extremverlust für eine gewählte Aktienquote.'),
@@ -282,7 +282,7 @@
         var g = [q, 1 - q];
         var rend = R.portfolioRendite(g, [rA.wert(), rB.wert()]);
         var vol = R.portfolioVola(g, [vA.wert(), vB.wert()], [[1, korr.wert()], [korr.wert(), 1]]);
-        // grobe Abschaetzung eines typischen Extremverlusts: 2,6 Standardabweichungen
+        // rough estimate of a typical extreme loss: 2.6 standard deviations
         var dd = -Math.min(95, vol * 2.6);
         erg.setzen([
           { wert: K.pro(rend, 1), label: K.t('erwartete Rendite'), farbe: 'gruen' },
@@ -314,7 +314,7 @@
     hinweis: K.t('Der „grobe Extremverlust“ ist eine Faustzahl. Wie hoch der Verlust in einer künftigen Krise ausfällt, lässt sich damit nicht vorhersagen. Historisch verlor ein reines Weltaktienportfolio in schweren Krisen 40 bis 55 Prozent. Wähle die Quote so, dass du diesen Fall aushältst, ohne zu verkaufen.')
   });
 
-  /* ---------- Korrelation zeigen ---------- */
+  /* ---------- Showing correlation ---------- */
   W.registrieren({
     id: 'korrelation', titel: K.t('Korrelation und Diversifikation'), kategorie: K.t('Risiko'),
     unter: K.t('Schwankung einer Mischung aus zwei Anlagen mit gleicher Rendite und wählbarer Korrelation.'),
@@ -376,7 +376,7 @@
         var kat = [], ser = [];
         [5, 10, 15, 20, 25, 30, 40, 50].forEach(function (q) {
           kat.push(K.mitEinheit(q, ' %'));
-          // Jahre bis 25-faches der Jahresausgaben, bei 5 % Realrendite
+          // Years until 25 times the annual expenses, at 5 % real return
           var ausg = 1 - q / 100, r = 0.05, ziel = 25 * ausg;
           var j = Math.log(1 + ziel * r / (q / 100)) / Math.log(1 + r);
           ser.push(Math.min(60, j));
@@ -392,7 +392,7 @@
     }
   });
 
-  /* ---------- Schulden ---------- */
+  /* ---------- Debts ---------- */
   W.registrieren({
     id: 'schulden', titel: K.t('Schuldenabbau mit Lawine oder Schneeball'), kategorie: K.t('Sparen und Planen'),
     unter: K.t('Vergleicht Dauer und Zinskosten, wenn zuerst die teuerste oder zuerst die kleinste Schuld getilgt wird.'),
@@ -412,7 +412,7 @@
       function rechnen() {
         var lawine = tilgen(function (a, b) { return b.zins - a.zins; });
         var schnee = tilgen(function (a, b) { return a.rest - b.rest; });
-        // Nach 50 Jahren bricht die Rechnung ab: bleibt Schuld offen, gibt es keine Dauer und keine Zinssumme
+        // After 50 years the calculation stops: if debt remains, there is no duration and no total interest
         erg.setzen([
           { wert: dauer(lawine), label: K.t('Lawine: Dauer'), farbe: lawine.offen ? 'rot' : 'gruen' },
           { wert: lawine.offen ? '–' : K.eur(lawine.zins, 0), label: K.t('Lawine: Zinsen'), farbe: lawine.offen ? '' : 'gruen' },
@@ -441,7 +441,7 @@
     }
   });
 
-  /* ---------- Kelly / Erwartungswert ---------- */
+  /* ---------- Kelly / expected value ---------- */
   W.registrieren({
     id: 'kelly', titel: K.t('Erwartungswert und Positionsgröße'), kategorie: K.t('Risiko'),
     unter: K.t('Erwartungswert einer Wette und der Einsatz nach der Kelly-Formel.'),
@@ -462,7 +462,7 @@
         ]);
         var bahnen = [];
         [k / 100, k / 400, Math.min(0.5, k / 50)].forEach(function (f, i) {
-          // jede Linie mit derselben Folge von Treffern und Fehlschlaegen
+          // every line with the same sequence of hits and misses
           var rnd = K.wuerfel(2024);
           var v2 = 100, pfad = [[0, 100]];
           for (var t = 1; t <= 200; t++) {
@@ -482,7 +482,7 @@
     }
   });
 
-  /* ---------- Mietrendite ---------- */
+  /* ---------- Rental yield ---------- */
   W.registrieren({
     id: 'mietrendite', land: 'de', titel: K.t('Immobilie als Kapitalanlage'), kategorie: K.t('Immobilien'),
     unter: K.t('Die drei oft verwechselten Renditen einer vermieteten Immobilie: brutto, netto und nach Finanzierung.'),
@@ -527,7 +527,7 @@
     hinweis: K.t('Der Hebeleffekt wirkt in beide Richtungen. Liegt die Nettorendite über dem Kreditzins, erhöht Fremdkapital die Eigenkapitalrendite. Liegt sie darunter, senkt es die Eigenkapitalrendite.')
   });
 
-  /* ---------- Kaufen oder mieten ---------- */
+  /* ---------- Buy or rent ---------- */
   W.registrieren({
     id: 'kaufenMieten', land: 'de', titel: K.t('Kaufen oder mieten'), kategorie: K.t('Immobilien'),
     unter: K.t('Vergleicht das Vermögen eines Käufers mit dem eines Mieters, der sein Eigenkapital stattdessen anlegt.'),
@@ -552,8 +552,8 @@
         var rest = plan.plan.length ? plan.plan[plan.plan.length - 1].rest : darlehen;
         var instand = preis.wert() * 0.01;
         var immoWert = preis.wert() * Math.pow(1 + wert.wert() / 100, J);
-        // Mieter: EK anlegen, monatliche Differenz (Rate + Instandhaltung - Miete) ebenfalls anlegen.
-        // Ist die Miete hoeher, legt der Kaeufer die Differenz an, ebenso Eigenkapital ueber dem Gesamtpreis.
+        // Tenant: invest the equity, also invest the monthly difference (rate + maintenance - rent).
+        // If the rent is higher, the buyer invests the difference, likewise equity above the total price.
         var kaeuferKosten = rate + instand / 12;
         var differenz = kaeuferKosten - miete.wert();
         var kaeuferStart = Math.max(0, ek.wert() - gesamt);
@@ -586,7 +586,7 @@
     hinweis: K.t('Annahmen: 2 % anfängliche Tilgung, Instandhaltung 1 % des Kaufpreises im Jahr. Wer im Monat weniger ausgibt als der andere, legt die Differenz zur Rendite am Kapitalmarkt an. Die Rechnung lässt Steuern, Umzugskosten, Mietsteigerungen und den Wert, selbst zu bestimmen, wo man wohnt, außer Acht. Sie ersetzt keine Entscheidung und zeigt nur, wie groß der finanzielle Unterschied ist.')
   });
 
-  /* ---------- Rentenlücke ---------- */
+  /* ---------- Pension gap ---------- */
   W.registrieren({
     id: 'rente', land: 'de', titel: K.t('Rentenlücke'), kategorie: K.t('Ruhestand'),
     unter: K.t('Lücke zwischen gesetzlicher Rente und Bedarf und die private Sparrate, mit der sie sich schließen lässt.'),
@@ -603,7 +603,7 @@
         var bisRente = Math.max(1, 67 - alter.wert());
         var bedarfHeute = netto.wert() * bedarf.wert() / 100;
         var luecke = Math.max(0, bedarfHeute - rente.wert());
-        // Kapitalbedarf: 25 Jahre Entnahme, real 2 % Rendite nach Inflation
+        // Capital required: 25 years of withdrawals, 2 % real return after inflation
         var realR = 0.02;
         var kapital = luecke * 12 * (1 - Math.pow(1 + realR, -25)) / realR;
         var rate = R.rateFuerZiel(kapital, 0, rendite.wert() - infl.wert(), bisRente);
@@ -646,7 +646,7 @@
       var erg = ui.ergebnis(w);
       var bild = ui.platz(w);
       var bild2 = ui.platz(w);
-      // 3.000 Pfade brauchen einen Moment: beim Ziehen eines Reglers rechnet die Seite erst nach einer kurzen Pause
+      // 3,000 paths take a moment: while a slider is dragged, the page only computes after a short pause
       var wartet = null;
       function verzoegert() { clearTimeout(wartet); wartet = setTimeout(rechnen, 120); }
       function rechnen() {
@@ -707,7 +707,7 @@
           { wert: K.z(mitR[jahre][1], 0), label: K.t('Endwert mit Rebalancing, Start 100'), farbe: 'gold' },
           { wert: K.z(ohneR[jahre][1], 0), label: K.t('Endwert ohne Rebalancing, Start 100'), farbe: 'blau' },
           { wert: K.z(anpassungen, 0), label: K.t('Anpassungen in 30 J.') },
-          // Rot nur, wenn die Quote ohne Rebalancing nach 30 Jahren ausserhalb des Toleranzbands um das Ziel liegt
+          // Red only if the ratio without rebalancing lies outside the tolerance band around the target after 30 years
           { wert: K.pro(quoteVerlauf[jahre][1], 0), label: K.t('Aktienquote nach 30 J. ohne Rebalancing, Ziel {0}', K.mitEinheit(quote.wert(), ' %')), farbe: Math.abs(quoteVerlauf[jahre][1] - quote.wert()) > band.wert() ? 'rot' : undefined }
         ]);
         bild.zeige({
@@ -723,7 +723,7 @@
     }
   });
 
-  /* ---------- Währung ---------- */
+  /* ---------- Currency ---------- */
   W.registrieren({
     id: 'waehrung', titel: K.t('Währungseffekt'), kategorie: K.t('Anlegen'),
     unter: K.t('Was ein {0}-Anleger an einer Anlage in fremder Währung durch den Wechselkurs gewinnt oder verliert.', K.waehrungsName(K.heimat)),
@@ -756,7 +756,7 @@
     hinweis: function () { return K.t('Ein „in {0} währungsgesicherter“ ETF sichert nur die Notierung ab, das Geschäft der Unternehmen bleibt von Wechselkursen abhängig. Für Aktien ist eine Sicherung meist unnötig und kostet die Zinsdifferenz. Für Anleihen ist sie sinnvoll, weil dort das Währungsrisiko größer ist als die Rendite.', K.waehrungsName(K.heimat)); }
   });
 
-  /* ---------- Kennzahlen ---------- */
+  /* ---------- Metrics ---------- */
   W.registrieren({
     id: 'kennzahlen', titel: K.t('Aktienkennzahlen'), kategorie: K.t('Bewerten'),
     unter: K.t('Gängige Kennzahlen wie KGV, KBV, PEG und Dividendenrendite aus den Angaben je Aktie.'),
@@ -770,12 +770,12 @@
       var erg = ui.ergebnis(w);
       var erg2 = ui.ergebnis(w);
       var bild = ui.platz(w);
-      // Achse des Netzdiagramms zwischen 0 und 10; nicht berechenbare Werte zaehlen als 0
+      // Axis of the radar chart between 0 and 10; values that cannot be computed count as 0
       function wertOderNull(x) { return isFinite(x) ? K.grenz(x, 0, 10) : 0; }
       function rechnen() {
         var k = R.kennzahlen({ kurs: kurs.wert(), gewinn: gewinn.wert(), buch: buch.wert(), umsatz: umsatz.wert(), dividende: div.wert(), wachstum: wachstum.wert() });
         var kgv = k.kgv, kbv = k.kbv, kuv = k.kuv, divR = k.divRendite, payout = k.payout, peg = k.peg, roe = k.roe, gewinnRendite = k.gewinnRendite;
-        // Bei Verlust ist das KGV negativ oder unendlich und sagt nichts ueber den Preis: keine Bewertung, keine Farbe
+        // With a loss the P/E is negative or infinite and says nothing about the price: no valuation, no color
         erg.setzen([
           k.verlust ? { wert: K.t('Verlust'), label: K.t('KGV nicht aussagekräftig') } : { wert: K.z(kgv, 1), label: K.t('KGV'), farbe: kgv > 30 ? 'rot' : kgv < 12 ? 'gruen' : '' },
           { wert: K.z(kbv, 2), label: K.t('KBV') },
@@ -802,8 +802,8 @@
       rechnen();
     }
   });
-  /* ---------- Stichworte fuer die Suche ----------
-     Zusaetzliche Suchbegriffe je Rechner (neben Titel und Unterzeile), uebersetzt ueber K.t. */
+  /* ---------- Keywords for the search ----------
+     Additional search terms per calculator (besides title and subtitle), translated via K.t. */
   var STICHWORTE = {
     zinseszins: 'Zinseszins, Sparplan, Endwert, Rendite, ETF-Sparplan',
     sparziel: 'Sparziel, Sparrate, Zielbetrag, Rate',

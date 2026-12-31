@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/zoll-us.json: effektiver US-Zollsatz auf Einfuhren je Herkunftsland.
+# Builds app/src/main/assets/globus/zoll-us.json: effective US tariff rate on imports per country of origin.
 #
-# Quelle und Bedingungen (am 01.12.2026 gelesen): ETRX US Effective Tariff Rate, Datensatz etrxindex/etrx-us-effective-tariff-rate
-# auf Hugging Face (https://huggingface.co/datasets/etrxindex/etrx-us-effective-tariff-rate), Lizenz CC BY 4.0, Weitergabe mit
-# Nennung von ETRX (etrxindex.com) erlaubt. Ihre Zahlen stammen aus der Handelsschnittstelle des US Census Bureau (berechneter
-# Zoll CAL_DUT geteilt durch Zollwert CON_VAL, ohne Anti-Dumping- und Ausgleichszoelle). Die Zeitreihe je Herkunftsland und
-# Warenkapitel liegt nur in einem rund 19 MB grossen ZIP (etrx-feed-JJJJ-MM.zip); zur Laufzeit ist das zu gross, deshalb
-# traegt die Datei nur einen Auszug: je Land der Satz der letzten drei Monate und der drei Monate ein Jahr davor.
+# Source and terms (read on 01.12.2026): ETRX US Effective Tariff Rate, dataset etrxindex/etrx-us-effective-tariff-rate
+# on Hugging Face (https://huggingface.co/datasets/etrxindex/etrx-us-effective-tariff-rate), license CC BY 4.0, redistribution with
+# mention of ETRX (etrxindex.com) permitted. Its figures come from the trade interface of the US Census Bureau (calculated
+# duty CAL_DUT divided by customs value CON_VAL, without anti-dumping and countervailing duties). The time series per country of origin and
+# commodity chapter is only in a ZIP of about 19 MB (etrx-feed-JJJJ-MM.zip); that is too large at runtime, therefore
+# the file carries only an extract: per country the rate of the last three months and of the three months one year earlier.
 #
-# Aufruf:
-#   python -I tools/daten/etrx_zoll.py holen <Ordner>                      laedt das ZIP (Browserkennung, kein Konto)
-#   python -I tools/daten/etrx_zoll.py bauen <Ordner> --stand=JJJJ-MM-TT   liest das ZIP im Ordner und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python -I tools/daten/etrx_zoll.py holen <Ordner>                      downloads the ZIP (browser user agent, no account)
+#   python -I tools/daten/etrx_zoll.py bauen <Ordner> --stand=JJJJ-MM-TT   reads the ZIP in the folder and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Schnittstelle der Datei:
-#   stand = Aufbaudatum der Quelle, bezug = "JJJJ-MM" (letzter Monat), us = [Satz aller Laender jetzt %, ein Jahr davor %]
-#   l = {alpha-3: [Satz jetzt %, Satz ein Jahr davor %]}; Satz = Summe berechneter Zoll durch Summe Zollwert der drei Monate
-#   bis bezug, ohne HS-Kapitel 98 und 99 (wie der Leitindex der Quelle)
+# Interface of the file:
+#   stand = build date of the source, bezug = "JJJJ-MM" (last month), us = [rate of all countries now %, one year earlier %]
+#   l = {alpha-3: [rate now %, rate one year earlier %]}; rate = sum of calculated duty divided by sum of customs value of the three months
+#   up to bezug, without HS chapters 98 and 99 (like the headline index of the source)
 
 import csv
 import io
@@ -32,7 +32,7 @@ RESOLVE = "https://huggingface.co/datasets/etrxindex/etrx-us-effective-tariff-ra
 DATEI = "etrx-feed.zip"
 MONATE = 3
 
-# Herkunftscodes des US Census Bureau (Spalte cty_code) zu ISO 3166-1 alpha-3. Die EU-Sammelzeile (0003) hat kein Land.
+# Origin codes of the US Census Bureau (column cty_code) to ISO 3166-1 alpha-3. The EU aggregate row (0003) has no country.
 ISO3 = {
     "2010": "MEX", "1220": "CAN", "5520": "VNM", "5700": "CHN", "5830": "TWN", "5800": "KOR", "4280": "DEU", "5880": "JPN",
     "5490": "THA", "5330": "IND", "5570": "MYS", "4759": "ITA", "4120": "GBR", "4279": "FRA", "4190": "IRL", "4419": "CHE",

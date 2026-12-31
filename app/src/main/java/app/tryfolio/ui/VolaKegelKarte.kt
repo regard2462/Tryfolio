@@ -32,18 +32,18 @@ import app.tryfolio.engine.OptionsVola
 import app.tryfolio.engine.VolaKegel084
 import app.tryfolio.i18n.EtfVola084Texte
 
-// Options-Volatilitaetskegel (Volatility Cone, 0.84): kompakte Canvas-Grafik der realisierten Volatilitaetsbaender
-// (Min bis Max, 25 bis 75 Prozent, Median) ueber 10 bis 126 Handelstage mit aktuellen RV- und ATM-IV-Punkten
-// sowie kurzer Einordnungstabelle. Plattformneutral fuer Android und Desktop.
+// Options volatility cone (0.84): compact canvas graphic of the realized volatility bands
+// (min to max, 25 to 75 percent, median) over 10 to 126 trading days with current RV and ATM IV points
+// and a short classification table. Platform-neutral for Android and desktop.
 @Composable
-internal fun VolaKegelKarte(
+internal fun VolatilityConeCard(
     dailyCloses: List<Double>,
     atmIv30: Double?,
     ivStruktur: List<OptionsVola.Punkt> = emptyList(),
 ) {
     val strukturPaare = remember(ivStruktur) { ivStruktur.map { it.tage to it.iv } }
     val kegel = remember(dailyCloses, atmIv30, strukturPaare) {
-        VolaKegel084.berechnen(dailyCloses, atmIv30, strukturPaare)
+        VolaKegel084.calculate(dailyCloses, atmIv30, strukturPaare)
     } ?: return
 
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
@@ -54,12 +54,12 @@ internal fun VolaKegelKarte(
     val kernAlpha = if (dunkel) 0.52f else 0.34f
     val spanneLegAlpha = if (dunkel) 0.45f else 0.32f
     val kernLegAlpha = if (dunkel) 0.75f else 0.60f
-    // Klare Trennung zwischen realisierter Volatilitaet (Tuerkis) und ATM-IV (Orange-Rot) im Hell- wie Dunkelmodus
+    // Clear separation between realized volatility (turquoise) and ATM IV (orange-red) in light and dark mode
     val rvFarbe = if (dunkel) Color(0xFF2DD4BF) else Color(0xFF0E8A8A)
     val ivFarbe = if (dunkel) Color(0xFFFB923C) else Color(0xFFD9480F)
     val hatIv = kegel.baender.any { it.iv != null }
 
-    // Kopfzeile mit optionaler Einordnung der ATM-IV
+    // Header row with optional classification of the ATM IV
     Row(
         Modifier
             .fillMaxWidth()
@@ -84,7 +84,7 @@ internal fun VolaKegelKarte(
         }
     }
 
-    // Exakte Extremwerte aus der Tabelle fuer die Kopfzeile, Y-Skala mit leichtem Rand fuer das Diagramm
+    // Exact extreme values from the table for the header row, Y scale with a slight margin for the chart
     val tabMin = remember(kegel) { kegel.baender.minOf { it.min } }
     val tabMax = remember(kegel) { kegel.baender.maxOf { it.max } }
     val yMin = remember(kegel) {
@@ -96,7 +96,7 @@ internal fun VolaKegelKarte(
         (hi * 1.08).coerceAtLeast(yMin + 0.05)
     }
 
-    // Extremwerte aus denselben Daten wie die Tabelle ueber dem Diagramm
+    // Extreme values from the same data as the table above the chart
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,7 +117,7 @@ internal fun VolaKegelKarte(
         )
     }
 
-    // Kompakte Canvas-Grafik: Min-Max-Band, P25-P75-Band, Median-Linie, RV-Kurve und ATM-IV-Punkte
+    // Compact canvas graphic: min-max band, P25-P75 band, median line, RV curve and ATM IV points
     val raster = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val grund = MaterialTheme.colorScheme.background
     Canvas(
@@ -140,14 +140,14 @@ internal fun VolaKegelKarte(
             return randY + nutzH * (1f - norm)
         }
 
-        // Dezente horizontale Hilfslinien
+        // Subtle horizontal guide lines
         for (k in 0..2) {
             val y = randY + nutzH * k / 2f
             drawLine(raster, Offset(randX, y), Offset(size.width - randX, y), strokeWidth = 1.dp.toPx())
         }
 
-        // Band-Polygon zwischen oberer und unterer Reihe
-        fun bandPfad(oben: (VolaKegel084.Band) -> Double, unten: (VolaKegel084.Band) -> Double): Path = Path().apply {
+        // Band polygon between upper and lower series
+        fun bandPath(oben: (VolaKegel084.Band) -> Double, unten: (VolaKegel084.Band) -> Double): Path = Path().apply {
             kegel.baender.forEachIndexed { i, b ->
                 val x = xPos(i)
                 val y = yPos(oben(b))
@@ -159,10 +159,10 @@ internal fun VolaKegelKarte(
             close()
         }
 
-        drawPath(bandPfad({ it.max }, { it.min }), color = bandFarbe.copy(alpha = spanneAlpha))
-        drawPath(bandPfad({ it.p75 }, { it.p25 }), color = bandFarbe.copy(alpha = kernAlpha))
+        drawPath(bandPath({ it.max }, { it.min }), color = bandFarbe.copy(alpha = spanneAlpha))
+        drawPath(bandPath({ it.p75 }, { it.p25 }), color = bandFarbe.copy(alpha = kernAlpha))
 
-        // Median-Linie
+        // Median line
         val medPfad = Path().apply {
             kegel.baender.forEachIndexed { i, b ->
                 val x = xPos(i)
@@ -172,7 +172,7 @@ internal fun VolaKegelKarte(
         }
         drawPath(medPfad, color = bandFarbe, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
 
-        // Aktuelle realisierte Volatilitaet (Linie + Punkte)
+        // Current realized volatility (line + points)
         val rvPfad = Path().apply {
             kegel.baender.forEachIndexed { i, b ->
                 val x = xPos(i)
@@ -186,7 +186,7 @@ internal fun VolaKegelKarte(
             drawCircle(rvFarbe, radius = rvRadius, center = Offset(xPos(i), yPos(b.aktuell)))
         }
 
-        // Aktuelle ATM-IV (Verbindungslinie + hervorgehobene Punkte mit hellem Kern)
+        // Current ATM IV (connecting line + highlighted points with a light core)
         val ivPunkte = kegel.baender.mapIndexedNotNull { i, b -> b.iv?.let { Offset(xPos(i), yPos(it)) } }
         if (ivPunkte.size >= 2) {
             val ivPfad = Path().apply {
@@ -202,7 +202,7 @@ internal fun VolaKegelKarte(
         }
     }
 
-    // X-Achsen-Beschriftung (Fenster in Handelstagen)
+    // X axis labels (windows in trading days)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -218,26 +218,26 @@ internal fun VolaKegelKarte(
         }
     }
 
-    // Kompakte Legende in zwei sauberen Zeilen
+    // Compact legend in two clean lines
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendePunkt(bandFarbe.copy(alpha = spanneLegAlpha), EtfVola084Texte.t("vk.legendeSpanne"))
-        LegendePunkt(bandFarbe.copy(alpha = kernLegAlpha), EtfVola084Texte.t("vk.legendeKern"))
-        LegendePunkt(bandFarbe, EtfVola084Texte.t("vk.legendeMedian"))
+        LegendDot(bandFarbe.copy(alpha = spanneLegAlpha), EtfVola084Texte.t("vk.legendeSpanne"))
+        LegendDot(bandFarbe.copy(alpha = kernLegAlpha), EtfVola084Texte.t("vk.legendeKern"))
+        LegendDot(bandFarbe, EtfVola084Texte.t("vk.legendeMedian"))
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendePunkt(rvFarbe, EtfVola084Texte.t("vk.legendeRv"))
-        if (hatIv) LegendePunkt(ivFarbe, EtfVola084Texte.t("vk.legendeIv"))
+        LegendDot(rvFarbe, EtfVola084Texte.t("vk.legendeRv"))
+        if (hatIv) LegendDot(ivFarbe, EtfVola084Texte.t("vk.legendeIv"))
     }
 
-    // Kurze Einordnungstabelle je Fenster
+    // Short classification table per window
     val kopf = buildList {
         add(EtfVola084Texte.t("vk.spalteFenster"))
         add(EtfVola084Texte.t("vk.spalteMin"))
@@ -256,7 +256,7 @@ internal fun VolaKegelKarte(
             if (hatIv) add(b.iv?.let { Fmt.pct(it * 100.0, 0) }.orEmpty())
         }
     }
-    FesteTabelle(kopf, zeilen, Modifier.padding(top = 2.dp))
+    FixedTable(kopf, zeilen, Modifier.padding(top = 2.dp))
     Text(
         EtfVola084Texte.t("vk.hinweis", kegel.tageBasis.toString()),
         style = MaterialTheme.typography.labelSmall,
@@ -266,7 +266,7 @@ internal fun VolaKegelKarte(
 }
 
 @Composable
-private fun LegendePunkt(farbe: Color, text: String) {
+private fun LegendDot(farbe: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(farbe))
         Spacer(Modifier.width(4.dp))

@@ -31,34 +31,34 @@ import app.tryfolio.i18n.NetzTexte
 import app.tryfolio.i18n.OrgInfoTexte
 import app.tryfolio.i18n.S
 import app.tryfolio.market.OrgInfo
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import app.tryfolio.orgInfo
 
-// [0.81] Infoblatt zu einem Kasten eines Organigramms, in Liste und Grafik derselbe Weg: Kurztext aus Wikipedia (Zuordnung und
-// Lizenz in market/OrgInfo.kt), darunter Verweise auf Artikel, Webseite, Verband, GLEIF und Wikidata. Abgerufen wird erst hier.
+// [0.81] Info sheet for a box of an org chart, same path in list and graphic: short text from Wikipedia (assignment and
+// license in market/OrgInfo.kt), below it links to article, website, association, GLEIF and Wikidata. Fetched only here.
 
 private fun host(url: String): String = url.substringAfter("://").removePrefix("www.").substringBefore('/')
 
-// Quellen des Blatts fuer den Anhang: nur was zur Anzeige beitrug (Text der Wikipedia, Bild)
-internal fun orgInfoQuellen(p: app.tryfolio.market.NetzWiki.Profil?, deutsch: Boolean): List<QuelleLink> {
+// Sources of the sheet for the appendix: only what contributed to the display (Wikipedia text, image)
+internal fun orgInfoSources(p: app.tryfolio.market.NetzWiki.Profil?, deutsch: Boolean): List<QuelleLink> {
     if (p == null || p.auszug.isBlank()) return emptyList()
     val l = ArrayList<QuelleLink>()
     l += QuelleLink(OrgInfoTexte.text(deutsch, "quelle.wikipedia", listOf(p.titel)), p.artikel.ifBlank { null })
-    l += WikiQuellen.lizenz(deutsch)
-    if (p.bildFrei()) l += WikiQuellen.bild(p.bildUrheber, p.bildLizenz, p.bildLizenzUrl, p.bildSeite, deutsch)
+    l += WikiQuellen.licenseText(deutsch)
+    if (p.isImageFree()) l += WikiQuellen.pictureOf(p.bildUrheber, p.bildLizenz, p.bildLizenzUrl, p.bildSeite, deutsch)
     return l
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OrgInfoBlatt(state: AppState, z: OrgGrafik.Ziel.Info, onDismiss: () -> Unit) {
+internal fun OrgInfoSheet(state: AppState, z: OrgGrafik.Ziel.Info, onDismiss: () -> Unit) {
     val anfrage = remember(z) { OrgInfo.Anfrage(z.name, z.art, z.landDe, z.landEn, z.qid, z.landA2, z.firma) }
     var antwort by remember(z) { mutableStateOf<OrgInfoAntwort?>(null) }
-    LaunchedEffect(z) { antwort = ohneAbbruch { state.orgInfo(anfrage) }.getOrNull() ?: OrgInfoAntwort(null, true) }
+    LaunchedEffect(z) { antwort = rethrowCancellation { state.orgInfo(anfrage) }.getOrNull() ?: OrgInfoAntwort(null, true) }
     val deutsch = I18n.lang == Lang.DE
     val links = appLinks()
     val farbe = MaterialTheme.colorScheme.primary
-    fun offne(url: String) { runCatching { links.openUri(url) } }
+    fun openExternalUrl(url: String) { runCatching { links.openUri(url) } }
     val a = antwort
     val p = a?.profil
     ModalBottomSheet(
@@ -66,7 +66,7 @@ internal fun OrgInfoBlatt(state: AppState, z: OrgGrafik.Ziel.Info, onDismiss: ()
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        // Eigener Griff mit deutscher Beschriftung: die Vorgabe der Bibliothek heisst fuer ein Blatt "Tabelle schliessen"
+        // Own drag handle with German label: the library default calls it "Tabelle schliessen" (close table) for a sheet
         dragHandle = {
             val zu = app.tryfolio.i18n.Runde7eTexte.t("blatt.zu")
             androidx.compose.foundation.layout.Box(
@@ -82,27 +82,27 @@ internal fun OrgInfoBlatt(state: AppState, z: OrgGrafik.Ziel.Info, onDismiss: ()
             }
             when {
                 a == null -> EmptyHint(S.trLaedt)
-                p != null -> NetzWikiText(p, z.name)
-                a.spaeter -> LbAbsatz(OrgInfoTexte.t("spaeter"), farbe = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> LbAbsatz(OrgInfoTexte.t("leer"), farbe = MaterialTheme.colorScheme.onSurfaceVariant)
+                p != null -> NetWikiText(p, z.name)
+                a.spaeter -> LbParagraph(OrgInfoTexte.t("spaeter"), farbe = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> LbParagraph(OrgInfoTexte.t("leer"), farbe = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (p != null && p.artikel.isNotBlank()) LbZeile(NetzTexte.t("blatt.wikipedia"), host(p.artikel), farbe) { offne(p.artikel) }
+            if (p != null && p.artikel.isNotBlank()) LbRow(NetzTexte.t("blatt.wikipedia"), host(p.artikel), farbe) { openExternalUrl(p.artikel) }
             else if (a != null) {
                 val sprache = if (deutsch) "de" else "en"
-                val url = OrgInfo.suchLink(sprache, OrgInfo.suchtext(anfrage, sprache)) { java.net.URLEncoder.encode(it, "UTF-8") }
-                LbZeile(OrgInfoTexte.t("suche"), OrgInfoTexte.t("suche.wert"), farbe) { offne(url) }
+                val url = OrgInfo.searchLink(sprache, OrgInfo.nameSearchText(anfrage, sprache)) { java.net.URLEncoder.encode(it, "UTF-8") }
+                LbRow(OrgInfoTexte.t("suche"), OrgInfoTexte.t("suche.wert"), farbe) { openExternalUrl(url) }
             }
             z.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { u ->
-                LbZeile(OrgInfoTexte.t("webseite"), host(u), farbe) { offne(u) }
+                LbRow(OrgInfoTexte.t("webseite"), host(u), farbe) { openExternalUrl(u) }
             }
-            z.verband?.let { (name, u) -> LbZeile(OrgInfoTexte.t("verband"), name, farbe) { offne(u) } }
+            z.verband?.let { (name, u) -> LbRow(OrgInfoTexte.t("verband"), name, farbe) { openExternalUrl(u) } }
             z.lei.takeIf { it.isNotBlank() }?.let { l ->
-                LbZeile(NetzTexte.t("blatt.gleif"), NetzTexte.t("blatt.gleif.wert"), farbe) { offne("https://search.gleif.org/#/record/$l") }
+                LbRow(NetzTexte.t("blatt.gleif"), NetzTexte.t("blatt.gleif.wert"), farbe) { openExternalUrl("https://search.gleif.org/#/record/$l") }
             }
             (p?.qid?.takeIf { it.isNotBlank() } ?: z.qid.takeIf { it.isNotBlank() })?.let { q ->
-                LbZeile(NetzTexte.t("blatt.wikidata"), q, farbe) { offne("https://www.wikidata.org/wiki/$q") }
+                LbRow(NetzTexte.t("blatt.wikidata"), q, farbe) { openExternalUrl("https://www.wikidata.org/wiki/$q") }
             }
-            QuellenAnhang(orgInfoQuellen(p, deutsch))
+            SourcesAppendix(orgInfoSources(p, deutsch))
         }
     }
 }

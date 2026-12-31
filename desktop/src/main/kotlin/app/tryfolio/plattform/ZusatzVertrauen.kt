@@ -14,14 +14,14 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
 
-// Hosts, die ihr Zwischenzertifikat nicht mitsenden (mcd.om, Boerse Maskat: nur das Serverzertifikat, Aussteller DigiCert Global G2
-// TLS RSA SHA256 2020 CA1). Java baut die Kette nicht selbst aus der Adresse im Zertifikat. Fuer diese Hosts haengt die App das
-// offizielle Zwischenzertifikat an, wenn die normale Pruefung scheitert; geprueft wird dann die ganze Kette bis zur Systemwurzel
-// (DigiCert Global Root G2), samt Ablauf. Der Hostname bleibt Sache der Verbindung, alle anderen Hosts pruefen unveraendert.
-// Android macht dasselbe ueber res/xml/network_security_config.xml.
+// Hosts that do not send their intermediate certificate (mcd.om, Muscat exchange: only the server certificate, issuer DigiCert Global G2
+// TLS RSA SHA256 2020 CA1). Java does not build the chain itself from the address in the certificate. For these hosts the app appends the
+// official intermediate certificate if the normal check fails; then the whole chain up to the system root
+// (DigiCert Global Root G2) is checked, including expiry. The host name remains a matter of the connection, all other hosts are checked unchanged.
+// Android does the same via res/xml/network_security_config.xml.
 internal object ZusatzVertrauen {
 
-    // SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, gueltig bis 29.03.2031
+    // SHA-256 C8025F9F C65FDFC9 5B3CA8CC 7867B9A5 87B52779 73957917 463FC813 D0B625A9, valid until 29.03.2031
     internal const val DIGICERT_G2_TLS_2020_CA1: String =
         "-----BEGIN CERTIFICATE-----\n" +
         "MIIEyDCCA7CgAwIBAgIQDPW9BitWAvR6uFAsI8zwZjANBgkqhkiG9w0BAQsFADBh\n" +
@@ -52,8 +52,8 @@ internal object ZusatzVertrauen {
         "JCqVJUzKoZHm1Lesh3Sz8W2jmdv51b2EQJ8HmA==\n" +
         "-----END CERTIFICATE-----\n"
 
-    // dsebd.org (alter Auftritt der Boerse Dhaka): Aussteller Sectigo Public Server Authentication CA DV R36, das der Server nicht mitsendet.
-    // SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, gueltig bis 21.03.2036
+    // dsebd.org (old website of the Dhaka exchange): issuer Sectigo Public Server Authentication CA DV R36, which the server does not send.
+    // SHA-256 8C54C334 B66BA4E4 26772AF4 A3F9136C 19A1AEC7 29FDB28C 535C07A5 A4EF22E0, valid until 21.03.2036
     internal const val SECTIGO_DV_R36: String =
         "-----BEGIN CERTIFICATE-----\n" +
         "MIIGTDCCBDSgAwIBAgIQOXpmzCdWNi4NqofKbqvjsTANBgkqhkiG9w0BAQwFADBf\n" +
@@ -92,8 +92,8 @@ internal object ZusatzVertrauen {
         "JEltkYnTAH41QJ6SAWO66GrrUESwN/cgZzL4JLEqz1Y=\n" +
         "-----END CERTIFICATE-----\n"
 
-    // fsma.be (belgische Aufsicht FSMA): sendet nur das Serverzertifikat, Aussteller GlobalSign GCC R46 OV TLS CA 2025 (Adresse aus dem
-    // Serverzertifikat, secure.globalsign.com). SHA-256 D160E2DE 4E56CB10 B66C1CB0 ADCB79CF 93C78DCD 9DB30C20 18220262 C04063F9, gueltig bis 23.06.2029
+    // fsma.be (Belgian supervisor FSMA): sends only the server certificate, issuer GlobalSign GCC R46 OV TLS CA 2025 (address from the
+    // server certificate, secure.globalsign.com). SHA-256 D160E2DE 4E56CB10 B66C1CB0 ADCB79CF 93C78DCD 9DB30C20 18220262 C04063F9, valid until 23.06.2029
     internal const val GLOBALSIGN_R46_OV_2025: String =
         "-----BEGIN CERTIFICATE-----\n" +
         "MIIFfDCCA2SgAwIBAgIRAIRDWJCDb2c5QYLLnJpdyZ8wDQYJKoZIhvcNAQELBQAw\n" +
@@ -128,31 +128,31 @@ internal object ZusatzVertrauen {
         "la7ZYEqcc56eoPAiElhvrg==\n" +
         "-----END CERTIFICATE-----\n"
 
-    // Host-Endung und das Zwischenzertifikat dazu
+    // Host suffix and the intermediate certificate for it
     internal val ZWISCHEN: Map<String, String> = mapOf("mcd.om" to DIGICERT_G2_TLS_2020_CA1, "dsebd.org" to SECTIGO_DV_R36, "fsma.be" to GLOBALSIGN_R46_OV_2025)
 
-    internal fun zertifikat(pem: String): X509Certificate =
+    internal fun parseCertificate(pem: String): X509Certificate =
         CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray(Charsets.US_ASCII))) as X509Certificate
 
-    private val geparst: Map<String, X509Certificate> by lazy { ZWISCHEN.mapValues { zertifikat(it.value) } }
+    private val geparst: Map<String, X509Certificate> by lazy { ZWISCHEN.mapValues { parseCertificate(it.value) } }
 
-    // Zwischenzertifikat fuer den Host, wenn er eines bekommt
-    internal fun zwischenFuer(host: String?): X509Certificate? {
+    // Intermediate certificate for the host, if it gets one
+    internal fun intermediateFor(host: String?): X509Certificate? {
         val h = host?.lowercase()?.trimEnd('.') ?: return null
         return geparst.entries.firstOrNull { (e, _) -> h == e || h.endsWith(".$e") }?.value
     }
 
-    // Kette mit eingefuegtem Zwischenzertifikat hinter dem Zertifikat, das es ausgestellt hat; null, wenn der Host keines bekommt,
-    // die Kette es schon enthaelt oder kein Zertifikat der Kette von ihm ausgestellt ist
-    internal fun ergaenzt(kette: Array<X509Certificate>, host: String?): Array<X509Certificate>? {
-        val z = zwischenFuer(host) ?: return null
+    // Chain with the intermediate certificate inserted behind the certificate that it issued; null if the host gets none,
+    // the chain already contains it or no certificate of the chain was issued by it
+    internal fun supplemented(kette: Array<X509Certificate>, host: String?): Array<X509Certificate>? {
+        val z = intermediateFor(host) ?: return null
         if (kette.isEmpty() || kette.any { it.subjectX500Principal == z.subjectX500Principal }) return null
         val i = kette.indexOfFirst { it.issuerX500Principal == z.subjectX500Principal }
         if (i < 0) return null
         return kette.take(i + 1).toTypedArray() + z + kette.drop(i + 1).toTypedArray()
     }
 
-    fun anwenden(b: OkHttpClient.Builder): OkHttpClient.Builder = runCatching {
+    fun applyTo(b: OkHttpClient.Builder): OkHttpClient.Builder = runCatching {
         val fabrik = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).also { it.init(null as KeyStore?) }
         val standard = fabrik.trustManagers.filterIsInstance<X509ExtendedTrustManager>().firstOrNull() ?: return b
         val manager = Ergaenzend(standard)
@@ -160,8 +160,8 @@ internal object ZusatzVertrauen {
         b.sslSocketFactory(kontext.socketFactory, manager)
     }.getOrDefault(b)
 
-    // Prueft wie der Standard; scheitert das bei einem Host mit bekanntem Zwischenzertifikat, noch einmal mit angehaengtem
-    // Zwischenzertifikat und denselben Systemwurzeln.
+    // Checks like the default; if that fails for a host with a known intermediate certificate, once more with the intermediate
+    // certificate appended and the same system roots.
     private class Ergaenzend(private val standard: X509ExtendedTrustManager) : X509ExtendedTrustManager() {
         override fun getAcceptedIssuers(): Array<X509Certificate> = standard.acceptedIssuers
 
@@ -176,7 +176,7 @@ internal object ZusatzVertrauen {
                 standard.checkServerTrusted(chain, authType, socket)
             } catch (e: CertificateException) {
                 val host = (socket as? SSLSocket)?.let { s -> runCatching { s.handshakeSession?.peerHost }.getOrNull() }
-                val neu = ergaenzt(chain, host) ?: throw e
+                val neu = supplemented(chain, host) ?: throw e
                 standard.checkServerTrusted(neu, authType, socket)
             }
         }
@@ -186,7 +186,7 @@ internal object ZusatzVertrauen {
                 standard.checkServerTrusted(chain, authType, engine)
             } catch (e: CertificateException) {
                 val host = runCatching { engine?.handshakeSession?.peerHost }.getOrNull()
-                val neu = ergaenzt(chain, host) ?: throw e
+                val neu = supplemented(chain, host) ?: throw e
                 standard.checkServerTrusted(neu, authType, engine)
             }
         }

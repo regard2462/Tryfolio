@@ -11,26 +11,26 @@ import androidx.work.WorkerParameters
 import app.tryfolio.TryfolioApp
 import java.util.concurrent.TimeUnit
 
-// Prueft bei geschlossener App etwa alle 30 Minuten auf neue Schlagzeilen und auf Preisalarme, sobald das Geraet online ist.
-// Sind diese Mitteilungen aus, ruft sie keine Feeds ab.
+// With the app closed, checks about every 30 minutes for new headlines and for price alerts, as soon as the device is online.
+// If these notifications are off, it fetches no feeds.
 class NewsPruefung(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? TryfolioApp ?: return Result.success()
-        runCatching { app.container.state.newsMelden(laden = true) }
-        // Wichtige Meldungen zu Werten mit Glocke
-        runCatching { app.container.state.newsWertMelden(laden = true) }
-        // Trendverlauf von Reddit
-        runCatching { app.container.state.trendsMitschreiben() }
-        // Tagesrueckblick am Abend, auch bei geschlossener App
-        runCatching { app.container.state.rueckblickPruefen() }
-        // Preisalarme (nur wenn welche gesetzt sind)
-        runCatching { app.container.state.alarmeImHintergrund() }
+        runCatching { app.container.state.notifyNews(laden = true) }
+        // Important news on securities with a bell
+        runCatching { app.container.state.notifyStockNews(laden = true) }
+        // Trend history of Reddit
+        runCatching { app.container.state.recordTrends() }
+        // Daily review in the evening, also with the app closed
+        runCatching { app.container.state.checkReview() }
+        // Price alerts (only if any are set)
+        runCatching { app.container.state.alertsInBackground() }
         return Result.success()
     }
 
     companion object {
-        fun planen(context: Context) {
+        fun scheduleRun(context: Context) {
             val auftrag = PeriodicWorkRequestBuilder<NewsPruefung>(30, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(15, TimeUnit.MINUTES)

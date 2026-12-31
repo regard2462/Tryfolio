@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kurzbefehle am App-Symbol (Langdruck). Das Ziel steht im Extra app.tryfolio.ZIEL; die App nimmt nur Ziele aus der Positivliste (WidgetZiel). -->
+<!-- Shortcuts on the app icon (long press). The destination is in the extra app.tryfolio.ZIEL; the app only accepts destinations from the allowlist (WidgetZiel). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="alarme"

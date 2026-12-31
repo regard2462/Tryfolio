@@ -8,19 +8,19 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Gezielte Pruefungen zu den WSB-Befunden (0.83): keine verbliebenen Info-Symbole in den 4 bereinigten UI-Dateien,
-// keine „Uhrzeit noch nicht bekannt“-Zeile bei bereits gemeldeten Quartalen und Deduplizierung doppelter Fondsbriefe.
+// targeted checks of the WSB findings (0.83): no remaining info icons in the 4 cleaned UI files,
+// no „Uhrzeit noch nicht bekannt“ (time not yet known) line for already reported quarters and deduplication of duplicate fund letters.
 class Fassung083BefundeWsbTest {
 
-    private fun uiDatei(name: String): File? = listOf(
+    private fun uiSourceFile(name: String): File? = listOf(
         File("src/main/java/app/tryfolio/ui/$name"),
         File("app/src/main/java/app/tryfolio/ui/$name"),
     ).firstOrNull { it.exists() }
 
-    // ------------------------------------------------------------ Befund 1: keine aktiven (i)-Icons mehr
+    // ------------------------------------------------------------ finding 1: no more active (i) icons
 
     @Test
-    fun vierBereinigteUiDateienOhneInfoIcon() {
+    fun fourCleanedUiFilesWithoutInfoIcon() {
         val dateien = listOf(
             "LageTabelle.kt",
             "NewsThemenUi.kt",
@@ -28,40 +28,40 @@ class Fassung083BefundeWsbTest {
             "UnsicherheitKarte.kt",
         )
         for (name in dateien) {
-            val datei = uiDatei(name) ?: continue
+            val datei = uiSourceFile(name) ?: continue
             val inhalt = datei.readText()
             assertFalse("$name enthaelt noch Icons.Outlined.Info", inhalt.contains("Icons.Outlined.Info"))
             assertFalse("$name enthaelt noch outlined.Info-Import", inhalt.contains("material.icons.outlined.Info"))
         }
     }
 
-    // ------------------------------------------------------------ Befund 2: QuartalsUeberblick ohne „Uhrzeit noch nicht bekannt“ bei gemeldeten Quartalen
+    // ------------------------------------------------------------ finding 2: QuartalsUeberblick without „Uhrzeit noch nicht bekannt“ for reported quarters
 
     @Test
-    fun gemeldetesQuartalZeigtKeineUnbekannteUhrzeit() {
+    fun reportedQuarterShowsNoUnknownTime() {
         val offen = Zahlenzeit.Uhrzeit(Zahlenzeit.Art.OFFEN)
         val genauLeer = Zahlenzeit.Uhrzeit(Zahlenzeit.Art.GENAU, von = null)
         val genauMitZeit = Zahlenzeit.Uhrzeit(Zahlenzeit.Art.GENAU, von = 1_795_000_000_000L)
         val nachBoerse = Zahlenzeit.Uhrzeit(Zahlenzeit.Art.NACH, von = 1_795_000_000_000L)
 
-        // Bereits gemeldet: unbekannte Uhrzeit ausblenden, bekannte Uhrzeit bleibt sichtbar
-        assertFalse(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = true, u = offen))
-        assertFalse(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = true, u = genauLeer))
-        assertTrue(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = true, u = genauMitZeit))
-        assertTrue(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = true, u = nachBoerse))
+        // already reported: hide unknown time, known time stays visible
+        assertFalse(Zahlenzeit.showsTimeRow(gemeldetSchon = true, u = offen))
+        assertFalse(Zahlenzeit.showsTimeRow(gemeldetSchon = true, u = genauLeer))
+        assertTrue(Zahlenzeit.showsTimeRow(gemeldetSchon = true, u = genauMitZeit))
+        assertTrue(Zahlenzeit.showsTimeRow(gemeldetSchon = true, u = nachBoerse))
 
-        // Noch nicht gemeldet: auch unbekannte Uhrzeit bleibt sichtbar
-        assertTrue(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = false, u = offen))
-        assertTrue(Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon = false, u = nachBoerse))
+        // not yet reported: unknown time stays visible too
+        assertTrue(Zahlenzeit.showsTimeRow(gemeldetSchon = false, u = offen))
+        assertTrue(Zahlenzeit.showsTimeRow(gemeldetSchon = false, u = nachBoerse))
 
-        val datei = uiDatei("QuartalsUeberblick.kt") ?: return
+        val datei = uiSourceFile("QuartalsUeberblick.kt") ?: return
         val inhalt = datei.readText()
-        assertTrue(inhalt.contains("Zahlenzeit.zeigeUhrzeitZeile(gemeldetSchon, uhr)"))
+        assertTrue(inhalt.contains("Zahlenzeit.showsTimeRow(gemeldetSchon, uhr)"))
     }
 
-    // ------------------------------------------------------------ Befund 3: Deduplizierung doppelter Investorenbriefe je Fonds + Quartal
+    // ------------------------------------------------------------ finding 3: deduplication of duplicate investor letters per fund + quarter
 
-    private fun fundstelle(
+    private fun letterFinding(
         absender: String,
         name: String,
         link: String,
@@ -84,16 +84,16 @@ class Fassung083BefundeWsbTest {
     )
 
     @Test
-    fun dedupliziertDoppelteFondsImSelbenQuartal() {
+    fun deduplicatesFundsInSameQuarter() {
         val eingabe = listOf(
-            fundstelle(
+            letterFinding(
                 absender = "brown",
                 name = "Brown Advisory",
                 link = "https://info.brownadvisory.com/us-quarterly-commentary-large-cap-growth-strategy",
                 richtung = -1,
                 nennungen = 1,
             ),
-            fundstelle(
+            letterFinding(
                 absender = "brown",
                 name = "Brown Advisory",
                 link = "https://info.brownadvisory.com/us-quarterly-commentary-large-cap-sustainable-growth-strategy",
@@ -101,14 +101,14 @@ class Fassung083BefundeWsbTest {
                 nennungen = 3,
                 eigen = "HAELT",
             ),
-            fundstelle(
+            letterFinding(
                 absender = "polen",
                 name = "Polen Capital",
                 link = "https://www.polencapital.com/perspectives/focus-growth-commentary",
                 richtung = 1,
                 nennungen = 2,
             ),
-            fundstelle(
+            letterFinding(
                 absender = "polen",
                 name = "Polen Capital",
                 link = "https://www.polencapital.com/perspectives/global-growth-commentary",
@@ -117,21 +117,21 @@ class Fassung083BefundeWsbTest {
             ),
         )
 
-        val erg = Investorenbriefe.aktuelle(eingabe, LocalDate.of(2026, 11, 24))
+        val erg = Investorenbriefe.recentFindings(eingabe, LocalDate.of(2026, 11, 24))
         assertEquals(2, erg.size)
         assertEquals(listOf("Brown Advisory", "Polen Capital"), erg.map { it.name })
-        // Behaelt jeweils den aussagekraeftigeren Eintrag (mehr Nennungen)
+        // keeps the more informative entry (more mentions) in each case
         assertEquals(1, erg.first { it.name == "Brown Advisory" }.richtung)
         assertEquals(1, erg.first { it.name == "Polen Capital" }.richtung)
     }
 
     @Test
-    fun gleicherFondsInVerschiedenenQuartalenBleibtErhalten() {
+    fun sameFundInDifferentQuartersIsKept() {
         val eingabe = listOf(
-            fundstelle("brown", "Brown Advisory", "https://info.brownadvisory.com/q3", "Q3 2026", 20263, richtung = 1),
-            fundstelle("brown", "Brown Advisory", "https://info.brownadvisory.com/q2", "Q2 2026", 20262, richtung = -1),
+            letterFinding("brown", "Brown Advisory", "https://info.brownadvisory.com/q3", "Q3 2026", 20263, richtung = 1),
+            letterFinding("brown", "Brown Advisory", "https://info.brownadvisory.com/q2", "Q2 2026", 20262, richtung = -1),
         )
-        val erg = Investorenbriefe.aktuelle(eingabe, LocalDate.of(2026, 11, 24))
+        val erg = Investorenbriefe.recentFindings(eingabe, LocalDate.of(2026, 11, 24))
         assertEquals(2, erg.size)
         assertEquals(listOf(20263, 20262), erg.map { it.schluessel })
     }

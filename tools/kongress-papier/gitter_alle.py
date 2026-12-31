@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Findet auf jeder Seite der Papiermeldungen die Geschaeftstabelle (Zeilen und Spalten), deutet die Spalten
-(Inhaber, Name, Art, Datum, Benachrichtigung, Betragsspalten) und schneidet Spaltenstreifen fuer die Windows-OCR aus.
-Ergebnis je Meldung: <cache>/gitter/<id>.json, entzerrte Seitenbilder <cache>/seiten/<id>/pNNN.png und
-OCR-Streifen <cache>/streifen/<id>/pNNN_<spalte>.png.
-Aufruf: python -I gitter_alle.py <meldungen.json> <pdf-ordner> <lage.json> <cache-ordner> [id ...]"""
+"""Finds the transaction table (rows and columns) on every page of the paper filings, interprets the columns
+(owner, name, type, date, notification, amount columns) and cuts out column strips for the Windows OCR.
+Result per filing: <cache>/gitter/<id>.json, deskewed page images <cache>/seiten/<id>/pNNN.png and
+OCR strips <cache>/streifen/<id>/pNNN_<spalte>.png.
+Invocation: python -I gitter_alle.py <meldungen.json> <pdf-ordner> <lage.json> <cache-ordner> [id ...]"""
 import json
 import os
 import sys
@@ -21,8 +21,8 @@ OCR_FAKTOR = 1.5
 
 
 def baender(linien, H):
-    """Baender zwischen aufeinanderfolgenden Linien. Dicke Linien (ueber 12 Pixel) sind schwarz hinterlegte
-    Zwischenzeilen (Depotname) und werden selbst als Band mit balken=True gefuehrt."""
+    """Bands between consecutive lines. Thick lines (over 12 pixels) are intermediate rows with a black background
+    (account name) and are themselves kept as a band with balken=True."""
     ls = sorted(linien, key=lambda l: l["y0"])
     aus = []
     for l in ls:
@@ -51,7 +51,7 @@ def zusammenfassen(xs, abstand=10):
 def tabelle_finden(d, breite=2, nur_rumpf=False):
     H, W = d.shape
     alle_linien = T.waagrechte_linien(d)
-    # Zeilenlinien reichen ueber den groessten Teil der Tabelle; kuerzere Linien sind Kaestchenreihen im Betragsblock
+    # Row lines extend over most of the table; shorter lines are rows of checkboxes in the amount block
     if alle_linien:
         laengste = max(l["x1"] - l["x0"] for l in alle_linien)
         linien = [l for l in alle_linien if l["x1"] - l["x0"] >= 0.55 * laengste]
@@ -73,7 +73,7 @@ def tabelle_finden(d, breite=2, nur_rumpf=False):
     if not viele:
         return {"linien": linien, "baender": bs, "spalten": None}
     if nur_rumpf:
-        # nur der Rumpf: Baender mit der haeufigsten Zahl an Trennlinien (Kopf mit abweichenden Linien faellt weg)
+        # only the body: bands with the most frequent number of separator lines (header with differing lines is dropped)
         import collections
         modus = collections.Counter(len(b["sep"]) for b in viele).most_common(1)[0][0]
         laeufe, lauf = [], []
@@ -88,13 +88,13 @@ def tabelle_finden(d, breite=2, nur_rumpf=False):
         if lauf:
             laeufe.append(lauf)
         viele = max(laeufe, key=len)
-    # Tabellenbereich: vom ersten bis zum letzten Band mit vielen Trennlinien
+    # Table area: from the first to the last band with many separator lines
     y_oben = min(b["y0"] for b in viele)
     y_unten = max(b["y1"] for b in viele)
     x0 = max(0, min(b["x0"] for b in viele) - 10)
     x1 = min(W, max(b["x1"] for b in viele) + 10)
-    # Trennlinien: Spalten, die ueber die ganze Tabellenhoehe zu mindestens 80 Prozent dunkel sind (Kaestchenkanten
-    # fehlen im Kopf und zwischen den Zeilen)
+    # Separator lines: columns that are at least 80 percent dark over the whole table height (box edges
+    # are missing in the header and between the rows)
     teil = d[y_oben:y_unten, x0:x1].copy()
     tb = teil.copy()
     for k in range(1, breite + 1):
@@ -103,7 +103,7 @@ def tabelle_finden(d, breite=2, nur_rumpf=False):
     deck = tb.mean(axis=0)
     xs = np.flatnonzero(deck >= 0.8)
     gr = [((a + b) / 2 + x0, b - a + 1) for a, b in T.gruppen(xs, 3)]
-    # zwei Linien unter 30 Pixeln Abstand: die duennere ist ein Scannerstreifen oder eine Doppellinie
+    # two lines less than 30 pixels apart: the thinner one is a scanner streak or a double line
     while True:
         eng = [i for i in range(len(gr) - 1) if gr[i + 1][0] - gr[i][0] < 30]
         if not eng:
@@ -114,8 +114,8 @@ def tabelle_finden(d, breite=2, nur_rumpf=False):
         else:
             del gr[i if gr[i][1] < gr[i + 1][1] else i + 1]
     kons = [x for x, _ in gr]
-    # Scannerstreifen: senkrechte Linien, die auch im leeren Rand ueber der ersten bzw. unter der letzten Linie
-    # durchlaufen, sind keine Spaltengrenzen
+    # Scanner streaks: vertical lines that also continue through the empty margin above the first or below the last line
+    # are not column borders
     oben = min(l["y0"] for l in alle_linien) - 5
     unten = max(l["y1"] for l in alle_linien) + 5
     streifen = []
@@ -174,16 +174,16 @@ def streifen_speichern(a, x0, x1, y0, y1, ziel):
     img = Image.fromarray(np.pad(out, 20, constant_values=255))
     img = img.resize((int(img.width * OCR_FAKTOR), int(img.height * OCR_FAKTOR)), Image.BICUBIC)
     img.save(ziel)
-    # altes OCR-Ergebnis zu diesem Streifen ist nicht mehr gueltig
+    # old OCR result for this strip is no longer valid
     alt = os.path.splitext(ziel)[0] + ".json"
     if os.path.exists(alt):
         os.remove(alt)
 
 
 def inhaber_nachtragen(seiten, mid, cache):
-    """Seiten ohne erkannte Inhaberspalte (Trennlinie zu blass oder linker Rand nicht erkannt): Breite von Inhaber-
-    und Namensspalte aus den uebrigen Seiten derselben Meldung uebernehmen. Ist die Namensspalte so breit wie beide
-    zusammen, wird sie geteilt, sonst liegt die Inhaberspalte links davor. Streifen werden neu geschnitten."""
+    """Pages without a detected owner column (separator line too faint or left edge not detected): take over the width of owner
+    and name column from the other pages of the same filing. If the name column is as wide as both
+    together, it is split, otherwise the owner column lies to its left. Strips are cut anew."""
     breiten = [(i["spalten"]["inhaber"][1] - i["spalten"]["inhaber"][0], i["spalten"]["name"][1] - i["spalten"]["name"][0])
                for i in seiten.values() if i.get("spalten") and i["spalten"].get("inhaber")]
     if len(breiten) < 2:
@@ -216,7 +216,7 @@ def inhaber_nachtragen(seiten, mid, cache):
 
 
 def _breiten(kons, sp_name):
-    """Anteile der Spaltenbreiten rechts der Namensspalte (normiert auf ihre Summe)."""
+    """Shares of the column widths to the right of the name column (normalized to their sum)."""
     rechts = [x for x in kons if x >= sp_name[1] - 2]
     w = [b - a for a, b in zip(rechts, rechts[1:])]
     t = sum(w)
@@ -224,10 +224,10 @@ def _breiten(kons, sp_name):
 
 
 def seiten_angleichen(seiten, mid, cache):
-    """Seiten, deren Spaltenvorlage von der vorherrschenden der Meldung abweicht und deren Zahl der Trennlinien um
-    genau eins abweicht: eine fehlende (zu blasse) Linie einfuegen oder eine ueberzaehlige (Scannerstreifen) entfernen,
-    wenn danach die vorherrschende Vorlage herauskommt und die Breitenverhaeltnisse zur naechsten Seite mit dieser
-    Vorlage passen. Streifen der Seite werden neu geschnitten."""
+    """Pages whose column template differs from the prevailing one of the filing and whose number of separator lines differs by
+    exactly one: insert a missing (too faint) line or remove a surplus one (scanner streak),
+    if the prevailing template then results and the width ratios match the next page with this
+    template. Strips of the page are cut anew."""
     import collections
     vorlagen = collections.Counter(i.get("vorlage") for i in seiten.values() if i.get("vorlage"))
     if not vorlagen:
@@ -298,7 +298,7 @@ def seiten_angleichen(seiten, mid, cache):
 
 def main():
     if sys.argv[1] == "--angleichen":
-        # Spaltenvorlage abweichender Seiten an die Meldung angleichen: gitter_alle.py --angleichen <cache> <id> ...
+        # Align the column template of deviating pages with the filing: gitter_alle.py --angleichen <cache> <id> ...
         cache = sys.argv[2]
         for mid in sys.argv[3:]:
             ziel = os.path.join(cache, "gitter", mid + ".json")
@@ -307,7 +307,7 @@ def main():
             json.dump(g, open(ziel, "w", encoding="utf-8"), indent=0)
         return
     if sys.argv[1] == "--nachtragen":
-        # nur Inhaberspalte in vorhandenen Gitterdateien nachtragen: gitter_alle.py --nachtragen <cache> <id> ...
+        # only add the owner column in existing grid files: gitter_alle.py --nachtragen <cache> <id> ...
         cache = sys.argv[2]
         for mid in sys.argv[3:]:
             ziel = os.path.join(cache, "gitter", mid + ".json")
@@ -343,7 +343,7 @@ def main():
             info = {"drehung": dreh, "winkel": round(winkel, 2), "h": a.shape[0], "w": a.shape[1]}
             deut = spalten_deuten(tb["spalten"]) if tb["spalten"] else None
             if tb["spalten"] and (not deut or "fehler" in deut):
-                # leicht verzogene Scans: senkrechte Linien mit mehr Spielraum suchen
+                # slightly warped scans: search for vertical lines with more leeway
                 for breite, rumpf in ((4, False), (2, True), (4, True)):
                     tb2 = tabelle_finden(d, breite=breite, nur_rumpf=rumpf)
                     deut2 = spalten_deuten(tb2["spalten"]) if tb2["spalten"] else None

@@ -12,37 +12,46 @@ import app.tryfolio.data.TaxState
 import app.tryfolio.data.TheseZaehler
 import app.tryfolio.data.These
 
-// Zwei Depots zusammenfuehren.
-// Guthaben, Einzahlungen und Auszahlungen addieren sich, gleiche Aktien werden zu einer Position mit
-// gewichtetem Einstand, Buchungen, Orders, Sparplaene, Preisalarme und Wetten kommen dazu (gleiche Kennung nur
-// einmal), die Merkliste wird vereinigt und der Depotverlauf zur Summe beider Verlaeufe.
+// Merge two portfolios.
+// Balance, deposits and withdrawals add up, equal stocks become one position with a
+// weighted cost basis, bookings, orders, savings plans, price alerts and bets are added (the same ID only
+// once), the watchlist is united and the portfolio history becomes the sum of both histories.
 object Zusammenfuehren {
 
-    // Steht jede Buchung des neuen Depots schon im alten (dieselbe Datei noch einmal, eine aeltere Sicherung), ist alles
-    // Geld und jeder Bestand schon darin: Guthaben, Einzahlungen und Positionen werden dann nicht ein zweites Mal addiert.
-    fun schonEnthalten(alt: Account, neu: Account): Boolean {
+    // If every booking of the new portfolio is already in the old one (the same file again, an older backup), all
+    // money and every holding is already in it: balance, deposits and positions are then not added a second time.
+    fun isAlreadyContained(alt: Account, neu: Account): Boolean {
         if (neu.transactions.isEmpty()) return false
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
         return neu.transactions.all { it.id in ids }
     }
 
-    fun konten(alt: Account, neu: Account): Account {
+    fun mergedAccounts(alt: Account, neu: Account): Account {
         val ids = alt.transactions.mapTo(HashSet()) { it.id }
         val neue = neu.transactions.filter { it.id !in ids }
-        // Keine Buchung gemeinsam: beide Depots addieren sich
-        if (neue.size == neu.transactions.size) return summe(alt, neu)
-        // Alles schon da: nichts addieren, nur Listen wie Orders, Plaene, Alarme und Notizen vereinigen
-        if (neue.isEmpty()) return summe(alt, neu).copy(
+        // No booking in common: both portfolios add up
+        if (neue.size == neu.transactions.size) return totalOf(alt, neu)
+        // Everything already there: add nothing, only unite lists such as orders, plans, alerts and notes
+        if (neue.isEmpty()) return totalOf(alt, neu).copy(
             cash = alt.cash, deposited = alt.deposited, withdrawn = alt.withdrawn, transferredIn = alt.transferredIn,
             interestAccrued = alt.interestAccrued, positions = alt.positions, history = alt.history, tax = alt.tax,
             theseZaehler = alt.theseZaehler, einzahlplan = alt.einzahlplan, bindungen = alt.bindungen, cfds = alt.cfds,
         )
-        // Teilweise Ueberschneidung (zwei Sicherungen desselben Depots zu verschiedenen Zeiten): nur die neuen Buchungen
-        // wirken auf Guthaben, Einzahlungen und Bestand.
-        val ts = neue.sortedBy { it.ts }
-        var pos = alt.positions
-        for (t in ts) pos = buchen(pos, t, neu.positions)
-        return StillhalterDepot.bereinigen(summe(alt, neu).copy(
+        // Partial overlap (two backups of the same portfolio at different times): only the new bookings
+        // affect balance, deposits and holdings.
+        // A split that is already booked here (own ID) is not added a second time. A new one is applied, as in the own run, to
+        // holdings, orders, alerts and watchlist; with its ID, so that afterwards it is the same booking on both sides.
+        fun split(t: Transaction): Splits.Split {
+            val teile = t.subtitle.split(':').mapNotNull { it.toDoubleOrNull() }
+            return if (teile.size == 2 && teile.all { it > 0 }) Splits.Split(t.ts, teile[0], teile[1]) else Splits.Split(t.ts, t.extra, 1.0)
+        }
+        val ts = neue.filterNot { it.type == TxType.SPLIT && Splits.isSplitBooked(alt, it.symbol, split(it)) }.sortedBy { it.ts }
+        val bleibt = ts.mapTo(HashSet()) { it.id }
+        var stand = alt
+        for (t in ts) stand = if (t.type == TxType.SPLIT) Splits.applyTo(stand, t.symbol, t.title, split(t), t.id)
+            else stand.copy(positions = bookEntry(stand.positions, t, neu.positions), transactions = stand.transactions + t)
+        val pos = stand.positions
+        return StillhalterDepot.tidyUp(totalOf(stand, neu.copy(transactions = neu.transactions.filter { it.id in ids || it.id in bleibt })).copy(
             cash = alt.cash + ts.sumOf { it.amount },
             deposited = alt.deposited + ts.filter { it.type == TxType.DEPOSIT }.sumOf { it.amount },
             withdrawn = alt.withdrawn + ts.filter { it.type == TxType.WITHDRAWAL }.sumOf { -it.amount },
@@ -53,10 +62,10 @@ object Zusammenfuehren {
         ))
     }
 
-    // Eine Buchung auf die Positionen anwenden: Kauf erhoeht den Bestand zum gewichteten Einstand, Verkauf, Knock-out und
-    // Verfall verringern ihn. Derivate bringen ihr Produkt aus dem neuen Depot mit. Verkaufte Optionen (0.77): der Verkauf
-    // eroeffnet eine Position mit negativem Bestand, Rueckkauf und Verfall bringen ihn zurueck auf null.
-    private fun buchen(pos: List<Position>, t: Transaction, neuePos: List<Position>): List<Position> {
+    // Apply a booking to the positions: a purchase increases the holding at the weighted cost basis, sale, knock-out and
+    // expiry reduce it. Derivatives bring their product along from the new portfolio. Sold options (0.77): the sale
+    // opens a position with a negative holding, buyback and expiry bring it back to zero.
+    private fun bookEntry(pos: List<Position>, t: Transaction, neuePos: List<Position>): List<Position> {
         if (t.qty <= 0 || t.type != TxType.BUY && t.type != TxType.SELL && t.type != TxType.KNOCKOUT && t.type != TxType.EXPIRY) return pos
         val key = t.posKey
         val i = pos.indexOfFirst { it.key == key }
@@ -66,14 +75,14 @@ object Zusammenfuehren {
                 if (i < 0) return pos + Position(key, t.title, t.symbol.ifBlank { key }, -t.qty, t.price, t.ts, t.derivative, lots = listOf(lot))
                 val p = pos[i]
                 val menge = p.qty - t.qty
-                return pos.toMutableList().also { it[i] = p.copy(qty = menge, avgPrice = (p.invested - t.qty * t.price) / menge, lots = Posten.dazu(p, lot)) }
+                return pos.toMutableList().also { it[i] = p.copy(qty = menge, avgPrice = (p.invested - t.qty * t.price) / menge, lots = Posten.addToIt(p, lot)) }
             }
             if (i < 0) return pos
             val p = pos[i]
             val rest = -p.qty - t.qty
             if (rest <= 1e-9) return pos.filterIndexed { k, _ -> k != i }
-            val ab = Posten.abgang(Posten.von(p).map { it.copy(qty = -it.qty) }, t.qty)
-            return pos.toMutableList().also { it[i] = p.copy(qty = -rest, avgPrice = Posten.einstand(ab.rest), lots = ab.rest.map { l -> l.copy(qty = -l.qty) }) }
+            val ab = Posten.lotRemoval(Posten.von(p).map { it.copy(qty = -it.qty) }, t.qty)
+            return pos.toMutableList().also { it[i] = p.copy(qty = -rest, avgPrice = Posten.lotCostBasis(ab.rest), lots = ab.rest.map { l -> l.copy(qty = -l.qty) }) }
         }
         if (t.type == TxType.BUY) {
             if (i < 0) {
@@ -83,55 +92,55 @@ object Zusammenfuehren {
             }
             val p = pos[i]
             val menge = p.qty + t.qty
-            return pos.toMutableList().also { it[i] = p.copy(qty = menge, avgPrice = (p.invested + t.qty * t.price) / menge, openedAt = minOf(p.openedAt, t.ts), lots = Posten.dazu(p, Lot(t.qty, t.price, t.ts, t.fee))) }
+            return pos.toMutableList().also { it[i] = p.copy(qty = menge, avgPrice = (p.invested + t.qty * t.price) / menge, openedAt = minOf(p.openedAt, t.ts), lots = Posten.addToIt(p, Lot(t.qty, t.price, t.ts, t.fee))) }
         }
         if (i < 0) return pos
         val p = pos[i]
         val rest = p.qty - t.qty
         if (rest <= 1e-9) return pos.filterIndexed { k, _ -> k != i }
-        val ab = Posten.abgang(Posten.von(p), t.qty)
-        return pos.toMutableList().also { it[i] = p.copy(qty = rest, avgPrice = Posten.einstand(ab.rest), lots = ab.rest) }
+        val ab = Posten.lotRemoval(Posten.von(p), t.qty)
+        return pos.toMutableList().also { it[i] = p.copy(qty = rest, avgPrice = Posten.lotCostBasis(ab.rest), lots = ab.rest) }
     }
 
-    private fun summe(alt: Account, neu: Account): Account = Watchlisten.vereinigen(alt, neu).copy(
+    private fun totalOf(alt: Account, neu: Account): Account = Watchlisten.mergeAccounts(alt, neu).copy(
         cash = alt.cash + neu.cash,
         deposited = alt.deposited + neu.deposited,
         withdrawn = alt.withdrawn + neu.withdrawn,
         transferredIn = alt.transferredIn + neu.transferredIn,
         interestAccrued = alt.interestAccrued + neu.interestAccrued,
-        positions = positionen(alt.positions, neu.positions),
-        orders = vereinigt(alt.orders, neu.orders) { it.id },
-        bindungen = vereinigt(alt.bindungen, neu.bindungen) { it.gruppe },
-        cfds = vereinigt(alt.cfds, neu.cfds) { it.id },
-        transactions = vereinigt(alt.transactions, neu.transactions) { it.id }.sortedBy { it.ts },
-        plans = vereinigt(alt.plans, neu.plans) { it.id },
-        alerts = vereinigt(alt.alerts, neu.alerts) { it.id },
-        wetten = vereinigt(alt.wetten, neu.wetten) { it.id },
+        positions = copyPositions(alt.positions, neu.positions),
+        orders = mergedMembers(alt.orders, neu.orders) { it.id },
+        bindungen = mergedMembers(alt.bindungen, neu.bindungen) { it.gruppe },
+        cfds = mergedMembers(alt.cfds, neu.cfds) { it.id },
+        transactions = mergedMembers(alt.transactions, neu.transactions) { it.id }.sortedBy { it.ts },
+        plans = mergedMembers(alt.plans, neu.plans) { it.id },
+        alerts = mergedMembers(alt.alerts, neu.alerts) { it.id },
+        wetten = mergedMembers(alt.wetten, neu.wetten) { it.id },
         watchMeta = neu.watchMeta + alt.watchMeta,
-        notizen = notizen(alt.notizen, neu.notizen),
-        thesen = thesen(alt.thesen, neu.thesen),
-        depotRegeln = regeln(alt.depotRegeln, neu.depotRegeln),
+        notizen = mergedNotes(alt.notizen, neu.notizen),
+        thesen = mergedTheses(alt.thesen, neu.thesen),
+        depotRegeln = mergedRules(alt.depotRegeln, neu.depotRegeln),
         theseZaehler = TheseZaehler(
             alt.theseZaehler.kaeufe + neu.theseZaehler.kaeufe, alt.theseZaehler.mitThese + neu.theseZaehler.mitThese,
             alt.theseZaehler.bestaetigt + neu.theseZaehler.bestaetigt, alt.theseZaehler.erwogen + neu.theseZaehler.erwogen,
             alt.theseZaehler.regelbrueche + neu.theseZaehler.regelbrueche,
         ),
-        einzahlplan = einzahlplan(alt.einzahlplan, neu.einzahlplan),
+        einzahlplan = mergedDepositPlan(alt.einzahlplan, neu.einzahlplan),
         wiederanlage = neu.wiederanlage + alt.wiederanlage,
         herkunftWahl = neu.herkunftWahl + alt.herkunftWahl,
-        history = verlauf(alt.history, neu.history),
-        tax = steuer(alt.tax, neu.tax),
+        history = historyOf(alt.history, neu.history),
+        tax = taxOf(alt.tax, neu.tax),
         createdAt = listOf(alt.createdAt, neu.createdAt).filter { it > 0 }.minOrNull() ?: 0L,
     )
 
-    private fun <T> vereinigt(a: List<T>, b: List<T>, id: (T) -> String): List<T> {
+    private fun <T> mergedMembers(a: List<T>, b: List<T>, id: (T) -> String): List<T> {
         val da = a.map(id).toHashSet()
         return a + b.filter { id(it) !in da }
     }
 
-    // Gleiche Position (gleicher Schluessel, auch bei Derivaten): Stueck addiert, Einstand nach Stueck gewichtet.
-    // Bei einem Derivat gilt der Stand des Produkts, der weiter fortgeschritten ist (ausgeknockt vor lebend).
-    fun positionen(a: List<Position>, b: List<Position>): List<Position> {
+    // Same position (same key, also for derivatives): shares added, cost basis weighted by shares.
+    // For a derivative, the state of the product that has progressed further applies (knocked out before alive).
+    fun copyPositions(a: List<Position>, b: List<Position>): List<Position> {
         val aus = a.toMutableList()
         for (p in b) {
             val i = aus.indexOfFirst { it.key == p.key }
@@ -149,15 +158,15 @@ object Zusammenfuehren {
                 avgPrice = if (stueck != 0.0) (q.qty * q.avgPrice + p.qty * p.avgPrice) / stueck else q.avgPrice,
                 openedAt = minOf(q.openedAt, p.openedAt),
                 importedAt = listOf(q.importedAt, p.importedAt).filter { it > 0 }.minOrNull() ?: 0L,
-                lots = Posten.zusammen(q, p),
+                lots = Posten.joinTogether(q, p),
                 derivative = produkt,
             )
         }
         return aus
     }
 
-    // Notizen zum selben Wert: beide Texte bleiben, getrennt durch eine Leerzeile.
-    private fun notizen(a: Map<String, String>, b: Map<String, String>): Map<String, String> {
+    // Notes on the same security: both texts stay, separated by a blank line.
+    private fun mergedNotes(a: Map<String, String>, b: Map<String, String>): Map<String, String> {
         val aus = LinkedHashMap(b)
         for ((k, t) in a) {
             val andere = b[k]
@@ -166,8 +175,8 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Thesen zum selben Wert: Ausstiegsbedingungen beider bleiben, die strengere Obergrenze und der fruehere Termin gelten.
-    private fun thesen(a: Map<String, These>, b: Map<String, These>): Map<String, These> {
+    // Theses on the same security: exit conditions of both stay, the stricter upper limit and the earlier date apply.
+    private fun mergedTheses(a: Map<String, These>, b: Map<String, These>): Map<String, These> {
         val aus = LinkedHashMap(b)
         for ((k, t) in a) {
             val n = b[k]
@@ -183,8 +192,8 @@ object Zusammenfuehren {
         return aus
     }
 
-    // Depotregeln: die strengere Grenze gilt, ein gesetzter Schalter bleibt gesetzt.
-    private fun regeln(a: DepotRegeln, b: DepotRegeln) = DepotRegeln(
+    // Portfolio rules: the stricter limit applies, a switch that is set stays set.
+    private fun mergedRules(a: DepotRegeln, b: DepotRegeln) = DepotRegeln(
         maxPosition = listOf(a.maxPosition, b.maxPosition).filter { it > 0 }.minOrNull() ?: 0.0,
         keineHebel = a.keineHebel || b.keineHebel,
         minBargeld = maxOf(a.minBargeld, b.minBargeld),
@@ -194,9 +203,9 @@ object Zusammenfuehren {
         minChanceRisiko = maxOf(a.minChanceRisiko, b.minChanceRisiko),
     )
 
-    // Einzahlplaene: ein Plan bleibt, wie er ist; bei zwei Plaenen laeuft der Betrag beider weiter (nur nicht pausierte
-    // zaehlen), der Tag des ersten gilt.
-    private fun einzahlplan(a: Einzahlplan?, b: Einzahlplan?): Einzahlplan? {
+    // Deposit plans: one plan stays as it is; with two plans the amount of both continues (only non-paused
+    // ones count), the day of the first applies.
+    private fun mergedDepositPlan(a: Einzahlplan?, b: Einzahlplan?): Einzahlplan? {
         if (a == null || b == null) return a ?: b
         val laufend = listOf(a, b).filter { !it.pausiert }
         val betrag = (laufend.ifEmpty { listOf(a, b) }).sumOf { it.betrag }
@@ -210,8 +219,8 @@ object Zusammenfuehren {
         )
     }
 
-    // Summe zweier Depotverlaeufe: zu jedem Zeitpunkt der letzte Wert beider Depots (vor dem ersten: 0).
-    fun verlauf(a: List<Snapshot>, b: List<Snapshot>): List<Snapshot> {
+    // Sum of two portfolio histories: at each point in time the last value of both portfolios (before the first: 0).
+    fun historyOf(a: List<Snapshot>, b: List<Snapshot>): List<Snapshot> {
         if (a.isEmpty()) return b
         if (b.isEmpty()) return a
         val x = a.sortedBy { it.ts }
@@ -225,18 +234,18 @@ object Zusammenfuehren {
             val t = minOf(x.getOrNull(i)?.ts ?: Long.MAX_VALUE, y.getOrNull(j)?.ts ?: Long.MAX_VALUE)
             while (i < x.size && x[i].ts == t) la = x[i++]
             while (j < y.size && y[j].ts == t) lb = y[j++]
-            fun summe(f: (Snapshot) -> Double?): Double? {
+            fun totalOf(f: (Snapshot) -> Double?): Double? {
                 val u = la?.let(f)
                 val v = lb?.let(f)
                 return if ((la != null && u == null) || (lb != null && v == null)) null else (u ?: 0.0) + (v ?: 0.0)
             }
-            aus += Snapshot(t, (la?.value ?: 0.0) + (lb?.value ?: 0.0), summe { it.securities }, summe { it.profit })
+            aus += Snapshot(t, (la?.value ?: 0.0) + (lb?.value ?: 0.0), totalOf { it.securities }, totalOf { it.profit })
         }
         return aus
     }
 
-    // Steuertoepfe desselben Jahres addieren; sonst gilt der Stand des juengeren Jahres.
-    fun steuer(a: TaxState, b: TaxState): TaxState = when {
+    // Add tax loss pots of the same year; otherwise the state of the more recent year applies.
+    fun taxOf(a: TaxState, b: TaxState): TaxState = when {
         a.year == b.year -> TaxState(
             a.year, a.allowanceUsed + b.allowanceUsed, a.lossPotStocks + b.lossPotStocks, a.lossPotGeneral + b.lossPotGeneral,
             a.taxPaid + b.taxPaid, a.gainsStocks + b.gainsStocks, a.gainsGeneral + b.gainsGeneral,

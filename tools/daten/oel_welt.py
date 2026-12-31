@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-# Baut daten/welt/oel.json (und die Kopie in app/src/main/assets/welt): Oelfoerderung, Rohoelfoerderung der OPEC+,
-# Verbrauch und Lager weltweit je Monat, mit Laendern je Region.
+# Builds daten/welt/oel.json (and the copy in app/src/main/assets/welt): oil production, crude oil production of OPEC+,
+# consumption and stocks worldwide per month, with countries per region.
 #
-# Quelle (gemeinfrei, U.S. government work): U.S. Energy Information Administration, Short-Term Energy Outlook,
-# Monatsdatei https://www.eia.gov/outlooks/steo/xls/STEO_m.xlsx (rund 1 MB, erscheint monatlich), Tabellen 3a bis 3e.
-# Die Datei traegt Monatswerte ab Januar des vierten Vorjahres und die Prognose der EIA bis Ende des Folgejahres; das Blatt
-# "Dates" nennt den letzten Monat mit Bestandsdaten. Die juengsten Monate der Laenderwerte sind Schaetzungen der EIA.
+# Source (public domain, U.S. government work): U.S. Energy Information Administration, Short-Term Energy Outlook,
+# monthly file https://www.eia.gov/outlooks/steo/xls/STEO_m.xlsx (about 1 MB, appears monthly), tables 3a to 3e.
+# The file carries monthly values from January of the fourth previous year and the EIA forecast up to the end of the following year; the sheet
+# "Dates" names the last month with actual data. The latest months of the country values are EIA estimates.
 #
-# Aufruf:
+# Invocation:
 #   python tools/daten/oel_welt.py bauen --steo=<STEO_m.xlsx>
-#   python tools/daten/oel_welt.py zeigen --steo=<STEO_m.xlsx>     Uebersicht ausgeben, nichts schreiben
+#   python tools/daten/oel_welt.py zeigen --steo=<STEO_m.xlsx>     print an overview, write nothing
 #
-# Regeln: Foerderung (Rohoel, Kondensat, Fluessiggase, Biokraftstoffe, Raffineriegewinne) in Millionen Barrel am Tag je Land
-# aus 3b (Laender ausserhalb der OPEC) und 3c (OPEC und OPEC+). Die Regionen sind die der EIA; die OPEC-Laender kommen zu
-# ihrer Region dazu, damit jede Region alle ihre Laender traegt. Summe der Region = Summe der EIA ohne OPEC plus ihre
-# OPEC-Laender; die Summe aller Regionen ist die Weltfoerderung (Pruefung unten). Rohoel der OPEC+ je Land aus 3d,
-# Verbrauch aus 3e, Lager der OECD aus 3a. OPEC+-Quoten liefert die EIA nicht; QUOTEN bleibt leer, bis die Zahlen einer
-# Vereinbarung von Hand eingetragen werden (Tausend Barrel am Tag je Land, mit Monat der Gueltigkeit).
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Rules: production (crude oil, condensate, natural gas liquids, biofuels, refinery gains) in million barrels per day per country
+# from 3b (countries outside OPEC) and 3c (OPEC and OPEC+). The regions are those of the EIA; the OPEC countries are added to
+# their region so that every region carries all its countries. Sum of the region = sum of the EIA without OPEC plus its
+# OPEC countries; the sum of all regions is world production (check below). Crude oil of OPEC+ per country from 3d,
+# consumption from 3e, OECD stocks from 3a. The EIA does not provide OPEC+ quotas; QUOTEN stays empty until the numbers of an
+# agreement are entered by hand (thousand barrels per day per country, with month of validity).
+# Then: python tools/daten/manifest.py bauen --signieren
 
 import json
 import os
@@ -31,7 +31,7 @@ R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 QUELLE = "U.S. Energy Information Administration, Short-Term Energy Outlook"
 
-# Kennung der EIA (Endung der Reihe) -> ISO-Code, deutscher Kurzname, englischer Name
+# EIA identifier (suffix of the series) -> ISO code, German short name, English name
 LAENDER = {
     "us": ("US", "USA", "United States"), "ca": ("CA", "Kanada", "Canada"), "mx": ("MX", "Mexiko", "Mexico"),
     "ar": ("AR", "Argentinien", "Argentina"), "br": ("BR", "Brasilien", "Brazil"), "co": ("CO", "Kolumbien", "Colombia"),
@@ -49,21 +49,21 @@ LAENDER = {
     "my": ("MY", "Malaysia", "Malaysia"), "bx": ("BN", "Brunei", "Brunei"), "ja": ("JP", "Japan", "Japan"),
 }
 
-# Regionen der EIA (Tabellen 3b und 3e): Kennung der Summe, Schluessel der App
+# EIA regions (tables 3b and 3e): identifier of the total, app key
 REGIONEN = [
     ("r01", "NORDAMERIKA"), ("r02", "SUEDAMERIKA"), ("r03", "EUROPA"), ("r04", "EURASIEN"),
     ("r05", "NAHOST"), ("r06", "AFRIKA"), ("r07", "ASIEN"),
 ]
 
-# Region der Laender aus Tabelle 3c, die 3b nicht je Region auffuehrt (OPEC-Mitglieder und weitere Teilnehmer der OPEC+)
+# Region of the countries from table 3c that 3b does not list per region (OPEC members and further participants of OPEC+)
 REGION_ZUSATZ = {
     "ve": "SUEDAMERIKA", "ir": "NAHOST", "iz": "NAHOST", "ku": "NAHOST", "sa": "NAHOST", "ba": "NAHOST",
     "ag": "AFRIKA", "cf": "AFRIKA", "ek": "AFRIKA", "gb": "AFRIKA", "ly": "AFRIKA", "ni": "AFRIKA", "od": "AFRIKA", "su": "AFRIKA",
     "bx": "ASIEN",
 }
 
-# OPEC+-Vorgaben in Tausend Barrel am Tag: {"monat": "JJJJ-MM", "laender": {"SA": 10478, ...}}. Leer: Die EIA liefert sie
-# nicht, die Zahlen stehen in den Mitteilungen der OPEC und werden nur von Hand aus der Mitteilung selbst uebernommen.
+# OPEC+ targets in thousand barrels per day: {"monat": "JJJJ-MM", "laender": {"SA": 10478, ...}}. Empty: the EIA does not
+# provide them, the numbers are in OPEC's announcements and are only taken over by hand from the announcement itself.
 QUOTEN = {}
 
 
@@ -80,7 +80,7 @@ def spalte(ref):
 
 
 def blaetter(pfad):
-    # {Blattname: {Zeile: {Spalte (1 = A): Text}}}
+    # {sheet name: {row: {column (1 = A): text}}}
     z = zipfile.ZipFile(pfad)
     texte = []
     if "xl/sharedStrings.xml" in z.namelist():
@@ -122,14 +122,14 @@ def lesen(pfad):
         if a.startswith("last historical month"):
             letzter_ist = int(z[4])
         if a.startswith("modeling and analysis completion"):
-            # Excel-Tageszahl
+            # Excel day number
             import datetime
             stand = (datetime.date(1899, 12, 30) + datetime.timedelta(days=int(float(z[4])))).isoformat()
     if erster is None or letzter_ist is None or stand is None:
         raise SystemExit("Blatt Dates: Beginn, letzter Bestandsmonat oder Stand fehlt")
     ab = (erster // 100) * 12 + erster % 100 - 1
     ist = (letzter_ist // 100) * 12 + letzter_ist % 100 - 1
-    # Reihen je Tabelle: Kennung (klein) -> Werte ab Spalte C ("-" ohne Wert)
+    # Series per table: identifier (lowercase) -> values from column C ("-" without value)
     tab = {}
     for name in ("3atab", "3btab", "3ctab", "3dtab", "3etab"):
         reihen = {}
@@ -171,15 +171,15 @@ def land(k, werte, opecplus, opec):
 
 def bauen(pfad):
     ab, ist, stand, tab = lesen(pfad)
-    # Nur Bestand und Schaetzung bis zum letzten Bestandsmonat: Die Prognose nennt die OPEC-Laender nicht einzeln. Die Prognose
-    # der Welt (Foerderung, Verbrauch) steht getrennt unter "prognose".
+    # Only actuals and estimates up to the last month with actual data: the forecast does not name the OPEC countries individually. The world
+    # forecast (production, consumption) is kept separately under "prognose".
     n = ist - ab + 1
     voll = {name: dict(tab[name]) for name in tab}
     for name in tab:
         tab[name] = {k: w[:n] for k, w in tab[name].items()}
     t3a, t3b, t3c, t3d, t3e = (tab[n2] for n2 in ("3atab", "3btab", "3ctab", "3dtab", "3etab"))
 
-    # Mitglieder: OPEC (Tabelle 3c, erster Block) und OPEC+ (zweiter Block ohne Iran, Libyen, Venezuela)
+    # Members: OPEC (table 3c, first block) and OPEC+ (second block without Iran, Libya, Venezuela)
     opec = ["ag", "cf", "ek", "gb", "ir", "iz", "ku", "ly", "ni", "sa", "ve"]
     weitere = ["aj", "ba", "bx", "kz", "my", "mx", "mu", "rs", "od", "su"]
     ohne_vorgabe = {"ir", "ly", "ve"}
@@ -188,13 +188,13 @@ def bauen(pfad):
             raise SystemExit("Tabelle 3c: Land fehlt: " + k)
     opecplus = set(k for k in opec if k not in ohne_vorgabe) | set(weitere)
 
-    # Foerderung je Region
+    # Production per region
     gruppen = []
     summe_welt = [0.0] * n
     for rk, rid in REGIONEN:
         summe = list(t3b["t3b_papr_" + rk])
         laender = {}
-        # Laender der Region in 3b: die Zeilen zwischen dieser und der naechsten Regionssumme
+        # Countries of the region in 3b: the rows between this and the next regional total
         namen = list(t3b.keys())
         i = namen.index("t3b_papr_" + rk) + 1
         while i < len(namen) and namen[i].startswith("papr_") and namen[i][5:] in LAENDER:
@@ -218,11 +218,11 @@ def bauen(pfad):
         if abs(summe_welt[i] - welt[i]) > 0.02:
             raise SystemExit("Regionen ergeben nicht die Welt: Monat %s, %.3f gegen %.3f" % (monat_text(ab + i), summe_welt[i], welt[i]))
 
-    # Rohoel der OPEC+ je Land (3d)
+    # Crude oil of OPEC+ per country (3d)
     rohoel_laender = [land(k, t3d["copr_" + k], k in opecplus, k in opec) for k in opec + weitere]
     rohoel_laender.sort(key=lambda d: -(d["w"][min(ist - ab, n - 1)] or 0))
 
-    # Verbrauch je Region (3e)
+    # Consumption per region (3e)
     verbrauch = []
     namen = list(t3e.keys())
     for rk, rid in REGIONEN:

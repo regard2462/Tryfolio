@@ -4,11 +4,11 @@ import app.tryfolio.data.Candle
 import app.tryfolio.data.Quote
 import kotlin.math.abs
 
-// Rechenlogik fuer Maerkte (0.76): Themenkoerbe, Beitrag zum Index, Mover mit RVOL und Grund, Art einer
-// Schlagzeile, Sektortabelle, Aenderung der Reddit-Erwaehnungen zur Vorperiode und Ergebnis des ersten Handelstags.
+// Calculation logic for markets (0.76): theme baskets, contribution to the index, movers with RVOL and reason, type of a
+// headline, sector table, change of Reddit mentions against the previous period and result of the first trading day.
 
-// Themenkoerbe: feste Listen von Aktien weltweit. Werte ohne Kurs fallen weg. Je Korb Median der Aenderung, Anteil
-// steigender Werte und groesster Mover.
+// Theme baskets: fixed lists of stocks worldwide. Stocks without a price are dropped. Per basket median of the change, share
+// of rising stocks and biggest mover.
 object Themenkoerbe {
     class Korb(val schluessel: String, val symbole: List<String>)
 
@@ -32,12 +32,12 @@ object Themenkoerbe {
     class Ergebnis(
         val korb: Korb,
         val median: Double?,
-        // Anteil steigender Werte 0 bis 1
+        // Share of rising stocks 0 to 1
         val steigend: Double?,
         val anzahl: Int,
         val anzahlSteigend: Int,
         val groesster: Pair<String, Double>?,
-        // Alle Werte mit Aenderung, der groesste Gewinner zuerst
+        // All stocks with a change, the biggest winner first
         val werte: List<Pair<String, Double>>,
     )
 
@@ -48,7 +48,7 @@ object Themenkoerbe {
         return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2.0
     }
 
-    fun auswerten(korb: Korb, aenderung: Map<String, Double>): Ergebnis {
+    fun evaluate(korb: Korb, aenderung: Map<String, Double>): Ergebnis {
         val werte = korb.symbole.distinct().mapNotNull { s -> aenderung[s]?.takeIf { it.isFinite() }?.let { s to it } }
         val steigt = werte.count { it.second > 0 }
         return Ergebnis(
@@ -61,14 +61,14 @@ object Themenkoerbe {
     }
 }
 
-// Beitrag eines Werts zur Bewegung eines Index: Gewicht mal Aenderung, in Prozentpunkten der Indexbewegung. Das
-// Gewicht ist der Boersenwert; Werte ohne Aenderung zaehlen nicht mit.
+// Contribution of a stock to the movement of an index: weight times change, in percentage points of the index movement. The
+// weight is the market capitalisation; stocks without a change are not counted.
 object IndexBeitrag {
     class Eingabe(val symbol: String, val name: String, val gewicht: Double, val aenderung: Double?)
     class Beitrag(val symbol: String, val name: String, val punkte: Double, val aenderung: Double)
     class Ergebnis(val gesamt: Double, val hoch: List<Beitrag>, val runter: List<Beitrag>)
 
-    fun berechnen(werte: List<Eingabe>, anzahl: Int = 3): Ergebnis? {
+    fun calculate(werte: List<Eingabe>, anzahl: Int = 3): Ergebnis? {
         val mit = werte.filter { it.gewicht > 0 && it.gewicht.isFinite() && it.aenderung != null && it.aenderung.isFinite() }
         val summe = mit.sumOf { it.gewicht }
         if (mit.size < 2 || summe <= 0) return null
@@ -81,17 +81,17 @@ object IndexBeitrag {
     }
 }
 
-// Mover: relatives Volumen (Tagesumsatz gegen Schnitt der letzten zehn Tage) und ein Etikett, was die Bewegung
-// begleitet. Zahlen und Analystenstufe kommen aus Kalender und Schlagzeilen, das Hoch oder Tief aus dem Kurs.
+// Mover: relative volume (day's turnover against the average of the last ten days) and a label of what accompanies the
+// movement. Figures and analyst rating come from calendar and headlines, the high or low from the price.
 object MoverGrund {
     enum class Grund { ZAHLEN, ANALYST, HOCH, TIEF }
 
     const val RVOL_FILTER = 2.0
 
-    fun rvol(q: Quote): Double? = RelativesVolumen.wert(q.volume, q.avgVolume10)
+    fun rvol(q: Quote): Double? = RelativesVolumen.valueFor(q.volume, q.avgVolume10)
 
-    // Nahe am 52-Wochen-Hoch oder -Tief: innerhalb von einem Prozent
-    fun grund(q: Quote, zahlen: Boolean, analyst: Boolean): Grund? = when {
+    // Near the 52-week high or low: within one percent
+    fun groundFor(q: Quote, zahlen: Boolean, analyst: Boolean): Grund? = when {
         zahlen -> Grund.ZAHLEN
         analyst -> Grund.ANALYST
         q.weekHigh52 > 0 && q.price >= q.weekHigh52 * 0.99 -> Grund.HOCH
@@ -100,8 +100,8 @@ object MoverGrund {
     }
 }
 
-// Art einer Schlagzeile nach Stichwortregeln (Deutsch und Englisch). Eine Schlagzeile kann mehrere Arten tragen; die
-// erste in der Reihenfolge der Liste steht als Etikett.
+// Type of a headline by keyword rules (German and English). A headline can carry several types; the
+// first in the order of the list is shown as the label.
 object NachrichtArt {
     enum class Art { ZAHLEN, ANALYST, UEBERNAHME, KAPITAL, ZULASSUNG, AUFTRAG, SEKTOR }
 
@@ -117,15 +117,15 @@ object NachrichtArt {
         Art.SEKTOR to r("\\b(sector|industry|industries|chip\\s+stocks|chipmakers|semiconductor\\s+stocks|tech\\s+stocks|bank\\s+stocks|banks\\s+(fall|rise|rally|slide|gain|drop)|energy\\s+stocks|oil\\s+stocks|pharma\\s+stocks|auto\\s+stocks|carmakers|automakers|airlines|miners|defense\\s+stocks|retailers|utilities|homebuilders)\\b|\\bsektor\\b|branche|chipwerte|halbleiterwerte|technologiewerte|techwerte|bankenwerte|bankaktien|energiewerte|ölwerte|oelwerte|pharmawerte|autowerte|autobauer|r(ü|ue)stungswerte|r(ü|ue)stungsaktien|fluggesellschaften|minenwerte|einzelhandelswerte|versorger"),
     )
 
-    fun arten(titel: String): List<Art> = REGELN.filter { it.second.containsMatchIn(titel) }.map { it.first }
+    fun kindsOf(titel: String): List<Art> = REGELN.filter { it.second.containsMatchIn(titel) }.map { it.first }
 }
 
-// Sektortabelle aus den Branchen-ETFs: Kennzahlen je ETF aus der Abfrage, mit den Ausweichfeldern von Yahoo.
+// Sector table from the industry ETFs: metrics per ETF from the query, with Yahoo's fallback fields.
 object Sektortabelle {
     class Zeile(val symbol: String, val tag: Double?, val kgv: Double?, val rendite: Double?, val marktwert: Double?)
 
-    // forwardPE, sonst trailingPE; Rendite aus yield (Prozent), sonst trailingAnnualDividendYield (Anteil); Marktwert
-    // aus marketCap, sonst netAssets
+    // forwardPE, else trailingPE; yield from yield (percent), else trailingAnnualDividendYield (fraction); market value
+    // from marketCap, else netAssets
     fun zeile(symbol: String, tag: Double?, k: Map<String, Double>?): Zeile {
         val kgv = (k?.get("forwardPE")?.takeIf { it > 0 } ?: k?.get("trailingPE")?.takeIf { it > 0 })
         val rendite = k?.get("yield")?.takeIf { it > 0 } ?: k?.get("trailingAnnualDividendYield")?.takeIf { it > 0 }?.times(100.0)
@@ -136,26 +136,26 @@ object Sektortabelle {
     val FELDER = listOf("forwardPE", "trailingPE", "yield", "trailingAnnualDividendYield", "marketCap", "netAssets")
 }
 
-// Aenderung der Erwaehnungen gegenueber der Vorperiode gleicher Laenge in Prozent. Null, wenn die Vorperiode nicht
-// ganz im Verlauf liegt oder dort nichts erwaehnt wurde.
+// Change of the mentions against the previous period of the same length in percent. Null if the previous period does not lie
+// entirely in the history or nothing was mentioned there.
 object RedditVorperiode {
-    fun aenderung(a: Trendverlauf.Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Double? {
+    fun changeOf(a: Trendverlauf.Archiv, quelle: String, kuerzel: String, tage: Int, heute: Long): Double? {
         val seit = Trendverlauf.seit(a, quelle) ?: return null
         if (seit > heute - 2L * tage + 1) return null
-        val jetzt = Trendverlauf.reihe(a, quelle, kuerzel, tage, heute).sum()
-        val davor = Trendverlauf.reihe(a, quelle, kuerzel, tage, heute - tage).sum()
+        val jetzt = Trendverlauf.seriesOf(a, quelle, kuerzel, tage, heute).sum()
+        val davor = Trendverlauf.seriesOf(a, quelle, kuerzel, tage, heute - tage).sum()
         if (davor <= 0) return null
         return (jetzt.toDouble() / davor - 1) * 100.0
     }
 }
 
-// Ergebnis des ersten Handelstags eines Boersengangs: Schluss des ersten Handelstags gegen den Ausgabepreis.
+// Result of the first trading day of an IPO: close of the first trading day against the issue price.
 object ErsterTag {
     private const val TAG_MS = 86_400_000L
 
-    // tag: Tag des Handelsbeginns (Tage seit 1970). Der erste Kurs muss in den ersten vier Tagen danach liegen, sonst
-    // fehlt der Tag in den Kursen.
-    fun ergebnis(kerzen: List<Candle>, tag: Long, preis: Double?): Double? {
+    // tag: day trading starts (days since 1970). The first price must lie within the first four days after it, otherwise
+    // the day is missing from the prices.
+    fun resultOf(kerzen: List<Candle>, tag: Long, preis: Double?): Double? {
         if (preis == null || preis <= 0) return null
         val erste = kerzen.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }.firstOrNull { it.t >= tag * TAG_MS } ?: return null
         if (erste.t >= (tag + 4) * TAG_MS) return null

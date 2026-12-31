@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 
-/* Ersatz fuer java.time.temporal: Felder, Zugriff auf Felder und die Anpasser aus TemporalAdjusters. */
+/* Substitute for java.time.temporal: fields, access to fields and the adjusters from TemporalAdjusters. */
 
 open class UnsupportedTemporalTypeException(message: String?, cause: Throwable? = null) : DateTimeException(message, cause)
 
@@ -75,13 +75,13 @@ fun interface TemporalAdjuster {
     fun adjustInto(temporal: Temporal): Temporal
 }
 
-/** Feld nicht vorhanden: wie Java eine UnsupportedTemporalTypeException. */
+/** Field not present: like Java an UnsupportedTemporalTypeException. */
 internal fun nichtUnterstuetzt(field: TemporalField): Nothing = throw UnsupportedTemporalTypeException("Unsupported field: $field")
 
 object TemporalAdjusters {
 
-    /** Anpasser fuer Datumswerte: wendet [f] auf das Datum an und behaelt Uhrzeit und Zone. */
-    private fun datum(f: (LocalDate) -> LocalDate): TemporalAdjuster = TemporalAdjuster { t ->
+    /** Adjuster for date values: applies [f] to the date and keeps time and zone. */
+    private fun dateOf(f: (LocalDate) -> LocalDate): TemporalAdjuster = TemporalAdjuster { t ->
         when (t) {
             is LocalDate -> f(t)
             is LocalDateTime -> t.with(f(t.toLocalDate()))
@@ -91,26 +91,26 @@ object TemporalAdjusters {
         }
     }
 
-    fun ofDateAdjuster(dateBasedAdjuster: (LocalDate) -> LocalDate): TemporalAdjuster = datum(dateBasedAdjuster)
+    fun ofDateAdjuster(dateBasedAdjuster: (LocalDate) -> LocalDate): TemporalAdjuster = dateOf(dateBasedAdjuster)
 
-    fun firstDayOfMonth(): TemporalAdjuster = datum { it.withDayOfMonth(1) }
-    fun lastDayOfMonth(): TemporalAdjuster = datum { it.withDayOfMonth(it.lengthOfMonth()) }
-    fun firstDayOfNextMonth(): TemporalAdjuster = datum { it.withDayOfMonth(1).plusMonths(1) }
-    fun firstDayOfYear(): TemporalAdjuster = datum { it.withDayOfYear(1) }
-    fun lastDayOfYear(): TemporalAdjuster = datum { it.withDayOfYear(it.lengthOfYear()) }
-    fun firstDayOfNextYear(): TemporalAdjuster = datum { LocalDate.of(it.year + 1, 1, 1) }
+    fun firstDayOfMonth(): TemporalAdjuster = dateOf { it.withDayOfMonth(1) }
+    fun lastDayOfMonth(): TemporalAdjuster = dateOf { it.withDayOfMonth(it.lengthOfMonth()) }
+    fun firstDayOfNextMonth(): TemporalAdjuster = dateOf { it.withDayOfMonth(1).plusMonths(1) }
+    fun firstDayOfYear(): TemporalAdjuster = dateOf { it.withDayOfYear(1) }
+    fun lastDayOfYear(): TemporalAdjuster = dateOf { it.withDayOfYear(it.lengthOfYear()) }
+    fun firstDayOfNextYear(): TemporalAdjuster = dateOf { LocalDate.of(it.year + 1, 1, 1) }
 
     fun firstInMonth(dayOfWeek: DayOfWeek): TemporalAdjuster = dayOfWeekInMonth(1, dayOfWeek)
     fun lastInMonth(dayOfWeek: DayOfWeek): TemporalAdjuster = dayOfWeekInMonth(-1, dayOfWeek)
 
-    /** Wie Java: ordinal >= 0 zaehlt vom Monatsanfang (0 = letzter im Vormonat), < 0 vom Monatsende. */
+    /** Like Java: ordinal >= 0 counts from the start of the month (0 = last in the previous month), < 0 from the end of the month. */
     fun dayOfWeekInMonth(ordinal: Int, dayOfWeek: DayOfWeek): TemporalAdjuster {
         val dow = dayOfWeek.value
-        return if (ordinal >= 0) datum { d ->
+        return if (ordinal >= 0) dateOf { d ->
             val erster = d.withDayOfMonth(1)
             val diff = ((dow - erster.dayOfWeek.value) + 7) % 7
             erster.plusDays(diff.toLong() + (ordinal - 1L) * 7L)
-        } else datum { d ->
+        } else dateOf { d ->
             val letzter = d.withDayOfMonth(d.lengthOfMonth())
             var diff = dow - letzter.dayOfWeek.value
             diff = if (diff == 0) 0 else if (diff > 0) diff - 7 else diff
@@ -118,22 +118,22 @@ object TemporalAdjusters {
         }
     }
 
-    fun next(dayOfWeek: DayOfWeek): TemporalAdjuster = datum { d ->
+    fun next(dayOfWeek: DayOfWeek): TemporalAdjuster = dateOf { d ->
         val diff = d.dayOfWeek.value - dayOfWeek.value
         d.plusDays((if (diff >= 0) 7 - diff else -diff).toLong())
     }
 
-    fun nextOrSame(dayOfWeek: DayOfWeek): TemporalAdjuster = datum { d ->
+    fun nextOrSame(dayOfWeek: DayOfWeek): TemporalAdjuster = dateOf { d ->
         val diff = d.dayOfWeek.value - dayOfWeek.value
         if (diff == 0) d else d.plusDays((if (diff >= 0) 7 - diff else -diff).toLong())
     }
 
-    fun previous(dayOfWeek: DayOfWeek): TemporalAdjuster = datum { d ->
+    fun previous(dayOfWeek: DayOfWeek): TemporalAdjuster = dateOf { d ->
         val diff = dayOfWeek.value - d.dayOfWeek.value
         d.minusDays((if (diff >= 0) 7 - diff else -diff).toLong())
     }
 
-    fun previousOrSame(dayOfWeek: DayOfWeek): TemporalAdjuster = datum { d ->
+    fun previousOrSame(dayOfWeek: DayOfWeek): TemporalAdjuster = dateOf { d ->
         val diff = dayOfWeek.value - d.dayOfWeek.value
         if (diff == 0) d else d.minusDays((if (diff >= 0) 7 - diff else -diff).toLong())
     }

@@ -42,25 +42,25 @@ import app.tryfolio.engine.Regionen
 import app.tryfolio.engine.Waehrungsfolge
 import app.tryfolio.i18n.S
 
-// Name eines Eintrags der Waehrungsfolge: Originalwaehrung oder „US-Dollar (USD)“.
-fun waehrungsFolgeName(eintrag: String): String =
-    if (eintrag == Waehrungsfolge.ORIGINAL) S.wfOriginal else "${S.waehrungName(eintrag)} ($eintrag)"
+// Name of an entry of the currency sequence: original currency or „US-Dollar (USD)“.
+fun currencySequenceName(eintrag: String): String =
+    if (eintrag == Waehrungsfolge.ORIGINAL) S.wfOriginal else "${S.currencyDisplayName(eintrag)} ($eintrag)"
 
-// Kurzform fuer die Zeile im Profil, etwa „EUR · USD · Original“.
-fun waehrungsFolgeText(folge: List<String>, basis: String): String =
-    Waehrungsfolge.wirksam(folge, basis).joinToString("  ") { if (it == Waehrungsfolge.ORIGINAL) S.wfOriginalKurz else it }
+// Short form for the row in the profile, such as „EUR · USD · Original“.
+fun currencySequenceText(folge: List<String>, basis: String): String =
+    Waehrungsfolge.effectiveDisabled(folge, basis).joinToString("  ") { if (it == Waehrungsfolge.ORIGINAL) S.wfOriginalKurz else it }
 
-// Blatt „Waehrungen beim Antippen“ (seit 5.92): oben die gewaehlten Eintraege in ihrer Reihenfolge zum Verschieben und
-// Entfernen, darunter alle weiteren zum Hinzufuegen. Jede Aenderung gilt sofort.
+// Sheet „Waehrungen beim Antippen“ (currencies on tap) (since 5.92): at the top the selected entries in their order for moving and
+// removing, below them all others to add. Every change applies immediately.
 @Composable
-internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
-    val folge = Waehrungsfolge.wirksam(Fmt.folge, Fmt.basis)
+internal fun ColumnScope.CurrencySequenceSelection(state: AppState) {
+    val folge = Waehrungsfolge.effectiveDisabled(Fmt.folge, Fmt.basis)
     val eigen = Fmt.folge.any { it != Waehrungsfolge.ORIGINAL }
     val echte = folge.count { it != Waehrungsfolge.ORIGINAL }
     Text(S.wfTitel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 12.dp))
 
     Text(S.wfReihenfolge, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp))
-    // Sortieren per Ziehen nach langem Druecken; die Zeilen dazwischen ruecken waehrend des Ziehens nach
+    // Sort by dragging after a long press; the rows in between move up during the drag
     var zieht by remember { mutableStateOf<Int?>(null) }
     var versatz by remember { mutableStateOf(0f) }
     val zeile = with(LocalDensity.current) { 52.dp.toPx() }
@@ -85,9 +85,9 @@ internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
                             val z = (i + (versatz / zeile).roundToInt()).coerceIn(0, folge.lastIndex)
                             val richtung = if (z > i) 1 else -1
                             var neu = folge
-                            for (k in 0 until abs(z - i)) neu = Waehrungsfolge.verschieben(neu, i + richtung * k, richtung)
+                            for (k in 0 until abs(z - i)) neu = Waehrungsfolge.shiftSignals(neu, i + richtung * k, richtung)
                             zieht = null; versatz = 0f
-                            if (neu != folge) state.waehrungFolgeSetzen(neu)
+                            if (neu != folge) state.setCurrencyOrder(neu)
                         },
                         onDragCancel = { zieht = null; versatz = 0f },
                     )
@@ -96,18 +96,18 @@ internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${i + 1}.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
-            // Die Originalwährung bekommt auch in der Reihenfolge ihre Erklärung (896)
+            // The original currency also gets its explanation in the order (896)
             Column(Modifier.weight(1f)) {
-                Text(waehrungsFolgeName(e), style = MaterialTheme.typography.titleSmall)
+                Text(currencySequenceName(e), style = MaterialTheme.typography.titleSmall)
                 if (e == Waehrungsfolge.ORIGINAL) Text(S.wfOriginalHinweis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Griff: drei Linien, zeigt, dass sich die Zeile ziehen laesst
+            // Handle: three lines, shows that the row can be dragged
             val linie = MaterialTheme.colorScheme.onSurfaceVariant
             Canvas(Modifier.size(width = 16.dp, height = 12.dp)) {
                 for (k in 0..2) drawLine(linie, Offset(0f, size.height * k / 2f), Offset(size.width, size.height * k / 2f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
             }
-            // Die letzte echte Waehrung bleibt
-            IconButton(onClick = { state.waehrungFolgeSetzen(Waehrungsfolge.umschalten(folge, e)) }, enabled = e == Waehrungsfolge.ORIGINAL || echte > 1) {
+            // The last real currency stays
+            IconButton(onClick = { state.setCurrencyOrder(Waehrungsfolge.toggleIt(folge, e)) }, enabled = e == Waehrungsfolge.ORIGINAL || echte > 1) {
                 Icon(Icons.Filled.Close, S.newsRemove, modifier = Modifier.size(20.dp))
             }
         }
@@ -115,7 +115,7 @@ internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
 
     val voll = folge.size >= Waehrungsfolge.MAX
     Text(
-        if (voll) S.wfVoll(Waehrungsfolge.MAX) else S.add,
+        if (voll) S.wfFull(Waehrungsfolge.MAX) else S.add,
         style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
     )
@@ -125,12 +125,12 @@ internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
             weitere.forEach { e ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card))
-                        .clickable { state.waehrungFolgeSetzen(Waehrungsfolge.umschalten(folge, e)) }
+                        .clickable { state.setCurrencyOrder(Waehrungsfolge.toggleIt(folge, e)) }
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(waehrungsFolgeName(e), style = MaterialTheme.typography.bodyLarge)
+                        Text(currencySequenceName(e), style = MaterialTheme.typography.bodyLarge)
                         if (e == Waehrungsfolge.ORIGINAL) Text(S.wfOriginalHinweis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -143,7 +143,7 @@ internal fun ColumnScope.WaehrungsFolgeAuswahl(state: AppState) {
         Text(
             S.wfVorgabe, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                .textKlick(8.dp) { state.waehrungFolgeSetzen(emptyList()) }.padding(8.dp),
+                .textClick(8.dp) { state.setCurrencyOrder(emptyList()) }.padding(8.dp),
         )
     }
 }

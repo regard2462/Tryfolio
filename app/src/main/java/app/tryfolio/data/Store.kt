@@ -5,6 +5,7 @@ import app.tryfolio.plattform.SichereDatei
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,16 +18,16 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 
-// Aenderungen und Schreibvorgaenge laufen nacheinander, damit ein aelterer Stand keinen neueren Trade ueberschreibt.
-// Neben dem Konto liegen die Unternehmensstammdaten in einer eigenen Datei.
-// Mit App-Sperre liegt das Konto mit AES-256-GCM verschluesselt in account.json. Bis zum Entsperren zeigt der
-// Speicher ein leeres Konto und schreibt nichts, damit die verschluesselte Datei nie durch ein leeres ersetzt wird.
+// Changes and writes run one after another, so that an older state never overwrites a newer trade.
+// Next to the account, the company master data is kept in its own file.
+// With app lock, the account is stored encrypted with AES-256-GCM in account.json. Until unlocking,
+// the storage shows an empty account and writes nothing, so the encrypted file is never replaced by an empty one.
 class Store(dir: File, scope: CoroutineScope) {
     val ordner: File = dir
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
-    private val _depotVerzeichnis = MutableStateFlow(DepotVerwaltung085.laden(dir))
+    private val _depotVerzeichnis = MutableStateFlow(DepotVerwaltung085.loadFrom(dir))
     val depotVerzeichnis: StateFlow<DepotVerwaltung085.Verzeichnis> = _depotVerzeichnis.asStateFlow()
-    private val file: SichereDatei get() = SichereDatei(DepotVerwaltung085.dateiFuer(ordner, _depotVerzeichnis.value.aktiv))
+    private val file: SichereDatei get() = SichereDatei(DepotVerwaltung085.portfolioFileFor(ordner, _depotVerzeichnis.value.aktiv))
     private val bakDatei = File(dir, "account.bak.json")
     private val zeitreiseDatei = File(dir, "timetravel.json")
     private val companiesFile = SichereDatei(File(dir, "companies.json"))
@@ -34,14 +35,21 @@ class Store(dir: File, scope: CoroutineScope) {
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val schreibLock = Mutex()
 
-    // Datenschluessel der App-Sperre, solange entsperrt; null ohne Sperre.
+    // Data key of the app lock while unlocked; null without a lock.
     @Volatile private var schluessel: ByteArray? = null
     private val _gesperrt = MutableStateFlow(false)
 
-    // Die Datei ist verschluesselt und noch nicht entsperrt.
+    // The account file is there but could not be read (locked by another program, storage medium briefly gone). Then the
+    // storage counts as locked: an empty account, nothing is written, and the read is repeated (see init).
+    @Volatile private var leseSperre = false
+
+    // The file is encrypted and not yet unlocked.
     val gesperrt: StateFlow<Boolean> = _gesperrt.asStateFlow()
 
     val sperre = Sperre(dir)
+
+    // Encrypted, but sperre.json and its copy are gone or damaged: without the data key, only a fresh start remains.
+    val schluesselVerloren: Boolean get() = _gesperrt.value && !leseSperre && !sperre.aktiv
     private val companyWrites = Channel<Map<String, CompanyInfo>>(Channel.UNLIMITED)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
@@ -53,86 +61,147 @@ class Store(dir: File, scope: CoroutineScope) {
     private val companySerializer = MapSerializer(String.serializer(), CompanyInfo.serializer())
 
     init {
+        if (leseSperre) scope.launch(Dispatchers.IO) {
+            var versuch = 0
+            while (leseSperre) {
+                delay(if (versuch++ < 10) 1_000L else 15_000L)
+                rereadAccount()
+            }
+        }
         scope.launch(Dispatchers.IO) {
-            for (signal in writes) schreibLock.withLock { schreibenJetzt() }
+            for (signal in writes) schreibLock.withLock { writeNow() }
         }
         scope.launch(Dispatchers.IO) { runCatching { if (zeitreiseDatei.exists()) zeitreiseDatei.delete() } }
         scope.launch(Dispatchers.IO) {
             for (map in companyWrites) {
                 runCatching {
-                    // Noch gesperrt (verschluesselte Datei ohne Schluessel): nichts ueberschreiben
-                    if (!gesperrtFuer(runCatching { companiesFile.lesen() }.getOrNull())) {
-                        companiesFile.schreiben(verpacken(json.encodeToString(companySerializer, map).toByteArray(Charsets.UTF_8)))
+                    // Still locked (encrypted file without key): overwrite nothing
+                    if (!isLockedFor(runCatching { companiesFile.readFrom() }.getOrNull())) {
+                        companiesFile.writeOut(wrapData(json.encodeToString(companySerializer, map).toByteArray(Charsets.UTF_8)))
                     }
                 }
             }
         }
     }
 
-    // Den neuesten Stand schreiben (nur unter schreibLock); verschluesselt, wenn die Sperre eingerichtet ist.
-    private fun schreibenJetzt() {
-        if (_gesperrt.value) return
-        try {
+    // Write the latest state (only under schreibLock); encrypted if the lock is set up.
+    // false only if writing failed. A message from loading (LOAD_FAILED) stays, otherwise it would be gone after seconds.
+    private fun writeNow(): Boolean {
+        if (_gesperrt.value) return true
+        return try {
             val klar = json.encodeToString(Account.serializer(), _account.value).toByteArray(Charsets.UTF_8)
             val k = schluessel
-            file.schreiben(if (k == null) klar else KENNUNG + app.tryfolio.plattform.Krypto.verschluesseln(k, klar))
-            _error.value = null
+            file.writeOut(if (k == null) klar else KENNUNG + app.tryfolio.plattform.Krypto.encrypt(k, klar))
+            if (_error.value == "SAVE_FAILED") _error.value = null
+            true
         } catch (e: Exception) {
             _error.value = "SAVE_FAILED"
+            false
         }
     }
 
-    private fun verschluesselt(b: ByteArray): Boolean = b.size >= KENNUNG.size && KENNUNG.indices.all { b[it] == KENNUNG[it] }
+    private fun isEncryptedData(b: ByteArray): Boolean = b.size >= KENNUNG.size && KENNUNG.indices.all { b[it] == KENNUNG[it] }
 
-    // Weitere Dateien im Datenordner (Rueckblicke, Firmen), verschluesselt wie account.json, sobald die Sperre besteht.
-    fun verpacken(klar: ByteArray): ByteArray {
+    // Further files in the data folder (reviews, companies), encrypted like account.json as soon as the lock exists.
+    fun wrapData(klar: ByteArray): ByteArray {
         val k = schluessel ?: return klar
-        return KENNUNG + app.tryfolio.plattform.Krypto.verschluesseln(k, klar)
+        return KENNUNG + app.tryfolio.plattform.Krypto.encrypt(k, klar)
     }
 
-    // Gegenstueck zu verpacken; null, wenn die Datei verschluesselt ist und der Schluessel fehlt (noch gesperrt).
-    fun entpacken(roh: ByteArray): ByteArray? {
-        if (!verschluesselt(roh)) return roh
+    // Counterpart to verpacken; null if the file is encrypted and the key is missing (still locked).
+    fun unwrapData(roh: ByteArray): ByteArray? {
+        if (!isEncryptedData(roh)) return roh
         val k = schluessel ?: return null
-        return app.tryfolio.plattform.Krypto.entschluesseln(k, roh.copyOfRange(KENNUNG.size, roh.size))
+        return app.tryfolio.plattform.Krypto.decrypt(k, roh.copyOfRange(KENNUNG.size, roh.size))
     }
 
-    // Die Datei ist verschluesselt und der Schluessel fehlt noch: dann darf sie nicht ueberschrieben werden.
-    fun gesperrtFuer(roh: ByteArray?): Boolean = roh != null && verschluesselt(roh) && schluessel == null
+    // The file is encrypted and the key is still missing: then it must not be overwritten.
+    fun isLockedFor(roh: ByteArray?): Boolean = roh != null && isEncryptedData(roh) && schluessel == null
+
+    // Reads the file; a brief read error (virus scanner, sync service) gets two more attempts.
+    private fun readPatiently(): Result<ByteArray> {
+        var ergebnis = runCatching { file.readFrom() }
+        for (pause in longArrayOf(80L, 220L)) {
+            if (ergebnis.isSuccess) break
+            runCatching { Thread.sleep(pause) }
+            ergebnis = runCatching { file.readFrom() }
+        }
+        return ergebnis
+    }
 
     private fun load(): Account {
         val verz = _depotVerzeichnis.value
         val haupt = verz.aktiv == DepotVerwaltung085.HAUPT_ID
-        val roh = runCatching { file.lesen() }.getOrNull()
-        if (!haupt && roh == null && DepotVerwaltung085.dateiFuer(ordner, verz.aktiv).exists()) {
-            // Zweitdepot vorhanden, aber nicht lesbar: nie mit einem leeren Konto ueberschreiben, zurueck zum Hauptdepot
+        val vorhanden = DepotVerwaltung085.portfolioFileFor(ordner, verz.aktiv).exists()
+        val roh = if (vorhanden) readPatiently().getOrNull() else null
+        if (vorhanden && roh == null) {
+            // Present but not readable: never overwrite with an empty account
+            if (haupt) return unreadableAccount()
             _error.value = "LOAD_FAILED"
             _depotVerzeichnis.value = verz.copy(aktiv = DepotVerwaltung085.HAUPT_ID)
             return load()
         }
-        if (roh != null && verschluesselt(roh)) {
-            // Verschluesselt: bis zum Entsperren ein leeres Konto, geschrieben wird nichts
+        if (roh != null && isEncryptedData(roh)) {
+            // Encrypted: an empty account until unlocking, nothing is written
+            leseSperre = false
             _gesperrt.value = true
             return Account()
         }
+        var gelesen: Account? = null
         if (roh != null) {
-            runCatching { json.decodeFromString<Account>(roh.toString(Charsets.UTF_8)) }.getOrNull()?.let { return it }
-            // Unlesbar (aus einer neueren Fassung oder beschaedigt): Kopie behalten und melden, nicht ueberschreiben
-            runCatching { File(ordner, "account.unlesbar-${System.currentTimeMillis()}.json").writeBytes(roh) }
-            _error.value = "LOAD_FAILED"
-            if (!haupt) {
-                _depotVerzeichnis.value = verz.copy(aktiv = DepotVerwaltung085.HAUPT_ID)
-                return load()
+            gelesen = runCatching { json.decodeFromString<Account>(roh.toString(Charsets.UTF_8)) }.getOrNull()
+            if (gelesen == null) {
+                // Unreadable (from a newer version or damaged): keep a copy and report it. If the copy fails (storage full),
+                // the file stays in place instead of overwriting the only state with the new account.
+                val kopiert = runCatching { File(ordner, "account.unlesbar-${System.currentTimeMillis()}.json").writeBytes(roh) }.isSuccess
+                if (haupt && !kopiert) return unreadableAccount()
+                _error.value = "LOAD_FAILED"
+                if (!haupt) {
+                    _depotVerzeichnis.value = verz.copy(aktiv = DepotVerwaltung085.HAUPT_ID)
+                    return load()
+                }
             }
         }
-        // account.bak.json gehoert nur zum Hauptdepot
-        if (haupt) runCatching { json.decodeFromString<Account>(bakDatei.readText()) }.getOrNull()?.let { return it }
-        // Neue Installation: leeres Depot, leere Watchlist
-        return Trading.fresh()
+        // account.bak.json belongs only to the main portfolio; without all of it, this is a new installation: empty portfolio, empty watchlist
+        val konto = gelesen
+            ?: (if (haupt) runCatching { json.decodeFromString<Account>(bakDatei.readText()) }.getOrNull() else null)
+            ?: Trading.fresh()
+        leseSperre = false
+        return konto
+    }
+
+    private fun unreadableAccount(): Account {
+        _error.value = "LOAD_BLOCKED"
+        leseSperre = true
+        _gesperrt.value = true
+        return Account()
+    }
+
+    // Read again as long as the file was locked. If it disappears completely, the storage stays locked.
+    private suspend fun rereadAccount() = schreibLock.withLock {
+        if (!leseSperre || !DepotVerwaltung085.portfolioFileFor(ordner, _depotVerzeichnis.value.aktiv).exists()) return@withLock
+        synchronized(mutationLock) {
+            val konto = load()
+            if (leseSperre) return@withLock
+            if (_error.value == "LOAD_BLOCKED") _error.value = null
+            _account.value = konto
+            // Encrypted: load() has set the lock, it ends only with unlocking
+            _gesperrt.value = runCatching { isEncryptedData(file.readFrom()) }.getOrDefault(true)
+        }
+    }
+
+    // Import or reset with an unreadable file: it is renamed and preserved, only then does the storage count as free.
+    private fun setAsideUnreadable() = synchronized(mutationLock) {
+        if (!leseSperre) return@synchronized
+        val alt = DepotVerwaltung085.portfolioFileFor(ordner, _depotVerzeichnis.value.aktiv)
+        if (alt.exists() && !alt.renameTo(File(ordner, "account.unlesbar-${System.currentTimeMillis()}.json"))) return@synchronized
+        leseSperre = false
+        _gesperrt.value = false
+        if (_error.value == "LOAD_BLOCKED") _error.value = null
     }
 
     private fun loadCompanies(): Map<String, CompanyInfo> =
-        runCatching { json.decodeFromString(companySerializer, entpacken(companiesFile.lesen())!!.toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
+        runCatching { json.decodeFromString(companySerializer, unwrapData(companiesFile.readFrom())!!.toString(Charsets.UTF_8)) }.getOrDefault(emptyMap())
 
     fun update(block: (Account) -> Account) = synchronized(mutationLock) {
         if (_gesperrt.value) return@synchronized
@@ -144,16 +213,16 @@ class Store(dir: File, scope: CoroutineScope) {
         }
     }
 
-    // Datenschluessel der App-Sperre (zum Neuverpacken bei geaenderter PIN); null ohne Sperre oder gesperrt.
+    // Data key of the app lock (for rewrapping when the PIN changes); null without a lock or when locked.
     val datenschluessel: ByteArray? get() = schluessel
 
-    // Mit dem Datenschluessel k entschluesseln und laden; false, wenn er nicht passt.
-    // Eine noch unverschluesselte Datei wird verschluesselt.
-    suspend fun entsperren(k: ByteArray): Boolean = withContext(Dispatchers.IO) {
+    // Decrypt and load with data key k; false if it does not fit.
+    // A file that is still unencrypted gets encrypted.
+    suspend fun unlockApp(k: ByteArray): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
-            if (!_gesperrt.value) return@withLock schuetzenIntern(k)
-            val roh = runCatching { file.lesen() }.getOrNull() ?: return@withLock false
-            val klar = app.tryfolio.plattform.Krypto.entschluesseln(k, roh.copyOfRange(KENNUNG.size, roh.size)) ?: return@withLock false
+            if (!_gesperrt.value) return@withLock protectStoreInternal(k)
+            val roh = runCatching { file.readFrom() }.getOrNull() ?: return@withLock false
+            val klar = app.tryfolio.plattform.Krypto.decrypt(k, roh.copyOfRange(KENNUNG.size, roh.size)) ?: return@withLock false
             val konto = runCatching { json.decodeFromString<Account>(klar.toString(Charsets.UTF_8)) }.getOrNull() ?: return@withLock false
             synchronized(mutationLock) {
                 schluessel = k
@@ -165,44 +234,43 @@ class Store(dir: File, scope: CoroutineScope) {
         }
     }
 
-    // Alle Dateien, die zu anderen Depots als dem aktiven gehoeren: Konto und Rueckblicke jedes Depots (das Hauptdepot eingeschlossen,
-    // wenn es nicht aktiv ist). Ausser den Eintraegen des Verzeichnisses zaehlt jede depots/depot_<id>.json im Ordner.
-    private fun andereDateien(): List<File> {
+    // All files that belong to portfolios other than the active one: account and reviews of every portfolio (including the main portfolio
+    // if it is not active). Besides the entries of the directory, every depots/depot_<id>.json in the folder counts.
+    private fun otherFiles(): List<File> {
         val verz = _depotVerzeichnis.value
         val aktivPfade = setOf(
-            DepotVerwaltung085.dateiFuer(ordner, verz.aktiv).absolutePath,
-            DepotVerwaltung085.rueckblickDatei(ordner, verz.aktiv).absolutePath,
+            DepotVerwaltung085.portfolioFileFor(ordner, verz.aktiv).absolutePath,
+            DepotVerwaltung085.reviewFile(ordner, verz.aktiv).absolutePath,
         )
         val aus = LinkedHashMap<String, File>()
-        for (id in DepotVerwaltung085.alleIds(ordner, verz)) {
-            for (f in listOf(DepotVerwaltung085.dateiFuer(ordner, id), DepotVerwaltung085.rueckblickDatei(ordner, id))) {
+        for (id in DepotVerwaltung085.allPortfolioIds(ordner, verz)) {
+            for (f in listOf(DepotVerwaltung085.portfolioFileFor(ordner, id), DepotVerwaltung085.reviewFile(ordner, id))) {
                 if (f.absolutePath !in aktivPfade && f.exists()) aus[f.absolutePath] = f
             }
         }
         return aus.values.toList()
     }
 
-    // Ab jetzt mit k verschluesselt speichern (Sperre eingerichtet); sofort geschrieben. Die PIN gilt fuer alle Depots: erst werden
-    // alle anderen Depotdateien verschluesselt, dann das aktive Konto. Misslingt ein Schritt, kommt alles auf den alten Stand
-    // zurueck und die Antwort ist false (nichts liegt halb verschluesselt).
-    suspend fun schuetzen(k: ByteArray): Boolean = withContext(Dispatchers.IO) { schreibLock.withLock { schuetzenIntern(k) } }
+    // From now on save encrypted with k (lock set up); written immediately. The PIN applies to all portfolios: first all
+    // other portfolio files are encrypted, then the active account. If a step fails, everything goes back to the old state
+    // and the answer is false (nothing is left half encrypted).
+    suspend fun protect(k: ByteArray): Boolean = withContext(Dispatchers.IO) { schreibLock.withLock { protectStoreInternal(k) } }
 
-    // Wie schuetzen, aber nur unter schreibLock aufrufen.
-    private fun schuetzenIntern(k: ByteArray): Boolean {
+    // Like schuetzen, but call only under schreibLock.
+    private fun protectStoreInternal(k: ByteArray): Boolean {
         val alt = schluessel
         val vorher = LinkedHashMap<File, ByteArray>()
         try {
-            for (f in andereDateien()) {
-                val roh = SichereDatei(f).lesen()
-                if (verschluesselt(roh)) continue
-                SichereDatei(f).schreiben(KENNUNG + app.tryfolio.plattform.Krypto.verschluesseln(k, roh))
+            for (f in otherFiles()) {
+                val roh = SichereDatei(f).readFrom()
+                if (isEncryptedData(roh)) continue
+                SichereDatei(f).writeOut(KENNUNG + app.tryfolio.plattform.Krypto.encrypt(k, roh))
                 vorher[f] = roh
             }
             schluessel = k
-            schreibenJetzt()
-            if (_error.value != null) throw java.io.IOException("SAVE_FAILED")
+            if (!writeNow()) throw java.io.IOException("SAVE_FAILED")
         } catch (e: Exception) {
-            for ((f, roh) in vorher) runCatching { SichereDatei(f).schreiben(roh) }
+            for ((f, roh) in vorher) runCatching { SichereDatei(f).writeOut(roh) }
             schluessel = alt
             return false
         }
@@ -211,18 +279,18 @@ class Store(dir: File, scope: CoroutineScope) {
         return true
     }
 
-    // Ab jetzt unverschluesselt speichern (Sperre ausgeschaltet); sofort geschrieben, bevor die Sperre geloescht wird. Alle Depots
-    // werden entschluesselt: erst alles lesen und entschluesseln (ein Fehler bricht ab, ohne etwas zu schreiben), dann schreiben;
-    // misslingt das, kommt alles auf den verschluesselten Stand zurueck.
-    suspend fun freigeben(): Boolean = withContext(Dispatchers.IO) {
+    // From now on save unencrypted (lock switched off); written immediately, before the lock is deleted. All portfolios
+    // are decrypted: first read and decrypt everything (an error aborts without writing anything), then write;
+    // if that fails, everything goes back to the encrypted state.
+    suspend fun removeProtection(): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             val alt = schluessel
             val klar = LinkedHashMap<File, Pair<ByteArray, ByteArray>>()
             try {
-                for (f in andereDateien()) {
-                    val roh = SichereDatei(f).lesen()
-                    if (!verschluesselt(roh)) continue
-                    val k = entpacken(roh) ?: return@withLock false
+                for (f in otherFiles()) {
+                    val roh = SichereDatei(f).readFrom()
+                    if (!isEncryptedData(roh)) continue
+                    val k = unwrapData(roh) ?: return@withLock false
                     klar[f] = roh to k
                 }
             } catch (e: Exception) {
@@ -231,15 +299,13 @@ class Store(dir: File, scope: CoroutineScope) {
             val geschrieben = ArrayList<File>()
             try {
                 for ((f, p) in klar) {
-                    SichereDatei(f).schreiben(p.second)
+                    SichereDatei(f).writeOut(p.second)
                     geschrieben += f
                 }
                 schluessel = null
-                schreibenJetzt()
-                // Misslingt das Schreiben, bleibt die Datei verschluesselt: dann muss auch der Schluessel bleiben
-                if (_error.value != null) throw java.io.IOException("SAVE_FAILED")
+                if (!writeNow()) throw java.io.IOException("SAVE_FAILED")
             } catch (e: Exception) {
-                for (f in geschrieben) runCatching { SichereDatei(f).schreiben(klar.getValue(f).first) }
+                for (f in geschrieben) runCatching { SichereDatei(f).writeOut(klar.getValue(f).first) }
                 schluessel = alt
                 return@withLock false
             }
@@ -248,85 +314,89 @@ class Store(dir: File, scope: CoroutineScope) {
         }
     }
 
-    // PIN vergessen: die verschluesselten Daten verwerfen und mit einem neuen Uebungsdepot beginnen. Zweitdepots (und ihre Rueckblicke)
-    // sind mit dem verlorenen Schluessel verschluesselt und gehen dabei bewusst verloren: sie werden geloescht, das Verzeichnis
-    // beginnt wieder mit dem Hauptdepot.
-    suspend fun verwerfen() = withContext(Dispatchers.IO) {
+    // PIN forgotten: discard the encrypted data and start over with a new practice portfolio. Secondary portfolios (and their reviews)
+    // are encrypted with the lost key and are deliberately lost in the process: they are deleted, the directory
+    // starts again with the main portfolio.
+    suspend fun discardStore() = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             synchronized(mutationLock) {
                 schluessel = null
+                leseSperre = false
                 runCatching { File(ordner, "depots").deleteRecursively() }
-                runCatching { DepotVerwaltung085.rueckblickDatei(ordner, DepotVerwaltung085.HAUPT_ID).delete() }
+                runCatching { DepotVerwaltung085.reviewFile(ordner, DepotVerwaltung085.HAUPT_ID).delete() }
                 runCatching { File(ordner, "companies.json").delete() }
-                val standard = DepotVerwaltung085.standardVerzeichnis()
-                DepotVerwaltung085.speichern(ordner, standard)
+                val standard = DepotVerwaltung085.defaultDirectory()
+                DepotVerwaltung085.persist(ordner, standard)
                 _depotVerzeichnis.value = standard
                 _account.value = Trading.fresh()
                 _gesperrt.value = false
             }
-            schreibenJetzt()
+            writeNow()
         }
     }
 
-    // Ausstehende Aenderungen sofort schreiben (Desktop beim Schliessen).
-    suspend fun sichern() = withContext(Dispatchers.IO) { schreibLock.withLock { schreibenJetzt() } }
+    // Write pending changes immediately (desktop when closing).
+    suspend fun backUp() = withContext(Dispatchers.IO) { schreibLock.withLock { writeNow() } }
 
-    // Ersetzt das Konto komplett (Import).
-    fun replace(account: Account) = update { account }
+    // Replaces the account completely (import).
+    fun replace(account: Account) { setAsideUnreadable(); update { account } }
 
-    // Neues Depot mit capital; die Watchlist bleibt, wie im Hinweis beim Zuruecksetzen beschrieben.
-    fun reset(capital: Double = Trading.START_CASH) = update { Trading.fresh(capital = capital).copy(ersteListe = it.ersteListe, ersteListeName = it.ersteListeName, ersteListeGewichte = it.ersteListeGewichte, ersteListeHebel = it.ersteListeHebel, ersteListeId = it.ersteListeId, weitereListen = it.weitereListen, watchMeta = it.watchMeta) }
-
-    private fun verpackenMitSchluessel(konto: Account): ByteArray {
-        val klar = json.encodeToString(Account.serializer(), konto).toByteArray(Charsets.UTF_8)
-        val k = schluessel
-        return if (k == null) klar else KENNUNG + app.tryfolio.plattform.Krypto.verschluesseln(k, klar)
+    // New portfolio with capital; the watchlist stays, as described in the note shown when resetting.
+    fun reset(capital: Double = Trading.START_CASH) {
+        setAsideUnreadable()
+        update { Trading.fresh(capital = capital).copy(ersteListe = it.ersteListe, ersteListeName = it.ersteListeName, ersteListeGewichte = it.ersteListeGewichte, ersteListeHebel = it.ersteListeHebel, ersteListeId = it.ersteListeId, weitereListen = it.weitereListen, watchMeta = it.watchMeta) }
     }
 
-    // Liest das Konto einer Depotdatei. null bei einem Lesefehler (nie mit einem leeren Konto verwechseln), das Ergebnis
-    // Result.success(null) heisst: die Datei fehlt.
-    private fun kontoLesen(datei: File): Result<Account?> {
+    private fun wrapWithKey(konto: Account): ByteArray {
+        val klar = json.encodeToString(Account.serializer(), konto).toByteArray(Charsets.UTF_8)
+        val k = schluessel
+        return if (k == null) klar else KENNUNG + app.tryfolio.plattform.Krypto.encrypt(k, klar)
+    }
+
+    // Reads the account of a portfolio file. null on a read error (never confuse it with an empty account), the result
+    // Result.success(null) means: the file is missing.
+    private fun readAccountFile(datei: File): Result<Account?> {
         if (!datei.exists()) return Result.success(null)
         return runCatching {
-            val roh = SichereDatei(datei).lesen()
-            val klar = entpacken(roh) ?: throw java.io.IOException("LOCKED")
+            val roh = SichereDatei(datei).readFrom()
+            val klar = unwrapData(roh) ?: throw java.io.IOException("LOCKED")
             json.decodeFromString<Account>(klar.toString(Charsets.UTF_8))
         }
     }
 
-    // Die Konten aller Depots fuer die Sicherung: das aktive aus dem Speicher, die anderen von der Platte. Ein Depot, das sich
-    // nicht lesen laesst, fehlt in der Liste.
-    fun alleKonten(): List<Pair<DepotVerwaltung085.Eintrag, Account>> = alleKontenGeprueft().first
+    // The accounts of all portfolios for the backup: the active one from memory, the others from disk. A portfolio that
+    // cannot be read is missing from the list.
+    fun allAccounts(): List<Pair<DepotVerwaltung085.Eintrag, Account>> = allAccountsChecked().first
 
-    // [3011] Wie alleKonten, dazu die Namen der Depots, die sich nicht lesen liessen (Warnung beim Export).
-    fun alleKontenGeprueft(): Pair<List<Pair<DepotVerwaltung085.Eintrag, Account>>, List<String>> {
+    // [3011] Like allAccounts, plus the names of the portfolios that could not be read (warning on export).
+    fun allAccountsChecked(): Pair<List<Pair<DepotVerwaltung085.Eintrag, Account>>, List<String>> {
         val verz = _depotVerzeichnis.value
         val aus = ArrayList<Pair<DepotVerwaltung085.Eintrag, Account>>()
         val unlesbar = ArrayList<String>()
         for (e in verz.eintraege) {
             if (e.id == verz.aktiv) { aus += e to _account.value; continue }
-            val k = kontoLesen(DepotVerwaltung085.dateiFuer(ordner, e.id)).getOrNull()
+            val k = readAccountFile(DepotVerwaltung085.portfolioFileFor(ordner, e.id)).getOrNull()
             if (k == null) { unlesbar += e.name; continue }
             aus += e to k
         }
         return aus.sortedByDescending { it.first.id == DepotVerwaltung085.HAUPT_ID } to unlesbar
     }
 
-    // [3011] Schreibt block (z. B. Sparplaene ausfuehren) in alle nicht aktiven Depots zurueck, ein Depot nach dem anderen unter
-    // schreibLock (Wechseln und Loeschen warten solange). Ein Depot, das sich nicht lesen laesst, bleibt unberuehrt. Rueckgabe: die
-    // Symbole der Sparplaene dieser Depots, damit ihre Kurse mitlaufen.
-    suspend fun andereDepotsFortschreiben(block: (Account) -> Account): Set<String> = withContext(Dispatchers.IO) {
+    // [3011] Writes block (e.g. execute savings plans) back into all non-active portfolios, one portfolio after another under
+    // schreibLock (switching and deleting wait meanwhile). A portfolio that cannot be read stays untouched. Returns: the
+    // symbols of the savings plans of these portfolios, so that their prices are fetched too.
+    suspend fun updateOtherPortfolios(block: (Account) -> Account): Set<String> = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             val symbole = HashSet<String>()
             if (_gesperrt.value) return@withLock symbole
             val verz = _depotVerzeichnis.value
             for (e in verz.eintraege) {
                 if (e.id == verz.aktiv) continue
-                val ziel = DepotVerwaltung085.dateiFuer(ordner, e.id)
-                val alt = kontoLesen(ziel).getOrNull() ?: continue
+                val ziel = DepotVerwaltung085.portfolioFileFor(ordner, e.id)
+                val alt = readAccountFile(ziel).getOrNull() ?: continue
                 val neu = runCatching { block(alt) }.getOrDefault(alt)
                 symbole += neu.plans.map { it.symbol }
-                if (neu != alt) runCatching { SichereDatei(ziel).schreiben(verpackenMitSchluessel(neu)) }
+                if (neu != alt) runCatching { SichereDatei(ziel).writeOut(wrapWithKey(neu)) }
             }
             symbole
         }
@@ -334,10 +404,10 @@ class Store(dir: File, scope: CoroutineScope) {
 
     enum class Fortgeschrieben { GEAENDERT, UNVERAENDERT, ABGELEHNT, FEHLER }
 
-    // [0.88] Ein Depot nach seiner Kennung fortschreiben (Abgleich ueber einen Ordner). block bekommt den Stand und liefert den neuen,
-    // null lehnt ab. Das aktive Depot wird atomar unter mutationLock geaendert (ein Kauf dazwischen geht nicht verloren), jedes andere
-    // von der Platte gelesen und zurueckgeschrieben; ein Lesefehler laesst es unberuehrt.
-    suspend fun depotFortschreiben(id: String, block: (Account) -> Account?): Fortgeschrieben = withContext(Dispatchers.IO) {
+    // [0.88] Update a portfolio by its identifier (sync via a folder). block receives the state and returns the new one,
+    // null declines. The active portfolio is changed atomically under mutationLock (a purchase in between is not lost), every other one
+    // is read from disk and written back; a read error leaves it untouched.
+    suspend fun updatePortfolio(id: String, block: (Account) -> Account?): Fortgeschrieben = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             if (_gesperrt.value) return@withLock Fortgeschrieben.FEHLER
             val verz = _depotVerzeichnis.value
@@ -351,42 +421,40 @@ class Store(dir: File, scope: CoroutineScope) {
                     else if (neu != alt) { _account.value = neu; erg = Fortgeschrieben.GEAENDERT }
                 }
                 if (erg == Fortgeschrieben.GEAENDERT) {
-                    schreibenJetzt()
-                    if (_error.value != null) return@withLock Fortgeschrieben.FEHLER
+                    if (!writeNow()) return@withLock Fortgeschrieben.FEHLER
                 }
                 return@withLock erg
             }
-            val ziel = DepotVerwaltung085.dateiFuer(ordner, id)
-            val alt = kontoLesen(ziel).getOrNull() ?: return@withLock Fortgeschrieben.FEHLER
+            val ziel = DepotVerwaltung085.portfolioFileFor(ordner, id)
+            val alt = readAccountFile(ziel).getOrNull() ?: return@withLock Fortgeschrieben.FEHLER
             val neu = runCatching { block(alt) }.getOrElse { return@withLock Fortgeschrieben.FEHLER } ?: return@withLock Fortgeschrieben.ABGELEHNT
             if (neu == alt) return@withLock Fortgeschrieben.UNVERAENDERT
-            if (runCatching { SichereDatei(ziel).schreiben(verpackenMitSchluessel(neu)) }.isFailure) return@withLock Fortgeschrieben.FEHLER
+            if (runCatching { SichereDatei(ziel).writeOut(wrapWithKey(neu)) }.isFailure) return@withLock Fortgeschrieben.FEHLER
             Fortgeschrieben.GEAENDERT
         }
     }
 
-    // [0.85] Mehrere getrennte Depots: anlegen, wechseln, umbenennen und loeschen unter schreibLock.
-    suspend fun depotAnlegen(name: String, startgeld: Double = Trading.START_CASH, wechseln: Boolean = true): DepotVerwaltung085.Eintrag? = withContext(Dispatchers.IO) {
+    // [0.85] Several separate portfolios: create, switch, rename and delete under schreibLock.
+    suspend fun createPortfolio(name: String, startgeld: Double = Trading.START_CASH, wechseln: Boolean = true): DepotVerwaltung085.Eintrag? = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             if (_gesperrt.value) return@withLock null
-            val (neuVerz, eintrag) = DepotVerwaltung085.anlegen(_depotVerzeichnis.value, name) ?: return@withLock null
-            val ziel = DepotVerwaltung085.dateiFuer(ordner, eintrag.id)
+            val (neuVerz, eintrag) = DepotVerwaltung085.createEntry(_depotVerzeichnis.value, name) ?: return@withLock null
+            val ziel = DepotVerwaltung085.portfolioFileFor(ordner, eintrag.id)
             ziel.parentFile?.mkdirs()
             val konto = Trading.fresh(capital = startgeld.coerceAtLeast(0.0))
             try {
-                SichereDatei(ziel).schreiben(verpackenMitSchluessel(konto))
+                SichereDatei(ziel).writeOut(wrapWithKey(konto))
             } catch (e: Exception) {
                 return@withLock null
             }
             val endVerz = if (wechseln) neuVerz.copy(aktiv = eintrag.id) else neuVerz
             synchronized(mutationLock) {
-                // Der Stand des alten Depots wird im selben Schritt geschrieben, in dem das neue aktiv wird: eine Aenderung
-                // dazwischen geht nicht verloren
+                // The state of the old portfolio is written in the same step in which the new one becomes active: a change
+                // in between is not lost
                 if (wechseln) {
-                    schreibenJetzt()
-                    if (_error.value != null) { runCatching { ziel.delete() }; return@withLock null }
+                    if (!writeNow()) { runCatching { ziel.delete() }; return@withLock null }
                 }
-                if (!DepotVerwaltung085.speichern(ordner, endVerz)) { runCatching { ziel.delete() }; return@withLock null }
+                if (!DepotVerwaltung085.persist(ordner, endVerz)) { runCatching { ziel.delete() }; return@withLock null }
                 _depotVerzeichnis.value = endVerz
                 if (wechseln) _account.value = konto
             }
@@ -394,18 +462,17 @@ class Store(dir: File, scope: CoroutineScope) {
         }
     }
 
-    suspend fun depotWechseln(id: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun switchPortfolio(id: String): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             if (_gesperrt.value) return@withLock false
             val verz = _depotVerzeichnis.value
             if (verz.aktiv == id || verz.eintraege.none { it.id == id }) return@withLock false
-            // Eine fehlende Datei ist ein neues Depot, ein Lesefehler bricht ab (nie ein leeres Konto an die Stelle setzen)
-            val konto = kontoLesen(DepotVerwaltung085.dateiFuer(ordner, id)).getOrElse { return@withLock false } ?: Trading.fresh()
+            // A missing file is a new portfolio, a read error aborts (never put an empty account in its place)
+            val konto = readAccountFile(DepotVerwaltung085.portfolioFileFor(ordner, id)).getOrElse { return@withLock false } ?: Trading.fresh()
             val neuVerz = verz.copy(aktiv = id)
             synchronized(mutationLock) {
-                schreibenJetzt()
-                if (_error.value != null) return@withLock false
-                if (!DepotVerwaltung085.speichern(ordner, neuVerz)) return@withLock false
+                if (!writeNow()) return@withLock false
+                if (!DepotVerwaltung085.persist(ordner, neuVerz)) return@withLock false
                 _depotVerzeichnis.value = neuVerz
                 _account.value = konto
             }
@@ -413,66 +480,66 @@ class Store(dir: File, scope: CoroutineScope) {
         }
     }
 
-    suspend fun depotUmbenennen(id: String, neuerName: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun renamePortfolio(id: String, neuerName: String): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
-            val neu = DepotVerwaltung085.umbenennen(_depotVerzeichnis.value, id, neuerName) ?: return@withLock false
-            if (!DepotVerwaltung085.speichern(ordner, neu)) return@withLock false
+            val neu = DepotVerwaltung085.renameEntry(_depotVerzeichnis.value, id, neuerName) ?: return@withLock false
+            if (!DepotVerwaltung085.persist(ordner, neu)) return@withLock false
             _depotVerzeichnis.value = neu
             true
         }
     }
 
-    suspend fun depotLoeschen(id: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deletePortfolio(id: String): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
             if (_gesperrt.value) return@withLock false
             val alt = _depotVerzeichnis.value
-            val neu = DepotVerwaltung085.loeschen(alt, id) ?: return@withLock false
-            // Wird das aktive Depot geloescht, wird vorher das Hauptdepot gelesen: bei einem Lesefehler bricht alles ab
+            val neu = DepotVerwaltung085.deleteItem(alt, id) ?: return@withLock false
+            // If the active portfolio is deleted, the main portfolio is read first: on a read error everything aborts
             val hauptKonto = if (alt.aktiv == id) {
-                kontoLesen(DepotVerwaltung085.dateiFuer(ordner, DepotVerwaltung085.HAUPT_ID)).getOrElse { return@withLock false } ?: Trading.fresh()
+                readAccountFile(DepotVerwaltung085.portfolioFileFor(ordner, DepotVerwaltung085.HAUPT_ID)).getOrElse { return@withLock false } ?: Trading.fresh()
             } else null
-            if (!DepotVerwaltung085.speichern(ordner, neu)) return@withLock false
+            if (!DepotVerwaltung085.persist(ordner, neu)) return@withLock false
             synchronized(mutationLock) {
                 _depotVerzeichnis.value = neu
                 if (hauptKonto != null) _account.value = hauptKonto
             }
-            runCatching { DepotVerwaltung085.dateiFuer(ordner, id).delete() }
-            runCatching { DepotVerwaltung085.rueckblickDatei(ordner, id).delete() }
+            runCatching { DepotVerwaltung085.portfolioFileFor(ordner, id).delete() }
+            runCatching { DepotVerwaltung085.reviewFile(ordner, id).delete() }
             true
         }
     }
 
-    // [0.85] Depot aus einer Sicherung setzen: unter der Kennung id (Name name) wird das Konto geschrieben und, wenn es das aktive
-    // Depot ist, uebernommen. nurNeu: ein vorhandenes Depot bleibt unberuehrt. false bei gesperrtem Speicher, vollem Verzeichnis
-    // oder Schreibfehler.
-    suspend fun depotSetzen(id: String, name: String, konto: Account, nurNeu: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+    // [0.85] Set a portfolio from a backup: the account is written under identifier id (name name) and, if it is the active
+    // portfolio, adopted. nurNeu: an existing portfolio stays untouched. false if storage is locked, the directory is full
+    // or on a write error.
+    suspend fun putPortfolio(id: String, name: String, konto: Account, nurNeu: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         schreibLock.withLock {
+            if (id == _depotVerzeichnis.value.aktiv && !nurNeu) setAsideUnreadable()
             if (_gesperrt.value) return@withLock false
             val verz = _depotVerzeichnis.value
             val vorhanden = verz.eintraege.any { it.id == id }
             if (vorhanden && nurNeu) return@withLock true
-            val neuVerz = DepotVerwaltung085.mitEintrag(verz, id, name) ?: return@withLock false
+            val neuVerz = DepotVerwaltung085.withRenamedEntry(verz, id, name) ?: return@withLock false
             if (id == verz.aktiv) {
                 synchronized(mutationLock) { _account.value = konto }
-                schreibenJetzt()
-                if (_error.value != null) return@withLock false
+                if (!writeNow()) return@withLock false
             } else {
                 try {
-                    val ziel = DepotVerwaltung085.dateiFuer(ordner, id)
+                    val ziel = DepotVerwaltung085.portfolioFileFor(ordner, id)
                     ziel.parentFile?.mkdirs()
-                    SichereDatei(ziel).schreiben(verpackenMitSchluessel(konto))
+                    SichereDatei(ziel).writeOut(wrapWithKey(konto))
                 } catch (e: Exception) {
                     return@withLock false
                 }
             }
-            if (!DepotVerwaltung085.speichern(ordner, neuVerz)) return@withLock false
+            if (!DepotVerwaltung085.persist(ordner, neuVerz)) return@withLock false
             _depotVerzeichnis.value = neuVerz
             true
         }
     }
 
     private companion object {
-        // Anfang einer verschluesselten account.json; dahinter Startwert, Chiffrat und Pruefsumme (AES-256-GCM).
+        // Start of an encrypted account.json; after it initialization value, ciphertext and checksum (AES-256-GCM).
         val KENNUNG = "TROETE-AES256GCM-1\n".toByteArray(Charsets.UTF_8)
     }
 

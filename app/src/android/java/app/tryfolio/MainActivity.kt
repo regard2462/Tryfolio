@@ -31,7 +31,7 @@ import app.tryfolio.data.Lang
 import app.tryfolio.i18n.I18n
 import app.tryfolio.ui.AppNav
 import app.tryfolio.ui.GuideScreen
-import app.tryfolio.ui.EinrichtungSeite
+import app.tryfolio.ui.SetupPage
 import app.tryfolio.ui.TryfolioTheme
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -40,18 +40,18 @@ class MainActivity : ComponentActivity() {
 
     private var shake: ShakeDetector? = null
 
-    // Sprache, mit der dieser Activity-Kontext gebaut wurde.
+    // Language with which this activity context was built.
     private var appliedLang: Lang = Lang.DE
 
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    // Berechtigung fuer Mitteilungen beim Einschalten der Kurse in der Leiste (0.88); die Antwort geht an die Oberflaeche zurueck
+    // Permission for notifications when turning on prices in the bar (0.88); the answer goes back to the UI
     private var kursAntwort: ((Boolean) -> Unit)? = null
     private val askKurse = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> kursAntwort?.invoke(ok); kursAntwort = null }
 
-    // Datumswaehler, Dialoge und Blaetter haben eigene Fenster und nehmen ihre Ressourcen vom Activity-Kontext.
-    // Deshalb wird die Sprache hier gesetzt. I18n.lang steht beim Start schon fest (AppContainer).
+    // Date pickers, dialogs and sheets have their own windows and take their resources from the activity context.
+    // That is why the language is set here. I18n.lang is already fixed at startup (AppContainer).
     override fun attachBaseContext(newBase: Context) {
         appliedLang = I18n.lang
         val conf = Configuration(newBase.resources.configuration).apply { setLocales(LocaleList(I18n.locale)) }
@@ -66,29 +66,29 @@ class MainActivity : ComponentActivity() {
         app.tryfolio.engine.KursLeisteHaken.anfragen = { antwort ->
             if (Build.VERSION.SDK_INT < 33) antwort(true) else { kursAntwort = antwort; askKurse.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
-        // [0.86 Rueckkehr] Offene Karte und Seiten nach dem Oeffnen aus der Uebersicht der letzten Apps wieder zeigen. Der Merker
-        // liegt nur ohne App-Sperre auf der Platte.
+        // [0.86 return] Show the open card and pages again after opening from the recent apps overview. The marker
+        // is stored on disk only without app lock.
         val rueckPrefs = getSharedPreferences("rueckkehr", Context.MODE_PRIVATE)
         RueckkehrMemo.speicher = { text -> if (!container.state.store.sperre.aktiv) rueckPrefs.edit().putString("stand", text).apply() }
-        RueckkehrMemo.laden(
-            RueckkehrMemo.dekodieren(rueckPrefs.getString("stand", null)), System.currentTimeMillis(),
+        RueckkehrMemo.loadFrom(
+            RueckkehrMemo.decodeText(rueckPrefs.getString("stand", null)), System.currentTimeMillis(),
             ausUebersicht = ((intent?.flags ?: 0) and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
             hatGespeichertenZustand = savedInstanceState != null,
             ausWidget = intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL) != null,
         )
-        // Aus einem Widget geoeffnet: dessen Seite zeigen
-        if (savedInstanceState == null) container.state.springeZu(intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
+        // Opened from a widget: show its page
+        if (savedInstanceState == null) container.state.jumpTo(intent?.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
 
-        // Fensterhintergrund passend zum gewaehlten Erscheinungsbild, damit beim Start nichts blitzt.
-        val startDark = Erscheinung.dunkel(
+        // Window background matching the chosen appearance, so nothing flashes at startup.
+        val startDark = Erscheinung.isDark(
             container.initialSettings.appearance,
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES,
         )
-        val startSepia = Erscheinung.sepia(container.initialSettings.appearance)
+        val startSepia = Erscheinung.isSepia(container.initialSettings.appearance)
         window.setBackgroundDrawable(ColorDrawable(if (startDark) android.graphics.Color.BLACK else if (startSepia) Erscheinung.SEPIA_GRUND else android.graphics.Color.WHITE))
 
-        // Nur einmal fragen: wer ablehnt, wird beim naechsten Start nicht noch einmal gefragt (Mitteilungen lassen sich
-        // danach in den Systemeinstellungen einschalten)
+        // Ask only once: whoever declines is not asked again at the next start (notifications can be
+        // turned on later in the system settings)
         if (Build.VERSION.SDK_INT >= 33 && !container.notifier.canNotify()) {
             val gefragt = getSharedPreferences("start_hinweise", Context.MODE_PRIVATE)
             if (!gefragt.getBoolean("mitteilungenGefragt", false)) {
@@ -101,8 +101,8 @@ class MainActivity : ComponentActivity() {
             val settings by container.state.settingsFlow.collectAsStateWithLifecycle()
             val account by container.state.account.collectAsStateWithLifecycle()
             val system = isSystemInDarkTheme()
-            val dark = Erscheinung.dunkel(settings.appearance, system)
-            val sepia = Erscheinung.sepia(settings.appearance)
+            val dark = Erscheinung.isDark(settings.appearance, system)
+            val sepia = Erscheinung.isSepia(settings.appearance)
             SideEffect {
                 enableEdgeToEdge(
                     statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -113,13 +113,13 @@ class MainActivity : ComponentActivity() {
                 window.setBackgroundDrawable(ColorDrawable(if (dark) android.graphics.Color.BLACK else if (sepia) Erscheinung.SEPIA_GRUND else android.graphics.Color.WHITE))
             }
 
-            // Bestehende Depots ueberspringen die Einrichtung.
+            // Existing portfolios skip the setup.
             val alreadyUsed = account.positions.isNotEmpty() || account.transactions.size > 1 || account.plans.isNotEmpty()
             LaunchedEffect(alreadyUsed, settings.onboarded) {
                 if (alreadyUsed && !settings.onboarded) container.settings.update { it.copy(onboarded = true) }
             }
-            // Nach einem Sprachwechsel die Activity mit passendem Kontext neu aufbauen (siehe attachBaseContext),
-            // aber nicht waehrend der Einrichtung, damit Eingaben erhalten bleiben.
+            // After a language change, rebuild the activity with a matching context (see attachBaseContext),
+            // but not during setup, so that inputs are kept.
             LaunchedEffect(settings.sprache, settings.onboarded) {
                 if (settings.onboarded && settings.sprache != appliedLang) {
                     I18n.lang = settings.sprache
@@ -127,15 +127,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Links nur als Webadresse oeffnen
+            // Open links only as web addresses
             val links = androidx.compose.runtime.remember { app.tryfolio.plattform.WebLinks(this@MainActivity) }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides links) {
             TryfolioTheme(dark = dark, coloredChart = settings.coloredChart, sepia = sepia) {
-                // Surface setzt die Textfarbe; ohne sie stuende Schrift schwarz auf schwarzem Grund.
+                // Surface sets the text color; without it the text would be black on a black background.
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     when {
-                        // Sprachwahl in der Einrichtung sofort speichern, sonst gilt nach dem Neustart wieder Deutsch
-                        !settings.onboarded && !alreadyUsed -> EinrichtungSeite(container.state, onLanguage = { container.state.setLanguage(it, auto = it == Lang.system()) })
+                        // Save the language choice during setup immediately, otherwise German applies again after the restart
+                        !settings.onboarded && !alreadyUsed -> SetupPage(container.state, onLanguage = { container.state.setLanguage(it, auto = it == Lang.system()) })
                         settings.guidePending -> GuideScreen(initial = settings.ownerName, systemInsets = true, state = container.state) {
                             lifecycleScope.launch { container.settings.update { it.copy(guidePending = false) } }
                         }
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // Der Haken haelt sonst diese Activity fest
+        // Otherwise the hook keeps this activity alive
         app.tryfolio.engine.KursLeisteHaken.anfragen = { it(false) }
         kursAntwort = null
         super.onDestroy()
@@ -157,14 +157,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        (application as TryfolioApp).container.state.springeZu(intent.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
+        (application as TryfolioApp).container.state.jumpTo(intent.getStringExtra(app.tryfolio.plattform.Widgets.ZIEL))
     }
 
     override fun onStart() {
         super.onStart()
         val c = (application as TryfolioApp).container
         c.state.resume()
-        // Schuetteln blendet Betraege aus.
+        // Shaking hides amounts.
         shake = ShakeDetector(this) {
             val s = c.state.settingsFlow.value
             if (s.shakeToHide) lifecycleScope.launch { c.settings.update { it.copy(hideBalances = !it.hideBalances) } }
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         val c = (application as TryfolioApp).container
         c.state.pause()
-        RueckkehrMemo.beimVerlassen(System.currentTimeMillis())
+        RueckkehrMemo.saveOnLeave(System.currentTimeMillis())
         shake?.stop(); shake = null
     }
 }

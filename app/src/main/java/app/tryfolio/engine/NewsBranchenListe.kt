@@ -3,61 +3,61 @@ package app.tryfolio.engine
 import app.tryfolio.market.Rss
 import java.util.concurrent.ConcurrentHashMap
 
-// [0.86] Schlagzeilen nach Branche oder Thema: Zuordnung je Meldung (einmal gerechnet und gemerkt), Zaehlung fuer die Zeile
-// "Nachrichten" in den Trends und Filter fuer die Nachrichtenseite. Die Zuordnung selbst steht in NewsBranchen.
+// [0.86] Headlines by industry or topic: assignment per report (computed once and remembered), count for the row
+// "Nachrichten" in the trends and filter for the news page. The assignment itself is in NewsBranchen.
 object NewsBranchenListe {
 
     private val bekannt = ConcurrentHashMap<String, Set<String>>()
     private const val MAX_GEMERKT = 20000
 
-    // Themen einer Meldung; gerechnet wird nur einmal je Meldung (Kennung, Titel, Anriss und Wertliste bestimmen das Ergebnis)
-    fun themen(e: Rss.Eintrag, w: NewsBranchen.Werte = NewsBranchen.werte): Set<String> {
+    // Topics of a report; computed only once per report (ID, title, teaser and security list determine the result)
+    fun topicsOf(e: Rss.Eintrag, w: NewsBranchen.Werte = NewsBranchen.werte): Set<String> {
         val k = System.identityHashCode(w).toString() + "|" + e.id + "|" + e.titel
         bekannt[k]?.let { return it }
-        val t = NewsBranchen.themen(e.titel, e.zusammenfassung, w)
+        val t = NewsBranchen.topicsOf(e.titel, e.zusammenfassung, w)
         if (bekannt.size > MAX_GEMERKT) bekannt.clear()
         bekannt[k] = t
         return t
     }
 
-    // Wie "Alle" in den Nachrichten: keine Briefe und Blogs, von Trump nur Beitraege mit Bedeutung fuer Wirtschaft und Maerkte
-    fun inAlle(e: Rss.Eintrag): Boolean =
+    // Like "Alle" in the news: no newsletters and blogs, from Trump only posts with significance for the economy and markets
+    fun belongsToAll(e: Rss.Eintrag): Boolean =
         Rss.Kategorie.BRIEFE !in e.kategorien && Rss.Kategorie.BLOGS !in e.kategorien &&
             (Rss.Kategorie.TRUMP !in e.kategorien || e.themen.isNotEmpty())
 
-    // Meldungen mit dem Thema (Reihenfolge bleibt)
-    fun eintraege(liste: List<Rss.Eintrag>, id: String, w: NewsBranchen.Werte = NewsBranchen.werte): List<Rss.Eintrag> =
-        liste.filter { id in themen(it, w) }
+    // Reports with the topic (order stays)
+    fun listEntries(liste: List<Rss.Eintrag>, id: String, w: NewsBranchen.Werte = NewsBranchen.werte): List<Rss.Eintrag> =
+        liste.filter { id in topicsOf(it, w) }
 
-    // Nur die neuesten Meldungen werden gezaehlt: das Rechnen soll auch bei tausenden Schlagzeilen den Rest der App nicht ausbremsen
+    // Only the newest reports are counted: the computation should not slow down the rest of the app even with thousands of headlines
     const val MAX_ZAEHLUNG = 1500
 
     private val NICHT_BUCHSTABE = Regex("[^\\p{L}\\p{N}]+")
 
-    // Gleiche Meldung aus mehreren Feeds: gleicher Titel ohne Satzzeichen und Grossschreibung
-    private fun titelSchluessel(e: Rss.Eintrag) = e.titel.lowercase().replace(NICHT_BUCHSTABE, " ").trim()
+    // Same report from several feeds: same title without punctuation and capitalization
+    private fun titleKey(e: Rss.Eintrag) = e.titel.lowercase().replace(NICHT_BUCHSTABE, " ").trim()
 
-    // Die zu zaehlenden Meldungen: neueste zuerst, hoechstens MAX_ZAEHLUNG, wie unter "Alle" gefiltert
-    fun zuZaehlen(liste: List<Rss.Eintrag>): List<Rss.Eintrag> =
-        Rss.drittel(liste.filter { inAlle(it) }).sortedByDescending { it.zeit }.take(MAX_ZAEHLUNG)
+    // The reports to count: newest first, at most MAX_ZAEHLUNG, filtered as under "Alle"
+    fun countableEntries(liste: List<Rss.Eintrag>): List<Rss.Eintrag> =
+        Rss.tercileLight(liste.filter { belongsToAll(it) }).sortedByDescending { it.zeit }.take(MAX_ZAEHLUNG)
 
-    // Schluessel des Nachrichtenstands: Anzahl und neuester Zeitstempel. Die Zaehlung wird je Stand einmal gerechnet und gemerkt.
-    fun standSchluessel(liste: List<Rss.Eintrag>): Long = liste.size * 1_000_003L + (liste.maxOfOrNull { it.zeit } ?: 0L)
+    // Key of the news state: count and newest timestamp. The count is computed once per state and remembered.
+    fun newsStateKey(liste: List<Rss.Eintrag>): Long = liste.size * 1_000_003L + (liste.maxOfOrNull { it.zeit } ?: 0L)
 
     @Volatile private var gezaehlt: Pair<Long, Map<String, Int>>? = null
 
-    fun gemerkteZaehlung(schluessel: Long): Map<String, Int>? = gezaehlt?.takeIf { it.first == schluessel }?.second
+    fun cachedCount(schluessel: Long): Map<String, Int>? = gezaehlt?.takeIf { it.first == schluessel }?.second
 
-    fun zaehlungMerken(schluessel: Long, z: Map<String, Int>) { gezaehlt = schluessel to z }
+    fun cacheCount(schluessel: Long, z: Map<String, Int>) { gezaehlt = schluessel to z }
 
-    // Zahl je Thema aus fertigen Zuordnungen; gleiche Titel zaehlen einmal
-    fun zaehlenAus(zuordnung: List<Pair<Rss.Eintrag, Set<String>>>): Map<String, Int> {
+    // Number per topic from ready assignments; same titles count once
+    fun countByTopic(zuordnung: List<Pair<Rss.Eintrag, Set<String>>>): Map<String, Int> {
         val je = HashMap<String, HashSet<String>>()
-        for ((e, ids) in zuordnung) { val k = titelSchluessel(e); for (id in ids) je.getOrPut(id) { HashSet() }.add(k) }
+        for ((e, ids) in zuordnung) { val k = titleKey(e); for (id in ids) je.getOrPut(id) { HashSet() }.add(k) }
         return je.mapValues { it.value.size }
     }
 
-    // Zahl der Schlagzeilen je Thema (ohne Pausen zwischen den Meldungen, fuer Tests und kleine Listen)
-    fun zaehlen(liste: List<Rss.Eintrag>, w: NewsBranchen.Werte = NewsBranchen.werte): Map<String, Int> =
-        zaehlenAus(zuZaehlen(liste).map { it to themen(it, w) })
+    // Number of headlines per topic (without pauses between the reports, for tests and small lists)
+    fun countThem(liste: List<Rss.Eintrag>, w: NewsBranchen.Werte = NewsBranchen.werte): Map<String, Int> =
+        countByTopic(countableEntries(liste).map { it to topicsOf(it, w) })
 }

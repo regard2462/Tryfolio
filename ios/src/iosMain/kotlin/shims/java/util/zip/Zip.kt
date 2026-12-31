@@ -27,8 +27,8 @@ import java.io.IOException
 import java.io.InputStream
 
 /*
- * Ersatz fuer java.util.zip auf iOS: Inflater ueber die zlib des Systems, dazu ZipInputStream und ZipFile fuer
- * Archive mit gespeicherten und mit Deflate gepackten Eintraegen (wie sie Behoerden und Tabellenprogramme liefern).
+ * Substitute for java.util.zip on iOS: Inflater via the system's zlib, plus ZipInputStream and ZipFile for
+ * archives with stored and Deflate-compressed entries (as authorities and spreadsheet programs deliver them).
  */
 
 open class ZipException(message: String? = null) : IOException(message)
@@ -50,7 +50,7 @@ open class ZipEntry(val name: String) {
     }
 }
 
-/** Entpacken mit zlib; nowrap = rohes Deflate ohne zlib-Kopf (wie in ZIP-Archiven). */
+/** Decompress with zlib; nowrap = raw Deflate without zlib header (as in ZIP archives). */
 open class Inflater(nowrap: Boolean = false) {
     private val strom = nativeHeap.alloc<z_stream>()
     private var offen = true
@@ -130,7 +130,7 @@ open class Inflater(nowrap: Boolean = false) {
     }
 }
 
-/** Liest ein ZIP-Archiv Eintrag fuer Eintrag aus dem Speicher (die Quelle wird ganz gelesen). */
+/** Reads a ZIP archive entry by entry from memory (the source is read completely). */
 open class ZipInputStream(quelle: InputStream) : InputStream() {
     private val daten: ByteArray = quelle.use { it.readAllBytes() }
     private var pos = 0
@@ -151,7 +151,7 @@ open class ZipInputStream(quelle: InputStream) : InputStream() {
             val e = ZipEntry(name).also { it.method = methode }
             val bytes: ByteArray
             if (methode == ZipEntry.DEFLATED) {
-                // Mit Datenbeschreibung (Bit 3) steht die Groesse erst hinter den Daten; Deflate kennt sein Ende selbst
+                // With a data descriptor (bit 3) the size only follows after the data; Deflate knows its end itself
                 val inf = Inflater(true)
                 try {
                     inf.setInput(daten, start, if (flags and 8 != 0 || gepackt <= 0) daten.size - start else gepackt)
@@ -178,7 +178,7 @@ open class ZipInputStream(quelle: InputStream) : InputStream() {
             e.compressedSize = gepackt.toLong()
             pos = start + gepackt
             if (flags and 8 != 0) {
-                // Datenbeschreibung mit oder ohne Kennung
+                // Data descriptor with or without signature
                 pos += if (pos + 4 <= daten.size && u32(daten, pos) == 0x08074b50L) 16 else 12
             }
             inhalt = ByteArrayInputStream(bytes)
@@ -192,7 +192,7 @@ open class ZipInputStream(quelle: InputStream) : InputStream() {
     override fun available(): Int = inhalt?.available() ?: 0
 }
 
-/** ZIP-Datei mit Inhaltsverzeichnis; die Datei wird ganz in den Speicher gelesen. */
+/** ZIP file with central directory; the file is read completely into memory. */
 open class ZipFile(datei: File) : Closeable {
     constructor(name: String) : this(File(name))
 
@@ -200,7 +200,7 @@ open class ZipFile(datei: File) : Closeable {
     private val eintraege = LinkedHashMap<String, Pair<ZipEntry, Int>>()
 
     init {
-        // Ende des Inhaltsverzeichnisses von hinten suchen
+        // Search for the end of the central directory from the back
         var e = daten.size - 22
         while (e >= 0 && u32(daten, e) != 0x06054b50L) e--
         if (e < 0) throw ZipException("not a zip file")

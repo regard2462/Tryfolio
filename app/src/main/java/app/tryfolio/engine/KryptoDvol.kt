@@ -8,59 +8,59 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// DVOL (0.88): Volatilitaetsindex der Boerse Deribit fuer Bitcoin und Ether, die aus Optionspreisen abgeleitete erwartete
-// Schwankung der naechsten 30 Tage aufs Jahr gerechnet (in %). Dazu die realisierte Schwankung der letzten 30 Tage aus den
-// Tagesschlusskursen des unbefristeten Kontrakts. Die Bedingungen von Deribit erlauben Marktdaten nur zum persoenlichen
-// Gebrauch: Die App ruft auf dem Geraet ab, zeigt an und speichert nichts (market/KryptoAbrufe.kt, nur Arbeitsspeicher).
+// DVOL (0.88): volatility index of the Deribit exchange for Bitcoin and Ether, the expected fluctuation of the next 30 days
+// derived from option prices, annualised (in %). Plus the realised fluctuation of the last 30 days from the
+// daily closing prices of the perpetual contract. Deribit's terms allow market data only for personal
+// use: the app fetches on the device, displays and stores nothing (market/KryptoAbrufe.kt, memory only).
 object KryptoDvol {
 
     private const val API = "https://www.deribit.com/api/v2/public"
     const val TAGE = 30
     private const val JAHRESTAGE = 365.0
 
-    // DVOL gibt es nur fuer diese beiden Werte
-    fun waehrung(basis: String?): String? = basis?.takeIf { it == "BTC" || it == "ETH" }
+    // DVOL exists only for these two assets
+    fun currencyOf(basis: String?): String? = basis?.takeIf { it == "BTC" || it == "ETH" }
 
-    // Erwartete (DVOL) und realisierte Schwankung in % p. a.; realisiert fehlt bei zu kurzer Kursreihe
+    // Expected (DVOL) and realised fluctuation in % p. a.; realised is missing with too short a price series
     data class Stand(val dvol: Double, val realisiert: Double?)
 
-    fun dvolAdresse(basis: String, von: Long, bis: Long) =
+    fun dvolUrl(basis: String, von: Long, bis: Long) =
         "$API/get_volatility_index_data?currency=$basis&resolution=86400&start_timestamp=$von&end_timestamp=$bis"
 
-    fun kursAdresse(basis: String, von: Long, bis: Long) =
+    fun indexPriceUrl(basis: String, von: Long, bis: Long) =
         "$API/get_tradingview_chart_data?instrument_name=$basis-PERPETUAL&resolution=1D&start_timestamp=$von&end_timestamp=$bis"
 
-    private fun objekt(json: String): JsonObject? = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull()
+    private fun asObject(json: String): JsonObject? = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull()
 
-    private fun zahl(e: kotlinx.serialization.json.JsonElement?): Double? = (e as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun numberFrom(e: kotlinx.serialization.json.JsonElement?): Double? = (e as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    // Tageskerzen [Zeit, Eroeffnung, Hoch, Tief, Schluss] des Index: Schluss je Tag (Zeit in ms), aelteste zuerst
-    fun dvolLesen(json: String): List<Pair<Long, Double>> {
-        val daten = ((objekt(json)?.get("result") as? JsonObject)?.get("data") as? JsonArray).orEmpty()
+    // Daily candles [time, open, high, low, close] of the index: close per day (time in ms), oldest first
+    fun parseDvol(json: String): List<Pair<Long, Double>> {
+        val daten = ((asObject(json)?.get("result") as? JsonObject)?.get("data") as? JsonArray).orEmpty()
         return daten.mapNotNull { e ->
             val k = e as? JsonArray ?: return@mapNotNull null
-            val zeit = zahl(k.getOrNull(0))?.toLong() ?: return@mapNotNull null
-            val schluss = zahl(k.getOrNull(4))?.takeIf { it > 0 } ?: return@mapNotNull null
+            val zeit = numberFrom(k.getOrNull(0))?.toLong() ?: return@mapNotNull null
+            val schluss = numberFrom(k.getOrNull(4))?.takeIf { it > 0 } ?: return@mapNotNull null
             zeit to schluss
         }.sortedBy { it.first }
     }
 
-    // Schlusskurse je Tag (Zeit in ms), aelteste zuerst
-    fun kurseLesen(json: String): List<Pair<Long, Double>> {
-        val r = objekt(json)?.get("result") as? JsonObject ?: return emptyList()
+    // Closing prices per day (time in ms), oldest first
+    fun parseCryptoPrices(json: String): List<Pair<Long, Double>> {
+        val r = asObject(json)?.get("result") as? JsonObject ?: return emptyList()
         val zeiten = (r["ticks"] as? JsonArray).orEmpty()
         val schluss = (r["close"] as? JsonArray).orEmpty()
         if (zeiten.size != schluss.size) return emptyList()
         return zeiten.indices.mapNotNull { i ->
-            val z = zahl(zeiten[i])?.toLong() ?: return@mapNotNull null
-            val k = zahl(schluss[i])?.takeIf { it > 0 } ?: return@mapNotNull null
+            val z = numberFrom(zeiten[i])?.toLong() ?: return@mapNotNull null
+            val k = numberFrom(schluss[i])?.takeIf { it > 0 } ?: return@mapNotNull null
             z to k
         }.sortedBy { it.first }
     }
 
-    // Realisierte Schwankung: Standardabweichung der taeglichen logarithmischen Renditen der letzten tage Tage, aufs Jahr
-    // gerechnet (Wurzel aus 365) in %. Mindestens 20 Renditen, sonst null.
-    fun realisiert(kurse: List<Pair<Long, Double>>, tage: Int = TAGE): Double? {
+    // Realised fluctuation: standard deviation of the daily logarithmic returns of the last tage days, annualised
+    // (square root of 365) in %. At least 20 returns, else null.
+    fun realizedVolatility(kurse: List<Pair<Long, Double>>, tage: Int = TAGE): Double? {
         val k = kurse.takeLast(tage + 1)
         if (k.size < 21) return null
         val r = (1 until k.size).map { ln(k[it].second / k[it - 1].second) }
@@ -69,8 +69,8 @@ object KryptoDvol {
         return sqrt(varianz) * sqrt(JAHRESTAGE) * 100.0
     }
 
-    fun stand(dvol: List<Pair<Long, Double>>, kurse: List<Pair<Long, Double>>): Stand? {
+    fun stateOf(dvol: List<Pair<Long, Double>>, kurse: List<Pair<Long, Double>>): Stand? {
         val d = dvol.lastOrNull()?.second ?: return null
-        return Stand(d, realisiert(kurse))
+        return Stand(d, realizedVolatility(kurse))
     }
 }

@@ -27,31 +27,31 @@ import app.tryfolio.engine.Rollstand
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-// [0.78] Haelt den Rollstand einer rollenden Spalte, die neu aufgebaut wird (Blatt kommt nach einer Aktienseite wieder,
-// Bild des Blatts unter der Seite): Der Stand beim Aufbau ist das Ziel. Bis der Inhalt nachgewachsen ist, stuetzt eine
-// Mindesthoehe den Stand, damit die Rollflaeche ihn nicht kuerzt und nichts springt.
+// [0.78] Keeps the scroll position of a scrolling column that is rebuilt (sheet comes back after a stock page,
+// image of the sheet below the page): the position at setup is the target. Until the content has grown back, a
+// minimum height supports the position so that the scroll area does not shorten it and nothing jumps.
 @Stable
 internal class RollstandHalter(val ziel: Int) {
     var halten by mutableStateOf(ziel > 0)
     var inhalt by mutableIntStateOf(0)
 }
 
-// Steht hinter verticalScroll(scroll): Modifier.verticalScroll(scroll).rollstandHalten(scroll)
-fun Modifier.rollstandHalten(scroll: ScrollState): Modifier = composed {
+// Goes after verticalScroll(scroll): Modifier.verticalScroll(scroll).keepScrollPosition(scroll)
+fun Modifier.keepScrollPosition(scroll: ScrollState): Modifier = composed {
     val halter = remember(scroll) { RollstandHalter(scroll.value) }
     val ersatz = with(LocalDensity.current) { 1000.dp.roundToPx() }
     LaunchedEffect(halter) {
         if (halter.ziel <= 0) return@LaunchedEffect
         var gerollt = false
         withTimeoutOrNull(Rollstand.STUETZE_MS) {
-            snapshotFlow { Rollstand.stuetzeEnde(halter.inhalt, halter.ziel, scroll.viewportSize, scroll.isScrollInProgress) }.first { it }
+            snapshotFlow { Rollstand.shouldPadEnd(halter.inhalt, halter.ziel, scroll.viewportSize, scroll.isScrollInProgress) }.first { it }
         }
         gerollt = scroll.isScrollInProgress
         halter.halten = false
         if (gerollt) return@LaunchedEffect
-        // Inhalt, der erst spaeter lang genug ist: den Stand einmal nachholen, solange die Person nicht selbst rollt
+        // Content that is only long enough later: catch up to the position once, as long as the person is not scrolling themselves
         withTimeoutOrNull(Rollstand.NACHHOLEN_MS) {
-            snapshotFlow { scroll.isScrollInProgress to Rollstand.nachholen(halter.inhalt, halter.ziel, scroll.viewportSize, scroll.value, false) }
+            snapshotFlow { scroll.isScrollInProgress to Rollstand.shouldRestoreScroll(halter.inhalt, halter.ziel, scroll.viewportSize, scroll.value, false) }
                 .first { (rollt, jetzt) -> rollt || jetzt || scroll.value >= halter.ziel }
                 .let { (rollt, jetzt) -> if (!rollt && jetzt) scroll.scrollTo(halter.ziel) }
         }
@@ -59,57 +59,57 @@ fun Modifier.rollstandHalten(scroll: ScrollState): Modifier = composed {
     layout { messbar, grenzen ->
         val p = messbar.measure(grenzen)
         halter.inhalt = p.height
-        layout(p.width, Rollstand.hoehe(p.height, halter.ziel, scroll.viewportSize, ersatz, halter.halten)) { p.place(0, 0) }
+        layout(p.width, Rollstand.heightOf(p.height, halter.ziel, scroll.viewportSize, ersatz, halter.halten)) { p.place(0, 0) }
     }
 }
 
-// Rollende Spalte eines Blatts mit gemerktem und gehaltenem Stand.
+// Scrolling column of a sheet with remembered and held position.
 @Composable
-fun Modifier.rollenMitStand(): Modifier {
+fun Modifier.scrollWithSavedPosition(): Modifier {
     val scroll = rememberScrollState()
-    return this.verticalScroll(scroll).rollstandHalten(scroll)
+    return this.verticalScroll(scroll).keepScrollPosition(scroll)
 }
 
-// Dasselbe fuer Listen aus einzelnen Eintraegen: Fehlen beim Wiederaufbau noch Eintraege, wird der gemerkte Eintrag
-// angefahren, sobald es ihn gibt.
+// The same for lists of individual entries: if entries are still missing on rebuild, the remembered entry is
+// scrolled to as soon as it exists.
 @Composable
-fun RollstandHalten(liste: LazyListState) {
+fun KeepScrollPosition(liste: LazyListState) {
     val ziel = remember(liste) { liste.firstVisibleItemIndex to liste.firstVisibleItemScrollOffset }
     LaunchedEffect(liste) {
         if (ziel.first <= 0 && ziel.second <= 0) return@LaunchedEffect
         withTimeoutOrNull(Rollstand.NACHHOLEN_MS) {
-            val rollt = snapshotFlow { liste.isScrollInProgress to Rollstand.eintragErreichbar(ziel.first, liste.layoutInfo.totalItemsCount) }
+            val rollt = snapshotFlow { liste.isScrollInProgress to Rollstand.isEntryReachable(ziel.first, liste.layoutInfo.totalItemsCount) }
                 .first { it.first || it.second }.first
-            if (Rollstand.listeNachholen(ziel.first, ziel.second, liste.firstVisibleItemIndex, liste.firstVisibleItemScrollOffset, liste.layoutInfo.totalItemsCount, rollt)) {
+            if (Rollstand.shouldRestoreList(ziel.first, ziel.second, liste.firstVisibleItemIndex, liste.firstVisibleItemScrollOffset, liste.layoutInfo.totalItemsCount, rollt)) {
                 liste.scrollToItem(ziel.first, ziel.second)
             }
         }
     }
 }
 
-// Das wiederkehrende Blatt, in dem ein Inhalt liegt (WiederkehrBlatt); null ausserhalb.
+// The returning sheet in which a content lies (ReturnableSheet); null outside.
 val LocalBlattRueck = staticCompositionLocalOf<Wiederkehr?> { null }
 
-// Zustand eines Blatts in einem WiederkehrBlatt: Beim Wiederkommen steht es sofort offen, sonst gleitet es herein.
+// State of a sheet in a ReturnableSheet: on coming back it is open immediately, otherwise it slides in.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun blattZustandHier(): SheetState = blattZustand(LocalBlattRueck.current?.sofort == true)
+fun localSheetState(): SheetState = sheetStateFor(LocalBlattRueck.current?.sofort == true)
 
-// Ein Blatt, aus dem sich ein Wertpapier oder eine Unterseite oeffnen laesst: Vor dem Oeffnen w.verlassen() rufen. Das
-// Blatt schliesst sich dann, wartet unter der Seite und steht nach dem Zurueck wieder da, mit Rollstand, Reiter und
-// aufgeklappten Abschnitten (alles aus rememberSaveable im Blatt). Wird das Blatt wirklich geschlossen, verlaesst der
-// Aufrufer diesen Baustein; der gemerkte Zustand endet damit.
-// Liegt das Blatt selbst in einem wiederkehrenden Blatt (Blatt ueber Blatt), geht und kommt es mit diesem: beide sind
-// eigene Fenster und muessen der Seite weichen. Sein Zustand liegt dann beim aeusseren Blatt; der Aufrufer merkt sich
-// mit rememberSaveable, dass es offen ist.
+// A sheet from which a security or a subpage can be opened: call w.leave() before opening. The
+// sheet then closes, waits below the page and is there again after going back, with scroll position, tab and
+// expanded sections (everything from rememberSaveable in the sheet). If the sheet is really closed, the
+// caller leaves this component; the remembered state ends with it.
+// If the sheet itself lies in a returning sheet (sheet over sheet), it goes and comes with it: both are
+// separate windows and must give way to the page. Its state then lies with the outer sheet; the caller remembers
+// with rememberSaveable that it is open.
 @Composable
-fun WiederkehrBlatt(schluessel: Any, w: Wiederkehr? = null, inhalt: @Composable (Wiederkehr) -> Unit) {
+fun ReturnableSheet(schluessel: Any, w: Wiederkehr? = null, inhalt: @Composable (Wiederkehr) -> Unit) {
     val aussen = LocalBlattRueck.current
     if (w == null && aussen != null) {
         inhalt(aussen)
         return
     }
-    val eigen = w ?: rememberWiederkehr()
+    val eigen = w ?: rememberReturnState()
     val halter = rememberSaveableStateHolder()
     if (!eigen.wartet) halter.SaveableStateProvider(schluessel) {
         CompositionLocalProvider(LocalBlattRueck provides eigen) { inhalt(eigen) }

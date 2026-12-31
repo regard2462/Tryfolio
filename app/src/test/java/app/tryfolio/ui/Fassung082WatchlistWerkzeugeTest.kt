@@ -8,34 +8,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Werkzeuge in der Analyse einer Watchlist als Portfolio.
+// Tools in the analysis of a watchlist as a portfolio.
 class Fassung082WatchlistWerkzeugeTest {
 
     private fun vp(sym: String, qty: Double, preis: Double) =
         ValuedPosition(Position(key = sym, name = sym, symbol = sym, qty = qty, avgPrice = preis, openedAt = 0L), price = preis, prevPrice = preis)
 
-    @Test fun bewertungUndKontoDesGedachtenDepotsTragenDieselbenPositionen() {
-        val d = watchlistDepot("Liste", listOf(vp("A", 10.0, 100.0), vp("B", 4.0, 250.0)))
+    @Test fun valuationAndAccountOfImaginedPortfolioSharePositions() {
+        val d = watchlistPortfolio("Liste", listOf(vp("A", 10.0, 100.0), vp("B", 4.0, 250.0)))
         assertEquals(listOf("A", "B"), d.valuation.positions.map { it.position.symbol })
         assertEquals(d.valuation.positions.map { it.position }, d.account.positions)
         assertEquals(0.0, d.valuation.cash, 0.0)
         assertEquals(2000.0, d.valuation.positions.sumOf { it.value }, 1e-9)
     }
 
-    @Test fun werkzeugeDerPersonenZeilenEnthaltenGewichtungUndDieBisherigen() {
-        val tools = personenZeilen().map { it.third }
+    @Test fun personRowToolsContainWeightingAndExisting() {
+        val tools = personToolRows().map { it.third }
         assertTrue(PortfolioTool.CHECK in tools)
         assertTrue(PortfolioTool.DIVIDENDS in tools || PortfolioTool.WEALTH in tools)
         assertTrue(PortfolioTool.GRENZE in tools)
         assertTrue(PortfolioTool.FAKTOREN in PERSONEN_ERLAUBT)
-        // Nur Werkzeuge, die allein aus Positionen und Werten des fremden Depots rechnen
+        // Only tools that calculate solely from positions and values of the foreign portfolio
         assertTrue(PortfolioTool.ROTATION !in PERSONEN_ERLAUBT)
         assertTrue(PortfolioTool.BACKTEST !in PERSONEN_ERLAUBT)
     }
 
-    // Der Tipp auf ein Werkzeug meldet onWerkzeug. Ohne gemerkten Zustand im Aufrufer blieb er ohne Wirkung.
-    @Test fun dasBlattDerWatchlistAnalyseHaeltReiterUndWerkzeug() {
-        val q = File(DauerregelnHilfe.quellen(), "ui/WatchlistAnalyse.kt").readText()
+    // The tap on a tool reports onWerkzeug. Without remembered state in the caller it had no effect.
+    @Test fun watchlistAnalysisSheetKeepsTabAndTool() {
+        val q = File(DauerregelnHilfe.sourcesOf(), "ui/WatchlistAnalyse.kt").readText()
         assertTrue(q.contains("onWerkzeug = { werkzeug = it }"))
         assertTrue(q.contains("werkzeug = werkzeug"))
         assertTrue(q.contains("LocalFremdesDepot provides depot"))

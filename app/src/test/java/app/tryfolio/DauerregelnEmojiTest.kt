@@ -4,25 +4,25 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregel: Keine Emojis und keine Piktogramm-Zeichen (auch kein Warnzeichen) in Oberflaeche und Texten.
-// Richtung zeigt nur das gezeichnete Dreieck der App, dafuer gibt es Fassung077RichtungsDreieckeTest.
-// Bekannte Stellen stehen in der Basisliste (Regel emoji), neue Stellen sind rot.
+// Standing rule: no emojis and no pictogram characters (no warning sign either) in the UI and texts.
+// Direction is shown only by the app's drawn triangle, for that there is Fassung077RichtungsDreieckeTest.
+// Known places are in the baseline list (rule emoji), new places are red.
 class DauerregelnEmojiTest {
 
     @Test
-    fun keineEmojisInOberflaecheUndTexten() {
-        val funde = DauerregelnHilfe.fundeIn(DauerregelnHilfe.anzeigeLiterale()) { DauerregelnHilfe.hatEmoji(it.text) }
-        DauerregelnHilfe.pruefe("emoji", "Kein Emoji und kein Piktogramm-Zeichen in Oberflaeche oder Texten", funde)
+    fun noEmojisInUiAndTexts() {
+        val funde = DauerregelnHilfe.findingsIn(DauerregelnHilfe.displayLiterals()) { DauerregelnHilfe.hasEmoji(it.text) }
+        DauerregelnHilfe.checkIt("emoji", "Kein Emoji und kein Piktogramm-Zeichen in Oberflaeche oder Texten", funde)
     }
 
     @Test
-    fun suchtestErkenntEmojiAberKeinenNormalenText() {
-        assertTrue(DauerregelnHilfe.hatEmoji("Achtung ⚠"))
-        assertTrue(DauerregelnHilfe.hatEmoji("Hoch 🚀"))
-        assertTrue(DauerregelnHilfe.hatEmoji("⭐"))
-        assertFalse(DauerregelnHilfe.hatEmoji("Preis 10 €  Kürzel • →"))
-        // Literal mit Escape in einem Quelltext wird entschluesselt gefunden, Kommentare nicht
+    fun scannerDetectsEmojiButNotPlainText() {
+        assertTrue(DauerregelnHilfe.hasEmoji("Achtung ⚠"))
+        assertTrue(DauerregelnHilfe.hasEmoji("Hoch 🚀"))
+        assertTrue(DauerregelnHilfe.hasEmoji("⭐"))
+        assertFalse(DauerregelnHilfe.hasEmoji("Preis 10 €  Kürzel • →"))
+        // A literal with an escape in a source file is found decoded, comments are not
         val l = DauerregelnHilfe.lex("// ⚠ Kommentar\nval a = \"\\u26A0 Warnung\"\n", "probe.kt")
-        assertTrue(l.literale.size == 1 && DauerregelnHilfe.hatEmoji(l.literale[0].text))
+        assertTrue(l.literale.size == 1 && DauerregelnHilfe.hasEmoji(l.literale[0].text))
     }
 }

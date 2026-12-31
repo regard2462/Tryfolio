@@ -6,12 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class Fassung0812WikiSpracheTest {
-    @Test fun hinweisNurFuerEnglischenAuszugInDeutscherApp() {
-        assertEquals("Englische Wikipedia", WikiSprache0812Texte.hinweis(true, "en"))
-        assertEquals("Englische Wikipedia", WikiSprache0812Texte.hinweis(true, "EN"))
-        assertNull(WikiSprache0812Texte.hinweis(true, "de"))
-        assertNull(WikiSprache0812Texte.hinweis(true, ""))
-        assertNull(WikiSprache0812Texte.hinweis(true, null))
-        assertNull(WikiSprache0812Texte.hinweis(false, "en"))
+    @Test fun noteOnlyForEnglishExtractInGermanApp() {
+        assertEquals("Englische Wikipedia", WikiSprache0812Texte.noteFor(true, "en"))
+        assertEquals("Englische Wikipedia", WikiSprache0812Texte.noteFor(true, "EN"))
+        assertNull(WikiSprache0812Texte.noteFor(true, "de"))
+        assertNull(WikiSprache0812Texte.noteFor(true, ""))
+        assertNull(WikiSprache0812Texte.noteFor(true, null))
+        assertNull(WikiSprache0812Texte.noteFor(false, "en"))
     }
 }

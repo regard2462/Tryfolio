@@ -1,11 +1,11 @@
-# Portraets der Kongressmitglieder fuer Copytrading, beim Bauen geholt und als Dateien in die App gelegt.
-# Quelle: amtliche, gemeinfreie Portraets des U.S. Government Publishing Office in der Sammlung unitedstates/images
-# (https://unitedstates.github.io/images/congress/225x275/<Bioguide-Kennung>.jpg). Die App ruft diese Adresse nicht ab,
-# sie liest nur die mitgelieferten Dateien (assets/copytrading/kongress/<Kennung>.jpg).
-# Aufruf: python -I kongress_bilder.py <kongress.json> <zielordner> [pause_sekunden]
-# Schon vorhandene Bilder bleiben; Bilder von Kennungen, die nicht mehr in der Liste stehen, werden entfernt (nur bei plausibler Liste).
-# Endet mit Code 3 bei HTTP 403 oder 429. Pillow verkleinert auf 180 Pixel Breite (JPEG, Qualitaet 78).
-# Ausgabe: Zeile "Abrufe unitedstates.github.io: N".
+# Portraits of the members of Congress for copytrading, fetched at build time and put into the app as files.
+# Source: official public domain portraits of the U.S. Government Publishing Office in the unitedstates/images collection
+# (https://unitedstates.github.io/images/congress/225x275/<Bioguide-Kennung>.jpg). The app does not call this address,
+# it only reads the bundled files (assets/copytrading/kongress/<Kennung>.jpg).
+# Invocation: python -I kongress_bilder.py <kongress.json> <target folder> [pause_seconds]
+# Already existing images remain; images of identifiers that are no longer in the list are removed (only with a plausible list).
+# Ends with code 3 on HTTP 403 or 429. Pillow scales down to 180 pixels width (JPEG, quality 78).
+# Output: line "Abrufe unitedstates.github.io: N".
 
 import io
 import json
@@ -79,7 +79,7 @@ def main():
             f.write(verkleinern(daten))
         neu += 1
     weg = 0
-    # Aufraeumen nur bei einer plausiblen Liste (wie die Pruefung der Stufe: mindestens 400 aktuelle Mitglieder)
+    # Clean up only with a plausible list (like the check of the stage: at least 400 current members)
     if len(d.get("aktuell", [])) >= 400:
         for n in os.listdir(ZIEL):
             if n.endswith(".jpg") and n[:-4] not in ids:

@@ -4,7 +4,7 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.FredRegeln
 import app.tryfolio.i18n.I18n
 
-// Quellenangabe je FRED-Reihe, wie FRED sie verlangt, mit Link zur Seite der Reihe (doppelte Reihen einmal).
-internal fun fredQuelle(id: String): QuelleLink = QuelleLink(FredRegeln.zitat(id, I18n.lang == Lang.DE), FredRegeln.serienSeite(id))
+// Source statement per FRED series, as FRED requires it, with link to the series page (duplicate series once).
+internal fun fredSourceLink(id: String): QuelleLink = QuelleLink(FredRegeln.seriesCitation(id, I18n.lang == Lang.DE), FredRegeln.seriesPage(id))
 
-internal fun fredQuellen(ids: Collection<String>): List<QuelleLink> = ids.distinct().map(::fredQuelle)
+internal fun fredSourceLinks(ids: Collection<String>): List<QuelleLink> = ids.distinct().map(::fredSourceLink)

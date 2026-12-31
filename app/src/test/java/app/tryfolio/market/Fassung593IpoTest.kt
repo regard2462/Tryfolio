@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Fassung 5.93: Boersenprospekte und Preisfestsetzungen aus dem Tagesindex der SEC (form.idx).
+// Version 5.93: IPO prospectuses and pricings from the SEC's daily index (form.idx).
 class Fassung593IpoTest {
 
     private val idx = """
@@ -28,17 +28,17 @@ class Fassung593IpoTest {
     """.trimIndent()
 
     @Test
-    fun nurDieFuenfFormtypen() {
-        val e = SecIpo.lesen(idx)
-        // Die doppelte S-1-Zeile fehlt, ebenso 424B3, 4, 8-K, S-1MEF und S-11
+    fun onlyTheFiveFormTypes() {
+        val e = SecIpo.readFrom(idx)
+        // The duplicate S-1 row is missing, as are 424B3, 4, 8-K, S-1MEF and S-11
         assertEquals(6, e.size)
         assertEquals(setOf("S-1", "S-1/A", "F-1", "F-1/A", "424B4"), e.map { it.formular }.toSet())
         assertTrue(e.none { it.datei.endsWith("000035.txt") || it.datei.endsWith("000036.txt") || it.datei.endsWith("000037.txt") || it.datei.endsWith("000038.txt") || it.datei.endsWith("000039.txt") })
     }
 
     @Test
-    fun artZuordnung() {
-        val e = SecIpo.lesen(idx)
+    fun typeAssignment() {
+        val e = SecIpo.readFrom(idx)
         assertEquals(SecIpo.Art.PROSPEKT, e.first { it.formular == "S-1" }.art)
         assertEquals(SecIpo.Art.AENDERUNG, e.first { it.formular == "S-1/A" }.art)
         assertEquals(SecIpo.Art.PROSPEKT, e.first { it.formular == "F-1" }.art)
@@ -47,28 +47,28 @@ class Fassung593IpoTest {
     }
 
     @Test
-    fun nameTagUndLink() {
-        val e = SecIpo.lesen(idx).first { it.formular == "S-1" && it.cik == "1000001" }
+    fun nameDayAndLink() {
+        val e = SecIpo.readFrom(idx).first { it.formular == "S-1" && it.cik == "1000001" }
         assertEquals("BEISPIEL HOLDINGS CORP.", e.name)
         assertEquals("2026-10-27", e.tag)
         assertEquals("https://www.sec.gov/Archives/edgar/data/1000001/0001000001-26-000030.txt", e.link)
     }
 
     @Test
-    fun doppelteZeileNurEinmal() {
-        assertEquals(1, SecIpo.lesen(idx).count { it.datei == "edgar/data/1000001/0001000001-26-000030.txt" })
+    fun duplicateRowOnlyOnce() {
+        assertEquals(1, SecIpo.readFrom(idx).count { it.datei == "edgar/data/1000001/0001000001-26-000030.txt" })
     }
 
     @Test
-    fun neuesterTagZuerst() {
-        val e = SecIpo.lesen(idx)
+    fun newestDayFirst() {
+        val e = SecIpo.readFrom(idx)
         assertEquals("2026-10-26", e.last().tag)
         assertTrue(e.zipWithNext().all { (a, b) -> a.tag >= b.tag })
     }
 
     @Test
-    fun leereUndFehlerseiten() {
-        assertTrue(SecIpo.lesen("").isEmpty())
-        assertTrue(SecIpo.lesen("<html>Not Found</html>").isEmpty())
+    fun emptyAndErrorPages() {
+        assertTrue(SecIpo.readFrom("").isEmpty())
+        assertTrue(SecIpo.readFrom("<html>Not Found</html>").isEmpty())
     }
 }

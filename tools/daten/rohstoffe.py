@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-# Baut die Mengen, Werte und Laenderlisten in daten/welt/rohstoffe.json (und der Kopie in app/src/main/assets/welt).
+# Builds the quantities, values and country lists in daten/welt/rohstoffe.json (and the copy in app/src/main/assets/welt).
 #
-# Quellen (alle frei nutzbar):
-#   - U.S. Geological Survey, Mineral Commodity Summaries 2026 (gemeinfrei): Weltfoerderung je Land, Tabelle "World ... Production
-#     and Reserves" jedes Rohstoffkapitels (pubs.usgs.gov/periodicals/mcs2026/mcs2026-<rohstoff>.pdf)
-#   - World Bank Commodity Price Data "Pink Sheet", Jahresmittel (CC BY 4.0): Preise der Basismetalle, Edelmetalle, Eisenerz, Phosphat
-#   - USGS MCS 2026, Abschnitt "Salient Statistics", Zeile Price: Preise der uebrigen Metalle (Werte unten in PREISE)
-#   - World Nuclear Association, World Uranium Mining Production (Seite als HTML gespeichert): Uran je Land und je Unternehmen
-#   - U.S. Energy Information Administration, Uranium Marketing Annual Report 2024 (gemeinfrei): Uranpreis
+# Sources (all freely usable):
+#   - U.S. Geological Survey, Mineral Commodity Summaries 2026 (public domain): world production per country, table "World ... Production
+#     and Reserves" of each commodity chapter (pubs.usgs.gov/periodicals/mcs2026/mcs2026-<rohstoff>.pdf)
+#   - World Bank Commodity Price Data "Pink Sheet", annual averages (CC BY 4.0): prices of base metals, precious metals, iron ore, phosphate
+#   - USGS MCS 2026, section "Salient Statistics", row Price: prices of the other metals (values below in PREISE)
+#   - World Nuclear Association, World Uranium Mining Production (page saved as HTML): uranium per country and per company
+#   - U.S. Energy Information Administration, Uranium Marketing Annual Report 2024 (public domain): uranium price
 #
-# Aufruf (PyMuPDF wird zum Lesen der PDF-Tabellen gebraucht: pip install pymupdf):
-#   python tools/daten/rohstoffe.py bauen --mcs=<Ordner mit mcs2026-*.pdf> --preise=<CMO-Historical-Data-Annual.xlsx> --wna=<wna.html>
-#   python tools/daten/rohstoffe.py zeigen --mcs=<Ordner>        Tabelle je Rohstoff ausgeben, nichts schreiben
+# Invocation (PyMuPDF is needed to read the PDF tables: pip install pymupdf):
+#   python tools/daten/rohstoffe.py bauen --mcs=<folder with mcs2026-*.pdf> --preise=<CMO-Historical-Data-Annual.xlsx> --wna=<wna.html>
+#   python tools/daten/rohstoffe.py zeigen --mcs=<Ordner>        print table per commodity, write nothing
 #
-# Regeln: Menge je Land aus der USGS-Tabelle (Spalte des Jahres JAHR). Steht dort "Other countries", wird der Wert als Rest
-# uebernommen, sonst ist der Rest die Differenz zur gerundeten Weltsumme (nie negativ). Die Weltmenge ist immer die Summe
-# der Laender plus Rest. Laender mit "W" (zurueckgehalten) oder "NA" fallen in den Rest. Wert = Menge x Preis (US-Dollar).
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Rules: quantity per country from the USGS table (column of the year JAHR). If it contains "Other countries", the value is
+# taken over as the remainder, otherwise the remainder is the difference to the rounded world total (never negative). The world quantity is always the sum
+# of the countries plus remainder. Countries with "W" (withheld) or "NA" fall into the remainder. Value = quantity x price (US dollars).
+# Then: python tools/daten/manifest.py bauen --signieren
 
 import json
 import os
@@ -34,7 +34,7 @@ PREIS_QUELLEN = {
     "eia": "U.S. Energy Information Administration, Uranium Marketing Annual Report 2024",
 }
 
-# BPL = Tricalciumphosphat Ca3(PO4)2, je Formeleinheit ein P2O5; Gestein mit 70 % BPL hat 32,03 % P2O5 (wie der Weltbankpreis)
+# BPL = tricalcium phosphate Ca3(PO4)2, one P2O5 per formula unit; rock with 70 % BPL has 32.03 % P2O5 (like the World Bank price)
 AG = {"P": 30.974, "O": 15.999, "Ca": 40.078}
 P2O5_JE_BPL = (2 * AG["P"] + 5 * AG["O"]) / (3 * AG["Ca"] + 2 * (AG["P"] + 4 * AG["O"]))
 P2O5_JE_GESTEIN = 0.70 * P2O5_JE_BPL
@@ -54,7 +54,7 @@ SONDER = {"�", "--", "-", "W", "NA", "XX", "—", "–"}
 
 
 def zeilen(pdf, klein=8.0):
-    # Zeilen je Seite aus Textstuecken; Hochzahlen (Schrift kleiner als klein) entfallen
+    # Lines per page from text pieces; superscripts (font smaller than klein) are dropped
     import fitz
     d = fitz.open(pdf)
     out = []
@@ -87,7 +87,7 @@ def zeilen(pdf, klein=8.0):
 
 
 def tabelle(pdf):
-    # Zeilen der Weltfoerdertabelle: [(Name, [Zahlen oder None je Spalte])], None fuer "--" (null) als 0.0, "W"/"NA" als None
+    # Rows of the world production table: [(name, [numbers or None per column])], None for "--" (null) as 0.0, "W"/"NA" as None
     zs = zeilen(pdf)
     start = None
     for i, (pn, y, r) in enumerate(zs):
@@ -131,7 +131,7 @@ def tabelle(pdf):
     return rows
 
 
-# ---------------------------------------------------------------------------------------------------------------- Laender
+# ---------------------------------------------------------------------------------------------------------------- Countries
 ALIAS = {
     "Burma": "MM", "Congo (Kinshasa)": "CD", "Congo (Brazzaville)": "CG", "Korea, North": "KP", "Korea, Republic of": "KR",
     "Russia": "RU", "Vietnam": "VN", "Turkey": "TR", "Iran": "IR", "Laos": "LA", "Syria": "SY", "Bolivia": "BO",
@@ -154,7 +154,7 @@ _NAMEN = None
 
 
 def namen():
-    # Englische Ländernamen der App (globus/laender.json) -> alpha-2
+    # English country names of the app (globus/laender.json) -> alpha-2
     global _NAMEN
     if _NAMEN is None:
         with open(os.path.join(repo(), "app", "src", "main", "assets", "globus", "laender.json"), encoding="utf-8") as f:
@@ -173,7 +173,7 @@ def land(name):
         return ALIAS[n]
     if n in namen():
         return namen()[n]
-    # Hochzahl-Buchstabe e am Ende (Russiae, Japane)
+    # Superscript letter e at the end (Russiae, Japane)
     if n.endswith("e") and n[:-1] in ALIAS:
         return ALIAS[n[:-1]]
     if n.endswith("e") and n[:-1] in namen():
@@ -181,9 +181,9 @@ def land(name):
     return None
 
 
-# ---------------------------------------------------------------------------------------------------------------- Rohstoffe
-# id: (Datei, Spalten der Menge (Index in der Zeile, werden addiert), Faktor zur Basiseinheit, Basiseinheit)
-# Basiseinheit t, kg (Edelmetalle, Gallium) oder m3 (Helium)
+# ---------------------------------------------------------------------------------------------------------------- Commodities
+# id: (file, columns of the quantity (index in the row, are added), factor to the base unit, base unit)
+# Base unit t, kg (precious metals, gallium) or m3 (helium)
 SPEZ = {
     "LITHIUM": ("lithium", [0], 1.0, "t"),
     "KOBALT": ("cobalt", [0], 1.0, "t"),
@@ -212,7 +212,7 @@ SPEZ = {
     "PLATIN": ("platinum-group", [2], 1.0, "kg"),
 }
 
-# Preise des Jahres JAHR in US-Dollar je Basiseinheit. Pink Sheet: Spaltenname, Umrechnung auf Tonne oder Kilogramm.
+# Prices of the year JAHR in US dollars per base unit. Pink Sheet: column name, conversion to tonne or kilogram.
 PINK = {
     "KUPFER": ("Copper ($/mt)", 1.0),
     "NICKEL": ("Nickel ($/mt)", 1.0),
@@ -226,11 +226,11 @@ PINK = {
     "PLATIN": ("Platinum ($/troy oz)", OZ_JE_KG),
 }
 
-# USGS MCS 2026, Salient Statistics, Preise 2024 (Wert, Umrechnung auf Basiseinheit)
-# Lithium: Carbonat 11.800 $/t, Li2CO3 enthaelt 18,8 % Lithium. Kobalt: LME cash 11,84 $/lb. Antimon: 10,24 $/lb. Vanadium: V2O5 5,44 $/lb,
-# V2O5 enthaelt 56,02 % Vanadium. Wolfram: 252 $ je mtu WO3 (1 t Wolfram = 126,1 mtu WO3). Mangan: 5,53 $ je dmtu Mangan (100 dmtu je t).
-# Titan: Schwamm 13,30 $/kg. Niob: Ferroniob 26 $/kg Rohgewicht, 65 % Niob. Tantal: Tantalit 167 $/kg Ta2O5, Ta2O5 enthaelt 81,9 % Tantal.
-# Gallium: 439 $/kg (Einfuhrwert).
+# USGS MCS 2026, Salient Statistics, 2024 prices (value, conversion to base unit)
+# Lithium: carbonate 11,800 $/t, Li2CO3 contains 18.8 % lithium. Cobalt: LME cash 11.84 $/lb. Antimony: 10.24 $/lb. Vanadium: V2O5 5.44 $/lb,
+# V2O5 contains 56.02 % vanadium. Tungsten: 252 $ per mtu WO3 (1 t tungsten = 126.1 mtu WO3). Manganese: 5.53 $ per dmtu manganese (100 dmtu per t).
+# Titanium: sponge 13.30 $/kg. Niobium: ferroniobium 26 $/kg gross weight, 65 % niobium. Tantalum: tantalite 167 $/kg Ta2O5, Ta2O5 contains 81.9 % tantalum.
+# Gallium: 439 $/kg (import value).
 PREISE = {
     "LITHIUM": (11800.0 / 0.18786, "usgs"),
     "KOBALT": (11.84 * LB_JE_T, "usgs"),
@@ -243,13 +243,13 @@ PREISE = {
     "TANTAL": (167.0 / 0.8190 * 1000.0, "usgs"),
     "GALLIUM": (439.0, "usgs"),
 }
-# Silizium: Ferrosilizium 75 % (131,96 US-Cent/lb Silizium) und Siliziummetall (170,34 US-Cent/lb), gewichtet nach den Weltmengen beider Formen
+# Silicon: ferrosilicon 75 % (131.96 US cents/lb silicon) and silicon metal (170.34 US cents/lb), weighted by the world quantities of both forms
 SILIZIUM_PREIS = (131.96 * 22.0462262, 170.34 * 22.0462262)
 
-# Uran: EIA, gewichteter Durchschnittspreis der Lieferungen 2024, 52,71 $/lb U3O8; 1 t U = 1,17924 t U3O8
+# Uranium: EIA, weighted average price of 2024 deliveries, 52.71 $/lb U3O8; 1 t U = 1.17924 t U3O8
 URAN_PREIS = 52.71 * LB_JE_T * 1.17924
 
-# Unternehmen und ihre Kuerzel (Katalog) zur Urangewinnung laut WNA (Tabelle "Uranium production by company 2024")
+# Companies and their tickers (catalog) for uranium production according to WNA (table "Uranium production by company 2024")
 URAN_FIRMEN = {
     "Kazatomprom": ["KAP.L", "KAP.IL", "KAZ.IL"],
     "Cameco": ["CCJ", "CCO.TO"],
@@ -286,7 +286,7 @@ def mcs_laender(pdf, spalten, faktor):
     else:
         wsum = sum(v or 0.0 for v in (welt or [])) * faktor
         rest = max(0.0, wsum - summe)
-        # Was die Rundung der Weltsumme allein erklaert, ist kein Rest
+        # What is explained by the rounding of the world total alone is not a remainder
         if rest < 0.005 * max(wsum, 1.0):
             rest = 0.0
     laender.sort(key=lambda x: -x[1])
@@ -294,7 +294,7 @@ def mcs_laender(pdf, spalten, faktor):
 
 
 def gallium(pdf):
-    # Tabelle "World Low-Purity Production and Production Capacity": Primaerproduktion 2024 in kg
+    # Table "World Low-Purity Production and Production Capacity": primary production 2024 in kg
     return mcs_laender(pdf, [0], 1.0)
 
 
@@ -334,7 +334,7 @@ def pink(pfad):
         if any(isinstance(v, str) and v.startswith("Copper") for v in cs.values()) and any(isinstance(v, str) and v.startswith("Crude oil") for v in cs.values()):
             kopf = {v: k for k, v in cs.items() if isinstance(v, str)}
             break
-    # Die Zeile darunter nennt die Einheit: Spaltenname = Titel plus Einheit ("Copper ($/mt)")
+    # The row below names the unit: column name = title plus unit ("Copper ($/mt)")
     einheiten = zeilen_[r + 1]
     ergebnis = {}
     for titel, col in kopf.items():
@@ -347,7 +347,7 @@ def pink(pfad):
 
 
 def wna(pfad):
-    # Tabelle "Production from mines (tonnes U)": Land -> Menge 2024; Zeile "Others" ist der Rest
+    # Table "Production from mines (tonnes U)": country -> quantity 2024; row "Others" is the remainder
     import html
     t = open(pfad, encoding="utf-8", errors="replace").read()
     t = re.sub(r"(?s)<(script|style).*?</\1>", " ", t)
@@ -388,20 +388,20 @@ def wna_firmen(pfad):
 
 
 # ---------------------------------------------------------------------------------------------------------------- MYB
-# USGS Minerals Yearbook 2024, Volume III (gemeinfrei, CC0 1.0): Tabelle "Production" (2024MYBv3_Production_table.csv), Laender 2020 bis 2024.
-# Je Rohstoff und Land gilt Jahr JAHR; ist der Wert dort nicht lesbar (-999, leer), gilt das juengste Jahr davor mit Wert (die Zeile
-# steht dann im Bericht mit "Jahr"). Das Jahrbuch fuehrt 168 Laender, die Vereinigten Staaten gehoeren nicht dazu: fuer Laender ohne
-# nutzbare Jahrbuchzeile bleibt der bisherige Wert (USGS MCS 2026, bei Uran WNA).
-# Stufe je Rohstoff: Bergwerksfoerderung (Level 3 "Mine") im Inhalt des Metalls oder Oxids, auf das sich der Preis bezieht. Ohne
-# Inhaltsangabe (nur Rohgewicht) gibt es keine Umrechnung; solche Zeilen zaehlen nicht. Sind je Land Konzentrat, Loesungsgewinnung
-# und Erz getrennt gefuehrt, gelten Konzentrat und Loesungsgewinnung zusammen, Erz nur ohne beide (Erz ist dann dasselbe Metall vor
-# der Aufbereitung). Weitere Formen (Seifen, Laterit, Pyrochlor, Columbit) sind eigene Zeilen und werden addiert.
-# id: (Level 2, erlaubte Level 3, Level 4 (None: beliebig), Level 5 als Regex (None: beliebig), Commodity Unit, Basiseinheit,
-#      Faktor auf die Bezugsgroesse des Preises, Erz nur ohne Konzentrat)
-#   Eisenerz: Fe-Inhalt, Erz mit 62 % Fe (wie der Eisenerzpreis); Phosphat: P2O5-Inhalt, Gestein mit 70 % BPL (32,03 % P2O5, wie der
-#   Weltbankpreis); Aluminium: Huettenaluminium (Primaer); Titan: Schwamm; Gallium und Germanium in kg.
-# Nicht aus dem Jahrbuch (bleiben USGS MCS 2026, Feld mq "mcs"): Lithium (Spodumen, Sole und Carbonat in Rohgewicht, nur 3 Laender mit
-# Li-Inhalt) und Silizium (Jahrbuch nur Metall, nicht Ferrosilizium).
+# USGS Minerals Yearbook 2024, Volume III (public domain, CC0 1.0): table "Production" (2024MYBv3_Production_table.csv), countries 2020 to 2024.
+# Per commodity and country the year JAHR applies; if the value there is not readable (-999, empty), the latest previous year with a value applies (the row
+# then appears in the report with "Jahr"). The yearbook covers 168 countries, the United States are not among them: for countries without a
+# usable yearbook row, the previous value remains (USGS MCS 2026, for uranium WNA).
+# Level per commodity: mine production (Level 3 "Mine") in the content of the metal or oxide to which the price refers. Without
+# a content figure (gross weight only) there is no conversion; such rows do not count. If concentrate, solution mining
+# and ore are listed separately per country, concentrate and solution mining apply together, ore only without both (ore is then the same metal before
+# processing). Further forms (placers, laterite, pyrochlore, columbite) are separate rows and are added.
+# id: (Level 2, allowed Level 3, Level 4 (None: any), Level 5 as regex (None: any), Commodity Unit, base unit,
+#      factor to the reference unit of the price, ore only without concentrate)
+#   Iron ore: Fe content, ore with 62 % Fe (like the iron ore price); phosphate: P2O5 content, rock with 70 % BPL (32.03 % P2O5, like the
+#   World Bank price); aluminum: smelter aluminum (primary); titanium: sponge; gallium and germanium in kg.
+# Not from the yearbook (remain USGS MCS 2026, field mq "mcs"): lithium (spodumene, brine and carbonate in gross weight, only 3 countries with
+# Li content) and silicon (yearbook only metal, not ferrosilicon).
 MYB_SPEZ = {
     "KOBALT": ("Cobalt", {"Mine"}, None, None, "Co content", "t", 1.0, True),
     "SELTENE_ERDEN": ("Rare earths", {"Mine"}, None, None, "Oxide content", "t", 1.0, False),
@@ -468,7 +468,7 @@ def myb_wert(z):
 
 
 def myb_rohstoff(zeilen_, spez, jahr=JAHR):
-    # -> ({alpha-2: Menge in Basiseinheit}, [(alpha-2, Hinweis)]); Menge je Land: Summe der gewaehlten Zeilen
+    # -> ({alpha-2: quantity in base unit}, [(alpha-2, note)]); quantity per country: sum of the selected rows
     l2, l3, l4, l5, cu, basis, faktor, erz_alt = spez
     rx = re.compile(l5) if l5 else None
     je_land = {}
@@ -486,8 +486,8 @@ def myb_rohstoff(zeilen_, spez, jahr=JAHR):
     for c, reihen in je_land.items():
         if erz_alt and any(k[2] != "Ore" for k in reihen):
             reihen = {k: v for k, v in reihen.items() if k[2] != "Ore"}
-        # Jahr JAHR gilt, solange eine der gewaehlten Zeilen dort einen Wert hat (Zeilen ohne Wert zaehlen dann nicht); nur wenn keine
-        # Zeile im Jahr JAHR lesbar ist, gilt je Zeile das juengste Jahr davor mit Wert
+        # Year JAHR applies as long as one of the selected rows has a value there (rows without a value then do not count); only if no
+        # row is readable in year JAHR does the latest previous year with a value apply per row
         def lesbar(y, jahre_):
             return y in jahre_ and myb_wert(jahre_[y][0]) is not None
         summe = 0.0
@@ -512,7 +512,7 @@ def myb_rohstoff(zeilen_, spez, jahr=JAHR):
 
 
 def myb_anwenden(d, ordner, bericht):
-    # Ersetzt Menge, Laenderliste, Rest und Anteile der Rohstoffe, die das Jahrbuch fuehrt; Preise und Unternehmensmengen bleiben
+    # Replaces quantity, country list, remainder and shares of the commodities the yearbook covers; prices and company quantities remain
     zeilen_ = myb_zeilen(ordner)
     gueltig = set(namen().values()) | {"GL", "XK", "TL"}
     for r in d["rohstoffe"]:
@@ -591,8 +591,8 @@ def bauen(mcs, preise, wnadatei, schreiben):
                 continue
             laender, rest = res
             if rid == "GALLIUM":
-                # Die Zahlen der Tabelle stehen versetzt zu den Namen (Japan ohne Wert); Primaerproduktion 2024 in kg: China 839.000,
-                # Russland 3.000, uebrige Laender 6.000 (Summe 848.000 wie die Weltsumme)
+                # The numbers of the table are offset from the names (Japan without a value); primary production 2024 in kg: China 839,000,
+                # Russia 3,000, other countries 6,000 (total 848,000 like the world total)
                 laender, rest = [["CN", 839000.0], ["RU", 3000.0]], 6000.0
             quelle = "USGS MCS 2026"
             preis = None
@@ -605,7 +605,7 @@ def bauen(mcs, preise, wnadatei, schreiben):
             elif rid in PREISE:
                 preis = PREISE[rid]
             elif rid == "SILIZIUM":
-                # gewichtet nach Ferrosilizium (Spalte 0) und Siliziummetall (Spalte 2)
+                # weighted by ferrosilicon (column 0) and silicon metal (column 2)
                 rows = tabelle(pdf)
                 welt = [w for n, w in rows if n.startswith("World total")][0]
                 a, b = welt[0] * 1000.0, welt[2] * 1000.0
@@ -624,7 +624,7 @@ def bauen(mcs, preise, wnadatei, schreiben):
             r["pr"] = round(preis[0], 4)
             r["pj"] = JAHR
             r["pq"] = preis[1]
-        # Anteile (Prozent, ganz) aus den Mengen; Rohstoffe ohne veroeffentlichte Anteile (p = 0) behalten sie nicht
+        # Shares (percent, whole) from the quantities; commodities without published shares (p = 0) do not get them
         if welt_m > 0:
             neu = [{"c": c, "p": int(round(m / welt_m * 100))} for c, m in laender[:5] if round(m / welt_m * 100) >= 1]
             if neu:
@@ -657,7 +657,7 @@ def speichern(d, bericht, schreiben):
 
 
 def nur_myb(ordner, schreiben):
-    # Jahrbuch auf den vorhandenen Stand der Datei anwenden (Preise, Firmenmengen und Rohstoffe ohne Jahrbuch bleiben)
+    # Apply the yearbook to the existing state of the file (prices, company quantities and commodities without yearbook remain)
     with open(os.path.join(repo(), "daten", "welt", "rohstoffe.json"), encoding="utf-8") as f:
         d = json.load(f)
     bericht = []

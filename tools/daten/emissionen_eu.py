@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-# Direkte Emissionen je börsennotierter Firma aus dem EU-Emissionshandel (EU ETS), Ergebnis ist die Datei
+# Direct emissions per listed company from the EU Emissions Trading System (EU ETS), the result is the file
 # app/src/main/assets/firmen/emissionen-eu.json.
 #
 #   python tools/daten/emissionen_eu.py [ziel.json] [arbeitsordner]
 #
-# Quelle ist das Unionsregister der Europaeischen Kommission (climate.ec.europa.eu, ohne Konto, ohne Schluessel):
-#   - verified_emissions_JJJJ_en.xlsx: geprueften Emissionen je Anlage, Flugbetreiber und Reederei seit 2008
-#   - policy_ets_registry_operators_ets_en.xlsx: Kontoinhaber (Betreiber) je Anlage
-# Wiederverwendung nach Beschluss 2011/833/EU und CC BY 4.0 (https://commission.europa.eu/legal-notice_en).
-# Die Rohdateien landen im Arbeitsordner (Standard: temporaer) und werden nicht eingecheckt.
+# The source is the Union Registry of the European Commission (climate.ec.europa.eu, without account, without key):
+#   - verified_emissions_JJJJ_en.xlsx: verified emissions per installation, aircraft operator and shipping company since 2008
+#   - policy_ets_registry_operators_ets_en.xlsx: account holder (operator) per installation
+# Reuse according to Decision 2011/833/EU and CC BY 4.0 (https://commission.europa.eu/legal-notice_en).
+# The raw files end up in the working folder (default: temporary) and are not checked in.
 #
-# Der Betreiber ist nicht der Eigentuemer: Anlagen werden einer Firma zugeordnet, wenn der Name des Betreibers mit dem
-# Namen der Firma im Katalog der App beginnt (Toechter wie "RWE Power AG", "Holcim (Deutschland) GmbH"). Eigentumsanteile
-# kennt das Register nicht, eine Anlage zaehlt voll. Zuordnung nur bei eindeutigem Treffer. Grossbritannien (UK ETS seit
-# 2021) bleibt draussen, damit die Reihe ein einheitliches Gebiet zeigt.
+# The operator is not the owner: installations are assigned to a company if the name of the operator starts with the
+# name of the company in the app's catalog (subsidiaries such as "RWE Power AG", "Holcim (Deutschland) GmbH"). The registry
+# does not know ownership shares, an installation counts fully. Assignment only with an unambiguous match. Great Britain (UK ETS since
+# 2021) is left out so that the series shows a uniform area.
 #
-# Das Register nennt keinen Standort der Anlage (die Kontaktadresse ist der Sitz des Betreibers), deshalb bleibt der Ort leer;
-# der Name der Anlage steht meist mit dem Ort im Register.
+# The registry names no location of the installation (the contact address is the operator's seat), therefore the city stays empty;
+# the name of the installation in the registry usually includes the place.
 #
-# Datei: {format, gebiet: "EU", stand, jahr0, jahre, firmen: [{y: [Kuerzel im Katalog], n: Name, e: [t je Jahr ab jahr0],
-#         z: [Zahl der Anlagen je Jahr], s: [[Anlage, Land, Ort, t im letzten Jahr, t im Vorjahr, t im Jahr davor], ...]}]}
+# File: {format, gebiet: "EU", stand, jahr0, jahre, firmen: [{y: [ticker in the catalog], n: name, e: [t per year from jahr0],
+#         z: [number of installations per year], s: [[installation, country, city, t in the last year, t previous year, t year before], ...]}]}
 import datetime
 import json
 import os
@@ -35,20 +35,20 @@ import zipfile
 SEITE = "https://climate.ec.europa.eu/eu-action/eu-emissions-trading-system-eu-ets/union-registry_en"
 KENNUNG = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
 JAHRE = 10
-# Unter dieser Jahressumme (Tonnen CO2e) fliegt eine Firma aus der Datei (wie bei den US-Anlagen)
+# Below this annual total (tonnes CO2e) a company is dropped from the file (as for the US facilities)
 MINDEST = 25000
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
-# Rechtsformen und Zusaetze am Ende des Katalognamens
+# Legal forms and suffixes at the end of the catalog name
 FORMEN = {
     "THE", "GROUP", "COMPANY", "COMPANIES", "CO", "CORP", "CORPORATION", "INC", "INCORPORATED", "LLC", "LP", "LTD", "LIMITED",
     "PLC", "HOLDINGS", "HOLDING", "SA", "NV", "AG", "SE", "NA", "AB", "ASA", "OYJ", "SPA", "SAB", "BV", "GMBH", "KG", "KGAA",
     "AKTIENGESELLSCHAFT", "SAS", "SARL", "DAC", "AS", "OY",
 }
 
-# Kurze Einzelwort-Marken (bis sechs Buchstaben), deren Betreiber in anderen Laendern unter dem Markennamen firmieren (BASF
-# Antwerpen). Alle anderen kurzen Einzelwoerter zaehlen nur im Land der Firma, damit "Orion Engineered Carbons" nicht auf
-# Orion (Finnland) und "Roehm GmbH" nicht auf Rohm (Japan) faellt. Laengere Einzelwoerter gelten ueberall.
+# Short single-word brands (up to six letters) whose operators in other countries trade under the brand name (BASF
+# Antwerpen). All other short single words count only in the country of the company, so that "Orion Engineered Carbons" does not
+# fall to Orion (Finland) and "Roehm GmbH" not to Rohm (Japan). Longer single words apply everywhere.
 WELT = {
     "BASF", "SHELL", "HOLCIM", "ARCELORMITTAL", "LINDE", "YARA", "ENEL", "ENGIE", "ENI", "DOW", "REPSOL", "OMV", "BP", "EON",
     "RWE", "NESTE", "UPM", "IBERDROLA", "SIEMENS", "BAYER", "DSM", "LUFTHANSA", "RYANAIR", "EASYJET", "AIRBUS", "BOREALIS",
@@ -57,7 +57,7 @@ WELT = {
     "EDP", "VATTENFALL", "UNIPER", "ORSTED", "VERBUND", "FORTUM", "ELECTRABEL", "LAFARGE", "CEMEX", "BUZZI", "SIKA",
 }
 
-# Weitere Namen, unter denen Betreiber in den Registern auftreten (Kuerzel im Katalog -> Namen)
+# Further names under which operators appear in the registries (ticker in the catalog -> names)
 ANDERE = {
     "LHA.DE": ["Deutsche Lufthansa"],
     "TTE.PA": ["Total", "Total Energies"],
@@ -75,12 +75,12 @@ ANDERE = {
     "NHY.OL": ["Hydro Aluminium", "Hydro Aluminum"],
 }
 
-# Marken, die zwar im Katalog stehen, deren Namen aber als Betreiber zu allgemein sind (Ergebnis der Stichprobe)
+# Brands that are in the catalog but whose names are too generic as operators (result of the spot check)
 SPERRE = {"NEXT", "SEA", "BLOCK", "SAGE", "ORION", "BALL", "VISA", "FLEX", "ARM", "TOTO", "SHARP", "CANON", "ISS", "FORD", "HERA", "NEL", "HELLA", "MASCO", "ACCOR"}
 
 
-# Namen, die als Anfang eines Betreibers nichts belegen (Continental Resources, Olympus Energy, Douglas County). Nur der
-# volle Name samt Rechtsform zaehlt, nicht der Name mit beliebigem Zusatz.
+# Names that prove nothing as the beginning of an operator name (Continental Resources, Olympus Energy, Douglas County). Only the
+# full name including legal form counts, not the name with any suffix.
 GENERISCH = {"CONTINENTAL", "OLYMPUS", "DOUGLAS", "LUCID", "COMPASS", "COOPER", "SOUTHERN", "CORNING", "UNITED", "AMERICAN", "NATIONAL", "GENERAL", "FIRST", "PACIFIC", "ATLANTIC", "CENTRAL", "WESTERN", "NORTHERN", "EASTERN", "ENERGY", "STANDARD", "UNIVERSAL", "GLOBAL", "ROYAL", "OLD DOMINION", "BROOKFIELD"}
 
 
@@ -96,7 +96,7 @@ def holen(url):
 
 
 def quellen(ordner):
-    # Neueste Datei der geprueften Emissionen und die Betreiberliste von der Seite des Unionsregisters
+    # Latest file of verified emissions and the operator list from the page of the Union Registry
     html = holen(SEITE).decode("utf-8", "replace")
     links = re.findall(r'href="(/document/download/[^"]*filename=([^"]*))"', html)
     ver = sorted(((int(re.search(r"verified_emissions_(\d{4})", f).group(1)), l) for l, f in links if re.search(r"verified_emissions_\d{4}", f)))
@@ -115,7 +115,7 @@ def quellen(ordner):
 
 
 def blatt_zeilen(pfad, blatt):
-    # Zeilen eines Tabellenblatts (Name des Blatts, Kleinschreibung egal) als {Spalte: Text}; nur Standardbibliothek
+    # Rows of a worksheet (name of the sheet, case-insensitive) as {column: text}; standard library only
     z = zipfile.ZipFile(pfad)
     ss = []
     if "xl/sharedStrings.xml" in z.namelist():
@@ -170,7 +170,7 @@ def stamm(name):
 
 
 def katalog(pfad):
-    # Stamm (Wortliste) -> {Kuerzel, Name, Land}; gleiche Staemme mehrerer Zeilen (Aktiengattungen) bleiben beisammen
+    # Stem (word list) -> {ticker, name, country}; identical stems of several rows (share classes) stay together
     k = json.load(open(pfad, encoding="utf-8"))
     aus = {}
     for a in k["aktien"]:
@@ -182,7 +182,7 @@ def katalog(pfad):
             w = worte(n)
             if len(w) > 1 and w[0] == "THE":
                 w = w[1:]
-            # Ein Name, von dem Zusaetze wie "Company" oder "Group" abgetragen wurden, gilt nur als Ganzes
+            # A name from which suffixes such as "Company" or "Group" were stripped only counts as a whole
             tol = len(w) == len(st) and " ".join(st) not in GENERISCH
             e = aus.setdefault(st, {"y": [], "n": a["n"], "c": a.get("c", ""), "tol": tol})
             if a["s"] not in e["y"]:
@@ -191,7 +191,7 @@ def katalog(pfad):
 
 
 def praefixe(kat):
-    # Alle echten Anfaenge laengerer Katalogstaemme (Siemens vor Siemens Energy)
+    # All proper beginnings of longer catalog stems (Siemens before Siemens Energy)
     tabelle = {}
     for st in kat:
         for m in range(1, len(st)):
@@ -200,8 +200,8 @@ def praefixe(kat):
 
 
 def zuordnen(holder, land, kat, tabelle):
-    # Katalogeintrag zum Namen des Betreibers oder None. Das laengste passende Stammwort gewinnt. Ein Stamm, der Anfang eines
-    # laengeren Katalogstamms ist (Siemens, Siemens Energy), zaehlt nur bei Namen ohne weiteren Zusatz.
+    # Catalog entry for the operator's name or None. The longest matching stem word wins. A stem that is the beginning of a
+    # longer catalog stem (Siemens, Siemens Energy) counts only for names without further suffix.
     w = worte(holder)
     if len(w) > 1 and w[0] == "THE":
         w = w[1:]
@@ -213,7 +213,7 @@ def zuordnen(holder, land, kat, tabelle):
             continue
         rest = w[n:]
         nur_formen = all(x in FORMEN or x in ZUSATZ_LAND for x in rest)
-        if not nur_formen and (tabelle.get(st) or not e["tol"]):  # Anfang eines laengeren Katalogstamms
+        if not nur_formen and (tabelle.get(st) or not e["tol"]):  # Beginning of a longer catalog stem
             continue
         if n == 1 and len(st[0]) < 7 and st[0] not in WELT and land != e["c"]:
             continue
@@ -222,7 +222,7 @@ def zuordnen(holder, land, kat, tabelle):
     return best
 
 
-# Laender- und Ortszusaetze, die keinen eigenen Unternehmensnamen bilden
+# Country and place suffixes that do not form a company name of their own
 ZUSATZ_LAND = {
     "DEUTSCHLAND", "GERMANY", "OSTERREICH", "AUSTRIA", "NEDERLAND", "NETHERLANDS", "BELGIUM", "BELGIE", "BELGIQUE", "FRANCE", "ITALIA",
     "ITALY", "ESPANA", "SPAIN", "POLSKA", "POLAND", "SVERIGE", "SWEDEN", "SUOMI", "FINLAND", "DANMARK", "DENMARK", "NORGE", "NORWAY",

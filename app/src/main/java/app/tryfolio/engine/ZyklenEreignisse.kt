@@ -1,14 +1,14 @@
 package app.tryfolio.engine
 
-// Ereignisse, die Zyklen angestossen, beendet oder gepraegt haben (0.88). Jedes hat ein Datum und eine Quelle (Seite der
-// freien Enzyklopaedie, Fed oder NATO), der Text steht in i18n/ZyklenTexte (Titel und Wirkung, eigene Worte nach der Quelle).
-// Die Phase des Zyklus zum Zeitpunkt des Ereignisses rechnet die App aus den Phasen des Zyklus, sie steht nicht hier.
-// Die Daten sind Tatsachen mit Datum, die Adresse nennt die Quellseite. Nichts davon ist eine Vorhersage.
+// Events that triggered, ended or shaped cycles (0.88). Each has a date and a source (page of the
+// free encyclopedia, Fed or NATO), the text is in i18n/ZyklenTexte (title and effect, own words after the source).
+// The app computes the phase of the cycle at the time of the event from the phases of the cycle, it is not stated here.
+// The data are facts with a date, the address names the source page. None of it is a prediction.
 object ZyklenEreignisse {
 
-    // id, Datum (Jahr, Monat, Tag), Quelle (Name der Seite, Adresse)
+    // id, date (year, month, day), source (name of the page, address)
     class Ereignis(val id: String, val jahr: Int, val monat: Int, val tag: Int, val quelle: String, val adresse: String) {
-        val monatszahl: Int get() = Zyklen.monat(jahr, monat)
+        val monatszahl: Int get() = Zyklen.monthOf(jahr, monat)
         val sortierung: Int get() = jahr * 10_000 + monat * 100 + tag
     }
 
@@ -51,13 +51,13 @@ object ZyklenEreignisse {
         Ereignis("haag", 2025, 6, 25, "2025 NATO summit", WIKI + "2025_NATO_summit"),
     )
 
-    fun ereignis(id: String): Ereignis? = ALLE.firstOrNull { it.id == id }
+    fun eventOf(id: String): Ereignis? = ALLE.firstOrNull { it.id == id }
 
-    // Ereignisse eines Zyklus, das juengste zuerst
-    fun fuer(ids: List<String>): List<Ereignis> = ids.mapNotNull(::ereignis).sortedByDescending { it.sortierung }
+    // Events of a cycle, the most recent first
+    fun forItem(ids: List<String>): List<Ereignis> = ids.mapNotNull(::eventOf).sortedByDescending { it.sortierung }
 
-    // Phase, in der der Zyklus zum Monat des Ereignisses war (der Lauf, der den Monat enthaelt), null davor oder ohne Phase.
-    // Der Monat des Ereignisses zaehlt zur Phase, die dort schon lief: beginnt eine Phase in diesem Monat, gilt sie.
-    fun phaseZu(laeufe: List<Zyklen.Lauf>, monat: Int): Zyklen.Lauf? =
+    // Phase the cycle was in in the month of the event (the run that contains the month), null before that or without a phase.
+    // The month of the event counts towards the phase already running there: if a phase starts in this month, it applies.
+    fun phaseAtMonth(laeufe: List<Zyklen.Lauf>, monat: Int): Zyklen.Lauf? =
         laeufe.lastOrNull { it.von <= monat && (it.bis == null || monat < it.bis) }
 }

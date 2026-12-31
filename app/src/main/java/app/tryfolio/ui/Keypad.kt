@@ -21,8 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Eigenes Ziffernfeld statt der Systemtastatur: nur Ziffern, Dezimaltrennzeichen und Loeschen.
-// Das Trennzeichen folgt der Sprache.
+// Own number pad instead of the system keyboard: only digits, decimal separator and delete.
+// The separator follows the language.
 @Composable
 fun Keypad(allowDecimal: Boolean, onDigit: (String) -> Unit, onBackspace: () -> Unit) {
     val sep = Fmt.decimalSep.toString()
@@ -63,7 +63,7 @@ fun Keypad(allowDecimal: Boolean, onDigit: (String) -> Unit, onBackspace: () -> 
     }
 }
 
-// Intern wird der Betrag immer mit Komma gefuehrt, die Anzeige uebersetzt in die Schreibweise der Sprache.
+// Internally the amount is always kept with a comma, the display translates to the language's notation.
 fun appendDigit(current: String, digit: String, maxDecimals: Int = 2): String {
     if (digit == "," || digit == ".") {
         if (current.contains(',')) return current
@@ -76,10 +76,10 @@ fun appendDigit(current: String, digit: String, maxDecimals: Int = 2): String {
     return current + digit
 }
 
-// Interne Betragseingabe wie 1234,56 in eine Zahl wandeln.
+// Convert internal amount input like 1234,56 into a number.
 fun parseAmount(s: String): Double = s.replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
 
-// Mit Tausendertrennung und dem Trennzeichen der Sprache.
+// With thousands separators and the language's separator.
 fun displayAmount(input: String): String {
     if (input.isEmpty()) return "0"
     val comma = input.indexOf(',')
@@ -89,6 +89,6 @@ fun displayAmount(input: String): String {
     return if (decPart != null) grouped + Fmt.decimalSep + decPart else grouped
 }
 
-// Zahl als interne Eingabe mit Komma, etwa fuer Schnellwahl-Knoepfe.
+// Number as internal input with a comma, e.g. for quick-select buttons.
 fun toInput(v: Double, scale: Int = 2): String =
     java.math.BigDecimal.valueOf(v).setScale(scale, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')

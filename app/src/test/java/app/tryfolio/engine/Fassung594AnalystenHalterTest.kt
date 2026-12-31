@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// Analystenhaeuser gegen die groessten Halter (5.94) mit erfundenen Bestaenden.
+// Analyst houses against the largest holders (5.94) with made-up holdings.
 class Fassung594AnalystenHalterTest {
 
     private fun h(name: String) = Halter.Eintrag(name, 1.0, 1e6, 1e8, 0L, null)
@@ -16,19 +16,19 @@ class Fassung594AnalystenHalterTest {
     )
 
     @Test
-    fun kurznamenUndRechtsformen() {
-        assertEquals("JPMorgan Chase & Co", AnalystenHalter.passend("JP Morgan", halter)?.name)
-        assertEquals("Bank of America Corporation", AnalystenHalter.passend("BofA Securities", halter)?.name)
-        assertEquals("Goldman Sachs Group Inc", AnalystenHalter.passend("Goldman Sachs", halter)?.name)
-        assertEquals("UBS Group AG", AnalystenHalter.passend("UBS", halter)?.name)
-        assertEquals("Morgan Stanley", AnalystenHalter.passend("Morgan Stanley", halter)?.name)
+    fun shortNamesAndLegalForms() {
+        assertEquals("JPMorgan Chase & Co", AnalystenHalter.fittingOnes("JP Morgan", halter)?.name)
+        assertEquals("Bank of America Corporation", AnalystenHalter.fittingOnes("BofA Securities", halter)?.name)
+        assertEquals("Goldman Sachs Group Inc", AnalystenHalter.fittingOnes("Goldman Sachs", halter)?.name)
+        assertEquals("UBS Group AG", AnalystenHalter.fittingOnes("UBS", halter)?.name)
+        assertEquals("Morgan Stanley", AnalystenHalter.fittingOnes("Morgan Stanley", halter)?.name)
     }
 
     @Test
-    fun keineFalschenTreffer() {
-        // „Capital One“ ist nicht „Capital Research“, „Stanley“ allein nicht Morgan Stanley
-        assertNull(AnalystenHalter.passend("Capital One", halter))
-        assertNull(AnalystenHalter.passend("Stanley Black", halter))
-        assertNull(AnalystenHalter.passend("Wells Fargo", halter))
+    fun noWrongMatches() {
+        // „Capital One“ is not „Capital Research“, „Stanley“ alone is not Morgan Stanley
+        assertNull(AnalystenHalter.fittingOnes("Capital One", halter))
+        assertNull(AnalystenHalter.fittingOnes("Stanley Black", halter))
+        assertNull(AnalystenHalter.fittingOnes("Wells Fargo", halter))
     }
 }

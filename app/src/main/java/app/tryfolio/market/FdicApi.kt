@@ -15,9 +15,9 @@ import java.text.Normalizer
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-// US-Banken-Qualitaetskennzahlen und Bankpleiten aus der oeffentlichen FDIC BankFind Suite API (US-Bundesbehoerde,
-// Public Domain, kein API-Schluessel). Alle Abrufe laufen ueber den bestehenden MarketApi-Client (saubere Timeouts,
-// keine Nutzerdaten, RAM-Cache, bei Fehler leise null).
+// US bank quality metrics and bank failures from the public FDIC BankFind Suite API (US federal agency,
+// public domain, no API key). All fetches run through the existing MarketApi client (clean timeouts,
+// no user data, RAM cache, silently null on error).
 object FdicApi {
 
     const val QUELLE_NAME = "FDIC BankFind (Public Domain)"
@@ -36,7 +36,7 @@ object FdicApi {
         val bilanzsummeTsd: Double?,
     )
 
-    // Quartalskennzahlen einer US-Bank (Betraege der FDIC in Tausend USD, Quoten in Prozent).
+    // Quarterly metrics of a US bank (FDIC amounts in thousands of USD, ratios in percent).
     data class Kennzahlen(
         val cert: String,
         val name: String,
@@ -76,7 +76,7 @@ object FdicApi {
         "USA", "US", "AND", "OF", "BANK", "BANKING",
     )
 
-    // Bekannte Konzernnamen -> Suchname der wichtigsten FDIC-versicherten US-Banktochter
+    // Known group names -> search name of the most important FDIC-insured US banking subsidiary
     private val ALIAS = mapOf(
         "JPMORGAN CHASE" to "JPMORGAN CHASE BANK",
         "JP MORGAN CHASE" to "JPMORGAN CHASE BANK",
@@ -113,9 +113,9 @@ object FdicApi {
         "WESTERN ALLIANCE" to "WESTERN ALLIANCE BANK",
     )
 
-    // Nur US-Aktien mit Bank-Gattung oder Banken-Branche abfragen.
-    fun istUsBank(symbol: String, land: String, waehrung: String, sektor: String, branche: String): Boolean {
-        val bankGattung = Bewertungsmodelle.gattung(sektor, branche) == Bewertungsmodelle.Gattung.BANK
+    // Query only US stocks with the bank category or banking industry.
+    fun isUsBank(symbol: String, land: String, waehrung: String, sektor: String, branche: String): Boolean {
+        val bankGattung = Bewertungsmodelle.stockCategory(sektor, branche) == Bewertungsmodelle.Gattung.BANK
         val bankBranche = branche.contains("bank", ignoreCase = true)
         if (!bankGattung && !bankBranche) return false
         val l = land.trim().lowercase()
@@ -126,8 +126,8 @@ object FdicApi {
         return waehrung.equals("USD", ignoreCase = true) && !fremdBoerse
     }
 
-    // Normalisiert einen Firmen- oder Banknamen auf einen vergleichbaren Kern in Grossbuchstaben.
-    fun normalisiereName(name: String): String {
+    // Normalizes a company or bank name to a comparable core in upper case.
+    fun normalizeBankName(name: String): String {
         var s = Normalizer.normalize(name, Normalizer.Form.NFKD)
             .replace(Muster.re("\\p{M}"), "")
             .uppercase()
@@ -139,14 +139,14 @@ object FdicApi {
         return worte.joinToString(" ")
     }
 
-    // Suchbegriff fuer /api/institutions (beruecksichtigt bekannte Konzern-Tochter-Zuordnungen).
-    fun suchname(firma: String): String {
-        val norm = normalisiereName(firma)
+    // Search term for /api/institutions (considers known group-subsidiary mappings).
+    fun searchName(firma: String): String {
+        val norm = normalizeBankName(firma)
         val kurz2 = norm.split(' ').take(2).joinToString(" ")
         return ALIAS[norm] ?: ALIAS[kurz2] ?: norm
     }
 
-    fun institutionsAdresse(suchbegriff: String): String {
+    fun institutionsUrl(suchbegriff: String): String {
         val sauber = suchbegriff.trim().replace("\"", "")
         val feldSuche = when {
             sauber.startsWith("NAME:", ignoreCase = true) -> sauber
@@ -157,26 +157,26 @@ object FdicApi {
         return "$BASIS/institutions?search=$q&filters=ACTIVE:1&fields=CERT,NAME,CITY,STALP,ASSET,REPDTE,ACTIVE&sort_by=ASSET&sort_order=DESC&limit=25"
     }
 
-    fun financialsAdresse(cert: String): String {
+    fun financialsUrl(cert: String): String {
         val c = URLEncoder.encode(cert.trim(), "UTF-8")
         return "$BASIS/financials?filters=CERT:$c&fields=CERT,REPDTE,NIMY,NCLNLS,LNLSNET,NPERFV,NTLNLS,IDT1CER,RBC1AAJ,ASSET,ROA&sort_by=REPDTE&sort_order=DESC&limit=4"
     }
 
-    fun failuresAdresse(abDatum: LocalDate): String {
+    fun failuresUrl(abDatum: LocalDate): String {
         val f = URLEncoder.encode("FAILDATE:[$abDatum TO 2099-12-31]", "UTF-8")
         return "$BASIS/failures?filters=$f&fields=NAME,CERT,CITY,ST,FAILDATE,COST,QBFASSET,ACQINST&sort_by=FAILDATE&sort_order=DESC&limit=30"
     }
 
-    // Waehlt unter den FDIC-Treffern die passendste aktive Hauptbank (hoechste Bilanzsumme bei Namensuebereinstimmung).
-    fun bestesInstitut(firma: String, treffer: List<Institut>): Institut? {
+    // Picks among the FDIC hits the best matching active main bank (highest total assets on a name match).
+    fun bestInstitution(firma: String, treffer: List<Institut>): Institut? {
         if (treffer.isEmpty()) return null
-        val ziel = normalisiereName(suchname(firma))
-        val urZiel = normalisiereName(firma)
+        val ziel = normalizeBankName(searchName(firma))
+        val urZiel = normalizeBankName(firma)
         if (ziel.isBlank() && urZiel.isBlank()) return null
         val ziele = setOf(ziel, urZiel).filter { it.isNotBlank() }
 
-        fun punktzahl(inst: Institut): Int {
-            val n = normalisiereName(inst.name)
+        fun matchScore(inst: Institut): Int {
+            val n = normalizeBankName(inst.name)
             if (n.isBlank()) return 0
             if (n in ziele) return 100
             for (z in ziele) {
@@ -188,14 +188,14 @@ object FdicApi {
         }
 
         return treffer
-            .map { it to punktzahl(it) }
+            .map { it to matchScore(it) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<Institut, Int>> { it.second }.thenByDescending { it.first.bilanzsummeTsd ?: -1.0 })
             .firstOrNull()?.first
     }
 
-    // Wandelt FDIC-Berichtsdatum (YYYYMMDD, z. B. 20260930) in Quartalsangabe (Q3 2026) um.
-    fun quartalText(repdte: String): String {
+    // Converts the FDIC report date (YYYYMMDD, e.g. 20260930) into a quarter label (Q3 2026).
+    fun quarterText(repdte: String): String {
         val clean = repdte.trim().replace("-", "")
         if (clean.length < 6) return repdte.trim()
         val jahr = clean.substring(0, 4)
@@ -204,7 +204,7 @@ object FdicApi {
         return if (q in 1..4) "Q$q $jahr" else repdte.trim()
     }
 
-    fun institutionsLesen(text: String): List<Institut> {
+    fun parseInstitutions(text: String): List<Institut> {
         val daten = dataArray(text)
         return daten.mapNotNull { el ->
             val d = (el as? JsonObject)?.get("data") as? JsonObject ?: return@mapNotNull null
@@ -221,7 +221,7 @@ object FdicApi {
         }
     }
 
-    fun financialsLesen(text: String, institut: Institut): Kennzahlen? {
+    fun parseFinancials(text: String, institut: Institut): Kennzahlen? {
         val daten = dataArray(text)
         for (el in daten) {
             val d = (el as? JsonObject)?.get("data") as? JsonObject ?: continue
@@ -241,7 +241,7 @@ object FdicApi {
                 name = institut.name,
                 ort = institut.ort,
                 staat = institut.staat,
-                berichtQuartal = quartalText(repdte),
+                berichtQuartal = quarterText(repdte),
                 nimPct = nim,
                 nplPct = npl,
                 nettoAbschreibungenTsd = ntlnls,
@@ -254,14 +254,14 @@ object FdicApi {
         return null
     }
 
-    fun failuresLesen(text: String, abDatum: LocalDate): List<Pleite> {
+    fun parseFailures(text: String, abDatum: LocalDate): List<Pleite> {
         val daten = dataArray(text)
         return daten.mapNotNull { el ->
             val d = (el as? JsonObject)?.get("data") as? JsonObject ?: return@mapNotNull null
             val name = d.str("NAME")
             val failDate = d.str("FAILDATE")
             if (name.isBlank() || failDate.isBlank()) return@mapNotNull null
-            val parsed = parseDatum(failDate)
+            val parsed = parseReceiptDate(failDate)
             if (parsed != null && parsed.isBefore(abDatum)) return@mapNotNull null
             Pleite(
                 name = name,
@@ -276,26 +276,26 @@ object FdicApi {
         }
     }
 
-    suspend fun ladeKennzahlen(firma: String): Kennzahlen? {
-        val key = normalisiereName(firma)
+    suspend fun loadBankMetrics(firma: String): Kennzahlen? {
+        val key = normalizeBankName(firma)
         if (key.isBlank()) return null
         val jetzt = System.currentTimeMillis()
         bankCache[key]?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
 
-        // Ein Abbruch (Seite verlassen, schnelles Wischen) ist kein Ergebnis: weiterreichen und nichts merken,
-        // sonst bliebe die Karte sechs Stunden leer.
+        // A cancellation (leaving the page, fast swiping) is not a result: pass it on and remember nothing,
+        // otherwise the card would stay empty for six hours.
         val ergebnis = try {
-            val suche = suchname(firma)
+            val suche = searchName(firma)
             if (suche.isBlank()) return null
-            val instAntwort = api.anfrage(institutionsAdresse(suche))
+            val instAntwort = api.buildRequest(institutionsUrl(suche))
             if (!instAntwort.ok || instAntwort.text.isNullOrBlank()) null
             else {
-                val treffer = institutionsLesen(instAntwort.text)
-                val bank = bestesInstitut(firma, treffer)
+                val treffer = parseInstitutions(instAntwort.text)
+                val bank = bestInstitution(firma, treffer)
                 if (bank == null) null
                 else {
-                    val finAntwort = api.anfrage(financialsAdresse(bank.cert))
-                    if (!finAntwort.ok || finAntwort.text.isNullOrBlank()) null else financialsLesen(finAntwort.text, bank)
+                    val finAntwort = api.buildRequest(financialsUrl(bank.cert))
+                    if (!finAntwort.ok || finAntwort.text.isNullOrBlank()) null else parseFinancials(finAntwort.text, bank)
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -308,15 +308,15 @@ object FdicApi {
         return ergebnis
     }
 
-    suspend fun ladePleiten(jahre: Long = 5L): List<Pleite> {
+    suspend fun loadBankFailures(jahre: Long = 5L): List<Pleite> {
         val jetzt = System.currentTimeMillis()
         pleitenCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
 
         val ab = LocalDate.now().minusYears(jahre)
         val ergebnis = runCatching {
-            val antwort = api.anfrage(failuresAdresse(ab))
+            val antwort = api.buildRequest(failuresUrl(ab))
             if (!antwort.ok || antwort.text.isNullOrBlank()) return@runCatching emptyList()
-            failuresLesen(antwort.text, ab)
+            parseFailures(antwort.text, ab)
         }.getOrDefault(emptyList())
 
         if (ergebnis.isNotEmpty()) {
@@ -335,7 +335,7 @@ object FdicApi {
         this[key]?.let { runCatching { it.jsonPrimitive.doubleOrNull ?: it.jsonPrimitive.contentOrNull?.toDoubleOrNull() }.getOrNull() }
             ?.takeIf { it.isFinite() }
 
-    private fun parseDatum(raw: String): LocalDate? {
+    private fun parseReceiptDate(raw: String): LocalDate? {
         val s = raw.trim()
         runCatching { return LocalDate.parse(s.take(10)) }
         val m = Regex("^(\\d{1,2})/(\\d{1,2})/(\\d{4})$").matchEntire(s) ?: return null

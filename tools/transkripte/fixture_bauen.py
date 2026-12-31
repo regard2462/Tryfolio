@@ -1,12 +1,12 @@
-"""Baut die kleinen Testdateien fuer den Import der Transkripte (Erfundener Text, gleiches Schema wie der Datensatz defeatbeta).
+"""Builds the small test files for the import of the transcripts (made-up text, same schema as the dataset defeatbeta).
 
-Aufruf: python -I fixture_bauen.py <ausgabeordner>
+Invocation: python -I fixture_bauen.py <ausgabeordner>
 
-Schreibt in <ausgabeordner>: mini_snappy_v1.parquet, mini_gzip_v2.parquet, mini_zstd_v1.parquet (gleicher Inhalt, andere Kompression
-und Seitenform, kleine Seiten und kleine Zeilengruppen, damit mehrere Seiten, Woerterbuch mit Rueckfall und mehrere Zeilengruppen
-vorkommen) und assets/ mit kleinen Mitgliederlisten. Die erwartete Ausgabe entsteht mit hf_bauen.py auf mini_snappy_v1.parquet:
+Writes into <ausgabeordner>: mini_snappy_v1.parquet, mini_gzip_v2.parquet, mini_zstd_v1.parquet (same content, different compression
+and page shape, small pages and small row groups, so that several pages, dictionary with fallback and several row groups
+occur) and assets/ with small member lists. The expected output is created with hf_bauen.py on mini_snappy_v1.parquet:
   python -I hf_bauen.py mini_snappy_v1.parquet assets erwartet zwischen.json 2 2026-11-27
-Die Dateien kommen nach app/src/test/resources/import/transkript-hf/. Keine Texte aus dem Datensatz, alles erfunden.
+The files go to app/src/test/resources/import/transkript-hf/. No texts from the dataset, everything made up.
 """
 import json
 import os
@@ -14,7 +14,7 @@ import random
 import sys
 
 import types
-_pd = types.ModuleType('pandas')  # pandas wird nicht gebraucht; eine unpassende Fassung neben numpy bricht sonst pyarrow
+_pd = types.ModuleType('pandas')  # pandas is not needed; an unsuitable version next to numpy otherwise breaks pyarrow
 _pd.__version__ = '0.1'
 sys.modules['pandas'] = _pd
 import pyarrow as pa
@@ -81,7 +81,7 @@ for sym, tage in [
         if sym == 'CCC' and i == 2:
             ps = []
         zeile(sym, t, int(t[:4]), (int(t[5:7]) - 1) // 3 + 1, ps)
-# Viele Zeilen mehr, damit mehrere Zeilengruppen entstehen, ohne dass sie in die Auswahl kommen
+# Many more rows so that several row groups arise without them entering the selection
 for k in range(30):
     zeile('E%02d' % k, '2026-01-%02d' % (k % 28 + 1), 2026, 1, absaetze('E%02d' % k, False))
 

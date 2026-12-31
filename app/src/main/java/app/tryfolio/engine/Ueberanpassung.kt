@@ -6,26 +6,26 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Pruefungen gegen Ueberanpassung im Strategietest (0.78), nach den veroeffentlichten Formeln:
-// - Wahrscheinlichkeit der Ueberanpassung (PBO) mit kombinatorisch symmetrischer Kreuzvalidierung (Bailey, Borwein,
+// Checks against overfitting in the strategy test (0.78), after the published formulas:
+// - Probability of backtest overfitting (PBO) with combinatorially symmetric cross-validation (Bailey, Borwein,
 //   Lopez de Prado, Zhu 2017)
-// - Mindestlaufzeit zur Probabilistic Sharpe Ratio (Bailey und Lopez de Prado 2012)
-// - Test auf ueberlegene Vorhersagekraft (SPA, Hansen 2005) mit stationaerer Blockziehung (Politis und Romano 1994)
-// Alles mit festem Startwert wiederholbar.
+// - Minimum track record length for the Probabilistic Sharpe Ratio (Bailey and Lopez de Prado 2012)
+// - Test for superior predictive ability (SPA, Hansen 2005) with stationary block bootstrap (Politis and Romano 1994)
+// Everything repeatable with a fixed seed.
 object Ueberanpassung {
 
     // ------------------------------------------------------------ PBO
 
-    // Zahl der Abschnitte; C(12, 6) = 924 Kombinationen bleiben auf dem Handy schnell.
+    // Number of sections; C(12, 6) = 924 combinations stay fast on a phone.
     const val BLOECKE = 12
     private const val MIN_BLOCKTAGE = 21
 
-    // Anzahl, Summe und Summe der Quadrate der Tagesrenditen je Abschnitt; daraus folgt die Sharpe-Quote jeder
-    // Vereinigung von Abschnitten, ohne die Renditen aufzubewahren.
+    // Count, sum and sum of squares of the daily returns per section; from these follows the Sharpe ratio of every
+    // union of sections without keeping the returns.
     class Blockwerte(val anzahl: IntArray, val summe: DoubleArray, val quadrate: DoubleArray)
 
-    // Abschnitt j umfasst die Tage j * T / S bis (j + 1) * T / S (ausschliesslich).
-    fun blockwerte(r: DoubleArray, bloecke: Int): Blockwerte {
+    // Section j covers days j * T / S to (j + 1) * T / S (exclusive).
+    fun blockValues(r: DoubleArray, bloecke: Int): Blockwerte {
         val t = r.size
         val a = IntArray(bloecke)
         val s = DoubleArray(bloecke)
@@ -42,20 +42,20 @@ object Ueberanpassung {
         return Blockwerte(a, s, q)
     }
 
-    // Groesste gerade Abschnittszahl bis BLOECKE mit mindestens MIN_BLOCKTAGE Tagen je Abschnitt, mindestens 4; sonst null.
-    fun bloecke(tage: Int): Int? {
+    // Largest even number of sections up to BLOECKE with at least MIN_BLOCKTAGE days per section, at least 4; otherwise null.
+    fun blockCount(tage: Int): Int? {
         var s = BLOECKE
         while (s >= 4 && tage / s < MIN_BLOCKTAGE) s -= 2
         return if (s >= 4) s else null
     }
 
-    // wahrscheinlichkeit: Anteil der Kombinationen mit Logit hoechstens null. logits: je Kombination
-    // ln(w / (1 - w)), w = Rang der im Lernteil besten Variante im Pruefteil durch (Varianten + 1).
+    // wahrscheinlichkeit: share of combinations with logit at most zero. logits: per combination
+    // ln(w / (1 - w)), w = rank of the variant best in the training part within the test part divided by (variants + 1).
     class Pbo(val wahrscheinlichkeit: Double, val kombinationen: Int, val varianten: Int, val bloecke: Int, val logits: DoubleArray)
 
-    // Jede Haelfte der Abschnitte ist einmal Lernteil, die andere Pruefteil. Im Lernteil gewinnt die Variante mit der
-    // hoechsten Sharpe-Quote (bei Gleichstand die erste), im Pruefteil zaehlt ihr Rang (1 = schlechteste, Gleichstand
-    // zaehlt halb). Null bei weniger als zwei Varianten oder ungerader Abschnittszahl.
+    // Each half of the sections is once the training part, the other the test part. In the training part the variant with the
+    // highest Sharpe ratio wins (on a tie the first), in the test part its rank counts (1 = worst, a tie
+    // counts half). Null with fewer than two variants or an odd number of sections.
     fun pbo(werte: List<Blockwerte>): Pbo? {
         val nv = werte.size
         if (nv < 2) return null
@@ -87,7 +87,7 @@ object Ueberanpassung {
         return Pbo(ueber.toDouble() / logits.size, logits.size, nv, s, logits.toDoubleArray())
     }
 
-    // Sharpe-Quote je Tag der Abschnitte in maske (drin = true) oder der uebrigen.
+    // Sharpe ratio per day of the sections in maske (drin = true) or of the others.
     private fun sharpe(w: Blockwerte, maske: Int, drin: Boolean): Double {
         var n = 0
         var su = 0.0
@@ -105,33 +105,33 @@ object Ueberanpassung {
 
     enum class Stufe { GERING, ERHEBLICH, HOCH }
 
-    fun stufe(pbo: Double): Stufe = when {
+    fun levelOf(pbo: Double): Stufe = when {
         pbo < 0.2 -> Stufe.GERING
         pbo <= 0.5 -> Stufe.ERHEBLICH
         else -> Stufe.HOCH
     }
 
-    // ------------------------------------------------------------ Mindestlaufzeit
+    // ------------------------------------------------------------ Minimum track record length
 
-    // Zahl der Beobachtungen, ab der eine Sharpe-Quote sr (je Beobachtung) mit der Sicherheit ueber sr0 liegt:
-    // 1 + (1 - Schiefe x sr + (Woelbung - 1) / 4 x sr^2) x (z / (sr - sr0))^2, z das Quantil der Normalverteilung.
-    // Woelbung ist die Kurtosis (Normalverteilung 3). Null, wenn sr nicht ueber sr0 liegt.
-    fun mindestlaufzeit(sr: Double, schiefe: Double, woelbung: Double, sr0: Double = 0.0, sicherheit: Double = 0.95): Double? {
+    // Number of observations from which a Sharpe ratio sr (per observation) is above sr0 with the confidence:
+    // 1 + (1 - skewness x sr + (kurtosis - 1) / 4 x sr^2) x (z / (sr - sr0))^2, z the quantile of the normal distribution.
+    // Woelbung is the kurtosis (normal distribution 3). Null if sr is not above sr0.
+    fun minimumTrackLength(sr: Double, schiefe: Double, woelbung: Double, sr0: Double = 0.0, sicherheit: Double = 0.95): Double? {
         if (!(sr > sr0)) return null
         val z = StrategieLabor.normInv(sicherheit)
         val v = max(1.0 - schiefe * sr + (woelbung - 1.0) / 4.0 * sr * sr, 0.0)
         return 1.0 + v * (z / (sr - sr0)).pow(2)
     }
 
-    // noetigJahre: null, wenn die Sharpe-Quote nicht ueber null liegt. sharpeJahr: auf ein Jahr hochgerechnet.
+    // noetigJahre: null if the Sharpe ratio is not above zero. sharpeJahr: scaled up to one year.
     class Laufzeit(val noetigJahre: Double?, val vorhandenJahre: Double, val sharpeJahr: Double)
 
-    // Mindestlaufzeit eines Ergebnisses des Strategietests; Beobachtungen pro Jahr aus seinen Tagesrenditen.
-    fun laufzeit(e: StrategieLabor.Ergebnis): Laufzeit? {
+    // Minimum track record length of a result of the strategy test; observations per year from its daily returns.
+    fun durationOf(e: StrategieLabor.Ergebnis): Laufzeit? {
         val r = e.renditen
         if (r.size < 30 || e.jahre <= 0) return null
         val proJahr = r.size / e.jahre
-        val n = mindestlaufzeit(e.sharpe, StrategieLabor.schiefe(r), StrategieLabor.woelbung(r))
+        val n = minimumTrackLength(e.sharpe, StrategieLabor.skewness(r), StrategieLabor.kurtosis(r))
         return Laufzeit(n?.let { it / proJahr }, e.jahre, e.sharpe * sqrt(proJahr))
     }
 
@@ -141,11 +141,11 @@ object Ueberanpassung {
     const val SPA_BLOCK = 20
     const val SPA_GRENZE = 0.05
 
-    // Stationaere Blockziehung: Bloecke mit gleichverteiltem Anfang und geometrisch verteilter Laenge (Mittel block),
-    // im Kreis ueber das Ende hinaus, je Ziehung zusammen genau n Tage. Gespeichert werden nur Anfaenge und Laengen.
+    // Stationary block bootstrap: blocks with uniformly distributed start and geometrically distributed length (mean block),
+    // wrapping around past the end, per draw exactly n days together. Only starts and lengths are stored.
     class Ziehungen(val n: Int, val anzahl: Int, val anfang: Array<IntArray>, val laenge: Array<IntArray>)
 
-    fun ziehungen(n: Int, anzahl: Int, block: Int, seed: Long): Ziehungen {
+    fun bootstrapDraws(n: Int, anzahl: Int, block: Int, seed: Long): Ziehungen {
         val rng = PortfolioTools.Rng(seed)
         val p = 1.0 / max(block, 1)
         val ta = IntArray(max(n, 1))
@@ -174,18 +174,18 @@ object Ueberanpassung {
         return Ziehungen(n, anzahl, anfang, laenge)
     }
 
-    // Tage der Ziehung b in ihrer Reihenfolge (fuer Pruefungen).
-    fun indizes(z: Ziehungen, b: Int): IntArray {
+    // Days of draw b in their order (for checks).
+    fun drawIndices(z: Ziehungen, b: Int): IntArray {
         val aus = IntArray(z.n)
         var t = 0
         for (k in z.anfang[b].indices) for (j in 0 until z.laenge[b][k]) aus[t++] = (z.anfang[b][k] + j) % z.n
         return aus
     }
 
-    // Mittel der Abstaende einer Variante zu Kaufen und Halten und ihr Mittel in jeder Ziehung.
+    // Mean of the differences of a variant to buy and hold, and its mean in each draw.
     class SpaZeile(val mittel: Double, val ziehung: DoubleArray)
 
-    fun spaZeile(d: DoubleArray, z: Ziehungen): SpaZeile {
+    fun spaRow(d: DoubleArray, z: Ziehungen): SpaZeile {
         val n = d.size
         require(n == z.n)
         val summe = DoubleArray(n + 1)
@@ -203,14 +203,14 @@ object Ueberanpassung {
         return SpaZeile(summe[n] / n, boot)
     }
 
-    // p: Anteil der Ziehungen mit einer Teststatistik mindestens so gross wie echt. statistik: max(0, max_k
-    // Wurzel(n) x Mittel_k / omega_k), omega_k aus der Streuung der Ziehungen.
+    // p: share of draws with a test statistic at least as large as the real one. statistik: max(0, max_k
+    // sqrt(n) x mean_k / omega_k), omega_k from the dispersion of the draws.
     class Spa(val p: Double, val statistik: Double, val varianten: Int, val ziehungen: Int)
 
-    // Hansens konsistente Fassung: Varianten mit deutlich negativem Mittel (unter -Wurzel(omega^2 / n x 2 ln ln n))
-    // gehen mit Mittel null in die Ziehungen ein, damit klar unterlegene Varianten den Test nicht verwaessern.
-    // Varianten ohne Streuung zaehlen nicht. Null ohne verwertbare Variante.
-    fun spa(zeilen: List<SpaZeile>, n: Int): Spa? {
+    // Hansen's consistent version: variants with a clearly negative mean (below -sqrt(omega^2 / n x 2 ln ln n))
+    // enter the draws with mean zero, so that clearly inferior variants do not dilute the test.
+    // Variants without dispersion do not count. Null without a usable variant.
+    fun spaTest(zeilen: List<SpaZeile>, n: Int): Spa? {
         if (zeilen.isEmpty() || n < 3) return null
         val wn = sqrt(n.toDouble())
         val b = zeilen[0].ziehung.size
@@ -243,37 +243,37 @@ object Ueberanpassung {
         return Spa(mindestens.toDouble() / b, t, gueltig, b)
     }
 
-    // ------------------------------------------------------------ Strategietest
+    // ------------------------------------------------------------ Strategy test
 
     class Pruefung(val pbo: Pbo?, val spa: Spa?)
 
-    // PBO und SPA fuer alle Varianten einer Familie im Zeitraum ab bis Ende, mit Kosten. PBO auf den Tagesrenditen
-    // der Varianten, SPA auf ihren Abstaenden zu Kaufen und Halten. Eine Variante nach der anderen, damit der Speicher
-    // klein bleibt. abbruch wird je Variante aufgerufen.
-    fun pruefen(
+    // PBO and SPA for all variants of a family in the period ab to the end, with costs. PBO on the daily returns
+    // of the variants, SPA on their differences to buy and hold. One variant after the other, so that memory
+    // stays small. abbruch is called per variant.
+    fun verify(
         kerzen: List<Candle>, ab: Int, kosten: StrategieLabor.Kosten, familie: StrategieLabor.Familie,
         seed: Long = 13L, abbruch: () -> Unit = {},
     ): Pruefung? {
         val n = kerzen.size
         if (ab < 0 || n - ab < 4 * MIN_BLOCKTAGE) return null
         val d = StrategieLabor.Daten(kerzen)
-        val halten = StrategieLabor.simulieren(d, BooleanArray(n) { true }, ab, n, kosten) ?: return null
+        val halten = StrategieLabor.simulate(d, BooleanArray(n) { true }, ab, n, kosten) ?: return null
         val h = halten.renditen.toDoubleArray()
         val t = h.size
-        val s = bloecke(t)
-        val z = ziehungen(t, ZIEHUNGEN, SPA_BLOCK, seed)
+        val s = blockCount(t)
+        val z = bootstrapDraws(t, ZIEHUNGEN, SPA_BLOCK, seed)
         val werte = ArrayList<Blockwerte>()
         val zeilen = ArrayList<SpaZeile>()
         val abstand = DoubleArray(t)
-        for (r in StrategieLabor.varianten(familie)) {
+        for (r in StrategieLabor.ruleVariants(familie)) {
             abbruch()
-            val e = StrategieLabor.simulieren(d, StrategieLabor.ziel(d, r), ab, n, kosten) ?: continue
+            val e = StrategieLabor.simulate(d, StrategieLabor.targetOf(d, r), ab, n, kosten) ?: continue
             val x = e.renditen.toDoubleArray()
             if (x.size != t) continue
-            if (s != null) werte += blockwerte(x, s)
+            if (s != null) werte += blockValues(x, s)
             for (i in 0 until t) abstand[i] = x[i] - h[i]
-            zeilen += spaZeile(abstand, z)
+            zeilen += spaRow(abstand, z)
         }
-        return Pruefung(pbo(werte), spa(zeilen, t))
+        return Pruefung(pbo(werte), spaTest(zeilen, t))
     }
 }

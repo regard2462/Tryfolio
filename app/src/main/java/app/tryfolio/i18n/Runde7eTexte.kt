@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 7, zweiter Durchgang (Maerkte, Globus, Laenderseiten). Ein Schluessel je Text,
-// Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 7, second pass (markets, globe, country pages). One key per text,
+// placeholders {0}, {1}; the test compares both languages.
 internal object Runde7eTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object Runde7eTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "tl.keine" to "k. A.",

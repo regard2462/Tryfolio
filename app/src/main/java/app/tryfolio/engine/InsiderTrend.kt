@@ -1,21 +1,21 @@
 package app.tryfolio.engine
 
-// Insider-Trend einer Aktie (seit 5.6): ob die Fuehrung eines Unternehmens in einem Zeitraum eher kauft oder verkauft.
-// Jede Person zaehlt einmal, mit der Richtung ihres Nettogeschaefts im Zeitraum, gewichtet nach ihrer Beziehung zum
-// Unternehmen. Verkaeufe aus vorab festgelegten Verkaufsplaenen (US 10b5-1) zaehlen halb. Ist der Bestand nach dem
-// Geschaeft bekannt (US, Form 4), zaehlt auch der Umfang: wer einen grossen Teil seines Bestands kauft oder verkauft,
-// zaehlt mehr als jemand, der nur ein paar Prozent dazukauft oder abgibt. Nur Kaeufe und Verkaeufe an der Boerse, keine
-// Zuteilungen, Ausuebungen oder Schenkungen.
+// Insider trend of a stock (since 5.6): whether a company's leadership is buying or selling more in a period.
+// Every person counts once, with the direction of their net transaction in the period, weighted by their relationship to the
+// company. Sales from pre-arranged selling plans (US 10b5-1) count half. If the holding after the
+// transaction is known (US, Form 4), the size counts too: someone who buys or sells a large part of their holding
+// counts more than someone who only adds or gives up a few percent. Only buys and sells on the exchange, no
+// grants, exercises or gifts.
 object InsiderTrend {
-    // Beziehung zum Unternehmen mit Gewicht.
+    // Relationship to the company with weight.
     enum class Rolle(val gewicht: Double) {
-        // Vorstand, CEO, CFO, Vorsitz
+        // Executive board, CEO, CFO, chair
         SPITZE(3.0),
-        // andere Fuehrungskraefte
+        // other executives
         FUEHRUNG(2.0),
-        // Aufsichtsrat, Direktoren
+        // Supervisory board, directors
         AUFSICHT(1.5),
-        // Grossaktionaere ueber 10 %, Personen in enger Beziehung
+        // Major shareholders above 10 %, persons closely associated
         NAHE(1.0),
     }
 
@@ -28,28 +28,28 @@ object InsiderTrend {
         val betrag: Double,
         // JJJJ-MM-TT
         val tag: String,
-        // Verkauf aus einem vorab festgelegten Plan
+        // Sale from a pre-arranged plan
         val plan: Boolean = false,
-        // Anteil am eigenen Bestand: bei Kaeufen das Gekaufte am Bestand danach, bei Verkaeufen das Verkaufte am Bestand
-        // davor. null, wenn der Bestand nicht gemeldet wird.
+        // Share of one's own holding: for buys the amount bought relative to the holding afterwards, for sales the amount sold relative to the holding
+        // before. null if the holding is not reported.
         val anteil: Double? = null,
     )
 
     data class Ergebnis(
-        // -100 (nur Verkaeufe der Fuehrung) bis +100 (nur Kaeufe)
+        // -100 (only sales by the leadership) to +100 (only buys)
         val wert: Int,
         val stufe: Stufe,
         val kaeufer: Int,
         val verkaeufer: Int,
         val kaufBetrag: Double,
         val verkaufBetrag: Double,
-        // Personen je Rolle: Kaeufer und Verkaeufer
+        // Persons per role: buyers and sellers
         val nachRolle: Map<Rolle, Pair<Int, Int>>,
-        // Mindestens drei verschiedene Personen haben innerhalb von 30 Tagen gekauft.
+        // At least three different persons have bought within 30 days.
         val cluster: Boolean,
     )
 
-    fun stufe(wert: Int): Stufe = when {
+    fun levelOf(wert: Int): Stufe = when {
         wert <= -50 -> Stufe.KLAR_VERKAUFEND
         wert < -15 -> Stufe.EHER_VERKAUFEND
         wert <= 15 -> Stufe.GEMISCHT
@@ -57,11 +57,11 @@ object InsiderTrend {
         else -> Stufe.KLAR_KAUFEND
     }
 
-    // Auswertung ab abTag (JJJJ-MM-TT); null ohne Kaeufe oder Verkaeufe.
-    fun auswerten(liste: List<Geschaeft>, abTag: String): Ergebnis? {
+    // Evaluation from abTag (JJJJ-MM-TT); null without buys or sales.
+    fun evaluate(liste: List<Geschaeft>, abTag: String): Ergebnis? {
         val im = liste.filter { it.tag >= abTag && it.betrag > 0 }
         if (im.isEmpty()) return null
-        // Je Person: Richtung des Nettogeschaefts, hoechste Rolle, Verkauf nur aus Plaenen
+        // Per person: direction of the net transaction, highest role, sale only from plans
         data class Person(val kauf: Boolean, val rolle: Rolle, val nurPlan: Boolean, val kaufBetrag: Double, val verkaufBetrag: Double, val anteil: Double?)
         val personen = im.groupBy { it.person.trim().lowercase() }.mapNotNull { (_, g) ->
             val k = g.filter { it.kauf }.sumOf { it.betrag }
@@ -71,22 +71,22 @@ object InsiderTrend {
             Person(k > v, g.minByOrNull { it.rolle.ordinal }!!.rolle, g.filter { !it.kauf }.all { it.plan }, k, v, anteil)
         }
         if (personen.isEmpty()) return null
-        fun gewicht(p: Person) = p.rolle.gewicht * (if (!p.kauf && p.nurPlan) 0.5 else 1.0) * umfang(p.kauf, p.anteil)
-        val plus = personen.filter { it.kauf }.sumOf { gewicht(it) }
-        val minus = personen.filter { !it.kauf }.sumOf { gewicht(it) }
+        fun weightOf(p: Person) = p.rolle.gewicht * (if (!p.kauf && p.nurPlan) 0.5 else 1.0) * scopeOf(p.kauf, p.anteil)
+        val plus = personen.filter { it.kauf }.sumOf { weightOf(it) }
+        val minus = personen.filter { !it.kauf }.sumOf { weightOf(it) }
         val wert = Math.round((plus - minus) / (plus + minus) * 100).toInt()
         val nachRolle = Rolle.entries.associateWith { r -> personen.count { it.rolle == r && it.kauf } to personen.count { it.rolle == r && !it.kauf } }
             .filterValues { it.first + it.second > 0 }
         return Ergebnis(
-            wert, stufe(wert), personen.count { it.kauf }, personen.count { !it.kauf },
+            wert, levelOf(wert), personen.count { it.kauf }, personen.count { !it.kauf },
             personen.sumOf { it.kaufBetrag }, personen.sumOf { it.verkaufBetrag }, nachRolle, cluster(im),
         )
     }
 
-    // Gewicht nach Umfang: Kauf ab 20 % des Bestands (oder der erste Kauf) und Verkauf ab der Haelfte zaehlen
-    // anderthalbfach; kleine Zukaeufe unter 2 % und Verkaeufe unter 10 % des Bestands zaehlen halb, weil sie oft
-    // Routine sind (Zuteilungen verkaufen, Steuer zahlen). Ohne Angabe zaehlt das Geschaeft einfach.
-    fun umfang(kauf: Boolean, anteil: Double?): Double = when {
+    // Weight by size: a buy from 20 % of the holding (or the first buy) and a sale from half count
+    // one and a half times; small additional buys under 2 % and sales under 10 % of the holding count half, because they are often
+    // routine (selling grants, paying tax). Without information the transaction counts once.
+    fun scopeOf(kauf: Boolean, anteil: Double?): Double = when {
         anteil == null || !anteil.isFinite() -> 1.0
         kauf && anteil >= 0.2 -> 1.5
         kauf && anteil < 0.02 -> 0.5
@@ -95,7 +95,7 @@ object InsiderTrend {
         else -> 1.0
     }
 
-    // Drei verschiedene Kaeufer innerhalb von 30 Tagen.
+    // Three different buyers within 30 days.
     fun cluster(liste: List<Geschaeft>): Boolean {
         val kaeufe = liste.filter { it.kauf }.sortedBy { it.tag }
         for (i in kaeufe.indices) {
@@ -105,8 +105,8 @@ object InsiderTrend {
         return false
     }
 
-    // Rolle aus der Angabe der BaFin (Position/Status).
-    fun rolleBafin(r: String): Rolle = when (r.trim().lowercase()) {
+    // Role from BaFin's information (Position/Status).
+    fun bafinRole(r: String): Rolle = when (r.trim().lowercase()) {
         "vorstand", "geschäftsführer", "geschäftsführung" -> Rolle.SPITZE
         "sonstige führungsperson" -> Rolle.FUEHRUNG
         "aufsichtsrat", "verwaltungsrat" -> Rolle.AUFSICHT

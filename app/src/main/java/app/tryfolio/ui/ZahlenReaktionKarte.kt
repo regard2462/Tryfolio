@@ -35,7 +35,7 @@ import app.tryfolio.engine.Zahlenreaktion
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Quartalsblick
 import app.tryfolio.market.Quartalszahlen
-import app.tryfolio.market.ohneAbbruch
+import app.tryfolio.market.rethrowCancellation
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,12 +45,12 @@ import kotlin.math.min
 
 private val NY: ZoneId = ZoneId.of("America/New_York")
 
-// Bewegung zu den Zahlen (0.76, 0.77): Ergebnis gross, eine gemeinsame Skala fuer uebliche Spanne und tatsaechliche
-// (oder erwartete) Bewegung, die Gewinnzeile und die Abweichung der letzten Quartale als Saeulen. tag: Tag des Termins (Tage seit 1970), null = letzter Termin laut
-// Nasdaq. vergangen: der Termin liegt hinter uns, dann gibt es die tatsaechliche Bewegung, vorher die erwartete.
-// nach: Zahlen nach Boersenschluss (die Bewegung kommt am Folgetag). Ohne Daten bleibt der Abschnitt leer.
+// Move on the figures (0.76, 0.77): result large, one common scale for the usual range and the actual
+// (or expected) move, the earnings line and the deviation of the last quarters as columns. tag: day of the event (days since 1970), null = last event according to
+// Nasdaq. vergangen: the event is behind us, then there is the actual move, before that the expected one.
+// nach: figures after market close (the move comes on the following day). Without data the section stays empty.
 @Composable
-internal fun ZahlenReaktionKarte(
+internal fun EarningsReactionCard(
     state: AppState,
     symbol: String,
     tag: Long?,
@@ -59,53 +59,53 @@ internal fun ZahlenReaktionKarte(
     verlauf: List<Quartalsblick.Quartal>,
     epsAbweichung: Double? = null,
     umsatzAbweichung: Double? = null,
-    // [0812] Umsatz des letzten Quartals gegen das Vorjahresquartal in Prozent; null ohne Vergleichsquartal
+    // [0812] Revenue of the last quarter against the same quarter of the previous year in percent; null without a comparison quarter
     umsatzVorjahr: Double? = null,
-    // [0812] Grund, warum der Umsatz gegen das Vorjahresquartal fehlt, wenn die SEC ruht
+    // [0812] Reason why revenue against the same quarter of the previous year is missing when the SEC is paused
     secHinweis: String? = null,
     epsText: (Double) -> String = { Fmt.num(it, 2) },
-    // Auf der Wertpapierseite bleibt das Ergebnis im Merker: Beim Zurueckscrollen wird nichts neu geholt und gerechnet
+    // On the security page the result stays in memory: when scrolling back nothing is fetched and computed again
     merker: SeitenMerker? = null,
 ) {
-    var ein by gemerkt<Zahlenreaktion.Einordnung?>(merker, "zr/$symbol/$tag/$vergangen/$nach") { null }
-    var folge by gemerkt<app.tryfolio.engine.KursNachZahlen.Folge?>(merker, "zrf/$symbol/$tag/$vergangen/$nach") { null }
+    var ein by remembered<Zahlenreaktion.Einordnung?>(merker, "zr/$symbol/$tag/$vergangen/$nach") { null }
+    var folge by remembered<app.tryfolio.engine.KursNachZahlen.Folge?>(merker, "zrf/$symbol/$tag/$vergangen/$nach") { null }
     LaunchedEffect(symbol, tag, vergangen, nach) {
         if (ein != null) return@LaunchedEffect
-        // Kommt beim ersten Abruf nichts (Netz, Abruflimit), einmal nach kurzer Pause noch einmal fragen, bevor das Ergebnis gemerkt wird
-        var kerzen = state.zahlenKerzen(symbol)
-        if (kerzen.isEmpty()) { kotlinx.coroutines.delay(6_000L); kerzen = state.zahlenKerzen(symbol) }
-        val zeile = ohneAbbruch { state.nasdaqUeberraschung(symbol) }.getOrNull().orEmpty()
-        val zone = if ('.' in symbol) Quartalszahlen.platz(symbol)?.zone ?: NY else NY
+        // If the first fetch yields nothing (network, rate limit), ask once more after a short pause before the result is remembered
+        var kerzen = state.earningsCandles(symbol)
+        if (kerzen.isEmpty()) { kotlinx.coroutines.delay(6_000L); kerzen = state.earningsCandles(symbol) }
+        val zeile = rethrowCancellation { state.nasdaqSurprise(symbol) }.getOrNull().orEmpty()
+        val zone = if ('.' in symbol) Quartalszahlen.placeFor(symbol)?.zone ?: NY else NY
         val enden = verlauf.mapNotNull { q -> runCatching { LocalDate.parse(q.ende).toEpochDay() }.getOrNull() }
-        // Außerhalb der USA kennt die Nasdaq keinen Tag: dort zählen die gemerkten, bestätigten Termine der App
-        val tage = zeile.map { it.tag } + state.zahlentage(symbol)
-        val reaktionen = Zahlenreaktion.reaktionen(kerzen, tage, enden, zone)
+        // Outside the USA the Nasdaq knows no day: there the app's remembered, confirmed events count
+        val tage = zeile.map { it.tag } + state.earningsDays(symbol)
+        val reaktionen = Zahlenreaktion.earningsReactions(kerzen, tage, enden, zone)
         val heute = LocalDate.now(zone).toEpochDay()
-        // Ohne Termin der letzte bekannte, wenn er noch frisch ist, sonst die jüngste erkannte Reaktion (Umsatzsprung der Kerzen)
+        // Without an event the last known one, if still fresh, otherwise the latest recognized reaction (volume jump of the candles)
         val termin = tag ?: tage.maxOrNull()?.takeIf { heute - it in 0..120 } ?: reaktionen.firstOrNull()?.tag?.takeIf { heute - it in 0..120 }
         var erwartet: Zahlenreaktion.Erwartet? = null
         if (!vergangen && termin != null) {
-            val kette = ohneAbbruch { state.market.optionskette(symbol) }.getOrNull()
-            if (kette != null) erwartet = Zahlenreaktion.erwartet(kette.first, kette.second, termin + if (nach) 1 else 0, System.currentTimeMillis() / 1000)
+            val kette = rethrowCancellation { state.market.optionChain(symbol) }.getOrNull()
+            if (kette != null) erwartet = Zahlenreaktion.expectedOnes(kette.first, kette.second, termin + if (nach) 1 else 0, System.currentTimeMillis() / 1000)
         }
-        // [0812] Folge der Reaktion (Eroeffnungsluecke, 7 und 30 Tage) nur fuer einen Termin hinter uns
+        // [0812] Sequence of the reaction (opening gap, 7 and 30 days) only for an event behind us
         if (vergangen || tag == null) {
             val t0 = termin ?: heute
-            reaktionen.filter { it.tag - t0 in 0..3 }.minByOrNull { it.tag }?.let { r -> folge = app.tryfolio.engine.KursNachZahlen.folge(kerzen, r.tag, heute, zone) }
+            reaktionen.filter { it.tag - t0 in 0..3 }.minByOrNull { it.tag }?.let { r -> folge = app.tryfolio.engine.KursNachZahlen.sequenceOf(kerzen, r.tag, heute, zone) }
         }
-        ein = Zahlenreaktion.einordnen(termin ?: heute, erwartet, reaktionen, vergangen || tag == null)
+        ein = Zahlenreaktion.classify(termin ?: heute, erwartet, reaktionen, vergangen || tag == null)
     }
     val e = ein ?: return
     val mitReihe = verlauf.count { it.ist != null && it.erwartet != null } >= 2
     if (e.erwartet == null && e.ueblich == null && e.tatsaechlich == null && !mitReihe) return
 
-    MarktInfoKopf(S.zrTitel, S.zrInfo)
+    MarketInfoHeader(S.zrTitel, S.zrInfo)
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val signal = LocalSignal.current
     val tat = e.tatsaechlich
-    // Ergebnis: tatsaechliche Bewegung, vor dem Termin die erwartete, sonst die uebliche
+    // Result: actual move, before the event the expected one, otherwise the usual one
     val spitze = tat?.let { S.zrKursNach to Fmt.signedPct(it, 1) }
-        ?: e.erwartet?.let { S.zrErwartet(it.art == Zahlenreaktion.Art.STRADDLE) to "±" + Fmt.pct(it.prozent, 1) }
+        ?: e.erwartet?.let { S.zrExpected(it.art == Zahlenreaktion.Art.STRADDLE) to "±" + Fmt.pct(it.prozent, 1) }
         ?: e.ueblich?.let { S.zrUeblichBand.replaceFirstChar { c -> c.uppercase() } to "±" + Fmt.pct(it, 1) }
     if (spitze != null) {
         val farbe = tat?.let { if (it >= 0) signal.up else signal.down } ?: MaterialTheme.colorScheme.onSurface
@@ -116,46 +116,46 @@ internal fun ZahlenReaktionKarte(
                 Text(spitze.second, style = MaterialTheme.typography.headlineSmall, color = farbe, maxLines = 1, softWrap = false)
             }
             if (e.ueblich != null && (tat != null || e.erwartet != null)) {
-                Text(S.zrUeblichZeile("±" + Fmt.pct(e.ueblich, 1)), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
+                Text(S.zrTypicalLine("±" + Fmt.pct(e.ueblich, 1)), style = MaterialTheme.typography.bodySmall, color = grau, maxLines = 1, softWrap = false)
             }
         }
     }
     val breit = max(e.ueblich ?: 0.0, e.erwartet?.prozent ?: 0.0)
     if (breit > 0.0) {
-        BewegungsAchse(BewegungsSkala.skala(breit, tat), e.ueblich, e.erwartet?.prozent, tat)
+        MoveAxis(BewegungsSkala.scaleFor(breit, tat), e.ueblich, e.erwartet?.prozent, tat)
     }
-    // Gewinn gegen Schaetzung und Umsatz
+    // Profit against estimate and revenue
     val letztes = verlauf.lastOrNull { it.ist != null && it.erwartet != null }
     if (epsAbweichung != null) {
         if (letztes != null) {
             val ist = letztes.ist!!
             val erw = letztes.erwartet!!
-            // Verschiedene Einheiten: keine Zeile. Vorzeichenwechsel oder Erwartung nahe null: Unterschied statt Prozent
-            if (app.tryfolio.engine.Gewinnueberraschung.vergleichbar(ist, erw)) {
-                val abw = if (app.tryfolio.engine.Gewinnueberraschung.prozentSinnvoll(ist, erw)) Fmt.signedPct(epsAbweichung, 1)
-                    else app.tryfolio.ui.EreignisAnzeige.unterschiedAusText(ist, erw, epsText) ?: Fmt.signedPct(epsAbweichung, 1)
+            // Different units: no line. Change of sign or expectation near zero: difference instead of percent
+            if (app.tryfolio.engine.Gewinnueberraschung.isComparable(ist, erw)) {
+                val abw = if (app.tryfolio.engine.Gewinnueberraschung.isPercentMeaningful(ist, erw)) Fmt.signedPct(epsAbweichung, 1)
+                    else app.tryfolio.ui.EreignisAnzeige.surpriseTextFrom(ist, erw, epsText) ?: Fmt.signedPct(epsAbweichung, 1)
                 EpsZeile(epsText(ist), epsText(erw), epsAbweichung, abw)
             }
         } else if (kotlin.math.abs(epsAbweichung) <= app.tryfolio.engine.Gewinnueberraschung.MAX_PROZENT) {
-            KeyValueRow(S.zrEpsUeberraschung, Fmt.signedPct(epsAbweichung, 1), valueColor = abweichungsFarbe(epsAbweichung))
+            KeyValueRow(S.zrEpsUeberraschung, Fmt.signedPct(epsAbweichung, 1), valueColor = deviationPercentColor(epsAbweichung))
         }
     }
-    umsatzAbweichung?.let { KeyValueRow(S.zrUmsatzUeberraschung, Fmt.signedPct(it, 1), valueColor = abweichungsFarbe(it)) }
-    if (tat != null) KursNachZahlenZeilen(folge, umsatzVorjahr, secHinweis)
-    if (mitReihe) EpsSaeulen(verlauf.filter { it.ist != null && it.erwartet != null && it.erwartet != 0.0 }.takeLast(6), epsText)
+    umsatzAbweichung?.let { KeyValueRow(S.zrUmsatzUeberraschung, Fmt.signedPct(it, 1), valueColor = deviationPercentColor(it)) }
+    if (tat != null) PriceAfterEarningsRows(folge, umsatzVorjahr, secHinweis)
+    if (mitReihe) EpsColumns(verlauf.filter { it.ist != null && it.erwartet != null && it.erwartet != 0.0 }.takeLast(6), epsText)
 }
 
 @Composable
-private fun abweichungsFarbe(p: Double): Color? = when {
+private fun deviationPercentColor(p: Double): Color? = when {
     p > app.tryfolio.engine.Gewinnueberraschung.SCHWELLE -> LocalSignal.current.up
     p < -app.tryfolio.engine.Gewinnueberraschung.SCHWELLE -> LocalSignal.current.down
     else -> null
 }
 
-// Gemeinsame Achse: 0 in der Mitte, graues Band fuer die uebliche Spanne (Umriss fuer die eingepreiste), Marke fuer die
-// tatsaechliche Bewegung. Beschriftung am Band (unten) und an der Marke (oben). Hinter dem Band gestrichelt, wenn gestaucht.
+// Common axis: 0 in the middle, gray band for the usual range (outline for the priced-in one), mark for the
+// actual move. Label at the band (bottom) and at the mark (top). Dashed beyond the band when compressed.
 @Composable
-private fun BewegungsAchse(skala: BewegungsSkala.Skala, ueblich: Double?, erwartet: Double?, marke: Double?) {
+private fun MoveAxis(skala: BewegungsSkala.Skala, ueblich: Double?, erwartet: Double?, marke: Double?) {
     val messer = rememberTextMeasurer()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val linie = MaterialTheme.colorScheme.outline
@@ -171,8 +171,8 @@ private fun BewegungsAchse(skala: BewegungsSkala.Skala, ueblich: Double?, erwart
         val breite = size.width - 2 * rand
         val mitte = size.width / 2f
         val y = 34.dp.toPx()
-        fun x(w: Double) = mitte + (breite / 2f) * skala.lage(w).toFloat()
-        // Achse: innerhalb des Bands durchgezogen, dahinter gestrichelt, wenn gestaucht
+        fun x(w: Double) = mitte + (breite / 2f) * skala.situationOf(w).toFloat()
+        // Axis: solid within the band, dashed beyond it when compressed
         val bandL = x(-skala.band)
         val bandR = x(skala.band)
         val strich = 1.5.dp.toPx()
@@ -184,7 +184,7 @@ private fun BewegungsAchse(skala: BewegungsSkala.Skala, ueblich: Double?, erwart
         } else {
             drawLine(linie, Offset(rand, y), Offset(size.width - rand, y), strokeWidth = strich)
         }
-        // Band der ueblichen Spanne
+        // Band of the usual range
         val bh = 18.dp.toPx()
         ueblich?.let { u ->
             val l = x(-u)
@@ -196,17 +196,17 @@ private fun BewegungsAchse(skala: BewegungsSkala.Skala, ueblich: Double?, erwart
             val r = x(u)
             drawRoundRect(grau, Offset(l, y - bh / 2), androidx.compose.ui.geometry.Size(r - l, bh), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), style = Stroke(width = 1.5.dp.toPx()))
         }
-        // Nullmarke
+        // Zero mark
         drawLine(grau, Offset(mitte, y - 12.dp.toPx()), Offset(mitte, y + 12.dp.toPx()), strokeWidth = 1.dp.toPx())
-        // Beschriftung unter dem Band und, bei eingepreister Spanne ohne uebliche, ebenfalls
+        // Label below the band and, with a priced-in range without a usual one, likewise
         val unten = messer.measure(if (ueblich != null) bandText else erwartetText, stil)
         drawText(unten, topLeft = Offset(mitte - unten.size.width / 2f, y + bh / 2 + 6.dp.toPx()))
-        // Zweite Spanne (eingepreist neben ueblich) oben
+        // Second range (priced in beside usual) at the top
         if (ueblich != null && erwartet != null) {
             val oben = messer.measure(erwartetText, stil)
             drawText(oben, topLeft = Offset(mitte - oben.size.width / 2f, y - bh / 2 - 6.dp.toPx() - oben.size.height))
         }
-        // Marke mit Wert darueber
+        // Mark with value above it
         if (marke != null && markeText != null) {
             val mx = x(marke)
             drawLine(markeFarbe, Offset(mx, y - 16.dp.toPx()), Offset(mx, y + 16.dp.toPx()), strokeWidth = 3.dp.toPx())
@@ -217,19 +217,19 @@ private fun BewegungsAchse(skala: BewegungsSkala.Skala, ueblich: Double?, erwart
     }
 }
 
-// Gewinn je Aktie links, rechts Ist statt Schaetzung und die Abweichung; passt es nicht nebeneinander, bricht die Bezeichnung um
+// EPS on the left, on the right actual instead of estimate and the deviation; if it does not fit side by side, the label wraps
 @Composable
 private fun EpsZeile(ist: String, schaetzung: String, abweichung: Double, abw: String) {
     val stil = MaterialTheme.typography.bodyMedium
     val messer = rememberTextMeasurer()
-    val statt = S.zrEpsStatt(ist, schaetzung)
-    val farbe = abweichungsFarbe(abweichung) ?: MaterialTheme.colorScheme.onSurface
+    val statt = S.zrEpsInsteadOf(ist, schaetzung)
+    val farbe = deviationPercentColor(abweichung) ?: MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         val breite = constraints.maxWidth
         val abstand = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() }
         val art = remember(statt, abw, breite, stil) {
             fun w(t: String) = messer.measure(t, stil, maxLines = 1, softWrap = false).size.width
-            app.tryfolio.engine.ZeilenLayout.art(w(S.zrEpsReihe), w(statt) + abstand / 2 + w(abw), breite, abstand)
+            app.tryfolio.engine.ZeilenLayout.kindFor(w(S.zrEpsReihe), w(statt) + abstand / 2 + w(abw), breite, abstand)
         }
         val nebeneinander = art != app.tryfolio.engine.ZeilenLayout.Art.WERT_DARUNTER
         val eineZeile = art == app.tryfolio.engine.ZeilenLayout.Art.NEBEN
@@ -248,10 +248,10 @@ private fun EpsZeile(ist: String, schaetzung: String, abweichung: Double, abw: S
     }
 }
 
-// Abweichung des Gewinns vom erwarteten je Quartal als Saeulen: gruen ueber, rot unter der Nulllinie, Prozent an der Saeule,
-// Quartal darunter. Ein Tipp auf eine Saeule zeigt Ist und Schaetzung des Quartals.
+// Deviation of earnings from expected per quarter as columns: green above, red below the zero line, percent at the column,
+// quarter below. A tap on a column shows actual and estimate of the quarter.
 @Composable
-private fun EpsSaeulen(q: List<Quartalsblick.Quartal>, epsText: (Double) -> String) {
+private fun EpsColumns(q: List<Quartalsblick.Quartal>, epsText: (Double) -> String) {
     if (q.size < 2) return
     val hoch = LocalSignal.current.up
     val tief = LocalSignal.current.down
@@ -259,7 +259,7 @@ private fun EpsSaeulen(q: List<Quartalsblick.Quartal>, epsText: (Double) -> Stri
     val linie = MaterialTheme.colorScheme.outline
     val messer = rememberTextMeasurer()
     val stil = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface)
-    val abw = q.map { BewegungsSkala.abweichung(it.ist!!, it.erwartet!!) ?: 0.0 }
+    val abw = q.map { BewegungsSkala.deviationFromEstimate(it.ist!!, it.erwartet!!) ?: 0.0 }
     val texte = abw.map { Fmt.signedPct(it, if (abs(it) < 10) 1 else 0) }
     var gewaehlt by remember(q) { mutableStateOf<Int?>(null) }
     val hi = max(abw.max(), 0.0)
@@ -281,7 +281,7 @@ private fun EpsSaeulen(q: List<Quartalsblick.Quartal>, epsText: (Double) -> Stri
             abw.forEachIndexed { i, v ->
                 val mitte = slot * (i + 0.5f)
                 val h = ((unten - oben) * (abs(v) / spanne).toFloat()).coerceAtLeast(2.dp.toPx())
-                val farbe = (when (app.tryfolio.engine.Gewinnueberraschung.urteil(v)) {
+                val farbe = (when (app.tryfolio.engine.Gewinnueberraschung.verdictOf(v)) {
                     app.tryfolio.engine.Gewinnueberraschung.Urteil.UEBERTROFFEN -> hoch
                     app.tryfolio.engine.Gewinnueberraschung.Urteil.VERFEHLT -> tief
                     app.tryfolio.engine.Gewinnueberraschung.Urteil.WIE_ERWARTET -> grau
@@ -304,7 +304,7 @@ private fun EpsSaeulen(q: List<Quartalsblick.Quartal>, epsText: (Double) -> Stri
             }
         }
     }
-    LegendeLeiste(
+    LegendBar(
         listOf(
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("eps.ueber"), hoch, LegendeForm.FLAECHE),
             LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("eps.verfehlt"), tief, LegendeForm.FLAECHE),
@@ -315,12 +315,12 @@ private fun EpsSaeulen(q: List<Quartalsblick.Quartal>, epsText: (Double) -> Stri
         val p = q[i]
         val ende = runCatching { LocalDate.parse(p.ende) }.getOrNull()
         val titel = ende?.let { z -> z.monthValue.toString().padStart(2, '0') + "/" + (z.year % 100).toString().padStart(2, '0') } ?: p.ende
-        KeyValueRow(titel, S.zrSaeule(epsText(p.ist!!), epsText(p.erwartet!!)))
+        KeyValueRow(titel, S.zrColumn(epsText(p.ist!!), epsText(p.erwartet!!)))
     }
 }
 
-// Tag eines Zeitpunkts in New York
-internal fun nyTagVon(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(NY).toLocalDate().toEpochDay()
+// Day of a point in time in New York
+internal fun newYorkEpochDay(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(NY).toLocalDate().toEpochDay()
 
-// Stunde eines Zeitpunkts in New York
-internal fun nyStundeVon(ms: Long): Int = Instant.ofEpochMilli(ms).atZone(NY).hour
+// Hour of a point in time in New York
+internal fun newYorkHourOf(ms: Long): Int = Instant.ofEpochMilli(ms).atZone(NY).hour

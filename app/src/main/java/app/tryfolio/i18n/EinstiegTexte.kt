@@ -1,17 +1,17 @@
 package app.tryfolio.i18n
 
-// Texte der Abschnitte „Einmalanlage gegen Raten“ und „Rücksetzer kaufen“ im Sparplan-Rückblick, 0.78. Ein Schluessel
-// je Text, Platzhalter {0}, {1} fuer Werte. Der Satz setzt die Kernzahl fort, die gross darueber steht.
+// Texts of the sections „Einmalanlage gegen Raten“ and „Rücksetzer kaufen“ in the savings plan review, 0.78. One key
+// per text, placeholders {0}, {1} for values. The sentence continues the core figure that is shown large above it.
 internal object EinstiegTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
         var t = (if (deutsch) DE else EN)[key] ?: return ""
         w.forEachIndexed { i, v -> t = t.replace("{$i}", v) }
-        return HinweisTexte.einsetzen(deutsch, t)
+        return HinweisTexte.insertSecrets(deutsch, t)
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "einmal.titel" to "Einmalanlage gegen Raten",

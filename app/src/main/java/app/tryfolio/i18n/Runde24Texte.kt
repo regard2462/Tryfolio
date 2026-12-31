@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Runde 24 (Wünsche vom 22.11.2026): kurze Erklärungen, die nur beim Antippen aufklappen.
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of round 24 (wishes of 22.11.2026): short explanations that expand only on tapping.
+// One key per text, placeholders {0}, {1}.
 internal object Runde24Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object Runde24Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "lev.frage" to "Was bedeuten die Punkte?",

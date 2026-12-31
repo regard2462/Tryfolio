@@ -14,25 +14,25 @@ import org.junit.Test
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-// Import der echten Datei stock_earning_call_transcripts.parquet am Desktop (mehrere GB, ZSTD, ueber 2 GB gross). Nur mit der Umgebungsvariable
-// TRYFOLIO_HF_PARQUET (Pfad der Datei); ohne sie wird der Test uebersprungen. Optional: TRYFOLIO_HF_ERWARTET (Ordner mit der Ausgabe von
-// tools/transkripte/hf_bauen.py, gleiche Daten und gleicher Tag in TRYFOLIO_HF_HEUTE) fuer den Vergleich Datei fuer Datei,
-// TRYFOLIO_HF_BERICHT (Datei fuer Dauer und Speicherverbrauch). Mit -Ptryfolio.testheap=384m laeuft die Test-JVM mit kleinem Heap.
+// Import of the real file stock_earning_call_transcripts.parquet on the desktop (several GB, ZSTD, over 2 GB in size). Only with the environment variable
+// TRYFOLIO_HF_PARQUET (path of the file); without it the test is skipped. Optional: TRYFOLIO_HF_ERWARTET (folder with the output of
+// tools/transkripte/hf_bauen.py, same data and same day in TRYFOLIO_HF_HEUTE) for the file-by-file comparison,
+// TRYFOLIO_HF_BERICHT (file for duration and memory usage). With -Ptryfolio.testheap=384m the test JVM runs with a small heap.
 class ImportTranskriptHfEchtTest {
-    @After fun nachher() {
+    @After fun afterState() {
         ParquetKompression.zstd = null
     }
 
     private fun gunzip(f: File) = GZIPInputStream(f.inputStream()).use { it.readBytes() }.decodeToString()
 
-    @Test fun echteDateiGibtDieAusgabeDesBezugswerkzeugs() {
+    @Test fun realFileGivesReferenceToolOutput() {
         val pfad = System.getenv("TRYFOLIO_HF_PARQUET")
         assumeTrue("TRYFOLIO_HF_PARQUET nicht gesetzt", !pfad.isNullOrBlank())
-        ImportDesktop.zstdInstallieren()
+        ImportDesktop.installZstd()
         val heute = System.getenv("TRYFOLIO_HF_HEUTE") ?: "2026-11-27"
         val ziel = File.createTempFile("hfecht", "").also { it.delete() }
         val assets = listOf("src/main/assets", "../app/src/main/assets").map { File(it) }.first { File(it, "katalog.json").isFile }
-        val universum = ImportTranskriptHf.universum { File(assets, it).readBytes() }
+        val universum = ImportTranskriptHf.universeReturn { File(assets, it).readBytes() }
         val rt = Runtime.getRuntime()
         val ende = java.util.concurrent.atomic.AtomicBoolean(false)
         val spitzeRef = java.util.concurrent.atomic.AtomicLong(0)
@@ -44,12 +44,12 @@ class ImportTranskriptHfEchtTest {
         val letzter = LongArray(1)
         val erg = try {
             runBlocking {
-                val d = ImportTranskriptHf.erkennen(quelle)!!
+                val d = ImportTranskriptHf.recognize(quelle)!!
                 ImportTranskriptHf.importieren(d, ziel, heute, universum) { g, _ -> letzter[0] = g }
             }
         } finally {
             ende.set(true)
-            quelle.schliessen()
+            quelle.closeIt()
         }
         val dauer = (System.nanoTime() - t0) / 1_000_000_000.0
         val dateien = ziel.listFiles { f -> f.name.endsWith(".json.gz") }!!.sortedBy { it.name }

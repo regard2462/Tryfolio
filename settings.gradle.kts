@@ -19,5 +19,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Tryfolio"
 include(":app")
-// Windows und Linux: Compose Multiplatform, gemeinsamer Code aus app/src/main/java
+// Windows and Linux: Compose Multiplatform, shared code from app/src/main/java
 include(":desktop")

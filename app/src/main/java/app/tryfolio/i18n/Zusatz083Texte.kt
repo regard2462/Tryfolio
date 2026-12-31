@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Zusätze 0.83 auf der Wertpapierseite (Indexzugehörigkeit in der Historie).
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of the 0.83 additions on the security page (index membership in the history).
+// One key per text, placeholders {0}, {1}.
 internal object Zusatz083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object Zusatz083Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "idx.auf" to "Aufnahme in den {0}",

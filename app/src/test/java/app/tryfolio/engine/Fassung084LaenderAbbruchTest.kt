@@ -15,38 +15,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-// B9 Befund 1: Die Struktur-Zeilen der Laenderseite (Boersenwert, Aktienhandel, Handelsoffenheit ...) erschienen nie. Ursache am
-// Geraet belegt: Rollt der Abschnitt Wirtschaftsstruktur ins Bild und wieder hinaus, bricht der Abruf ab (LaunchedEffect endet). Der
-// Abbruch wurde als Fehlschlag gezaehlt und sperrte die Reihe eine Stunde (weltbankFehlerAm), jeder neue Aufbau lieferte "kein Stand".
-// Die Schulden-Gruppe stand weit oben im Blatt und wurde nie abgebrochen.
+// B9 finding 1: the structure rows of the country page (market cap, share trading, trade openness ...) never appeared. Cause proven on the
+// device: if the section economic structure scrolls into view and out again, the fetch is cancelled (LaunchedEffect ends). The
+// cancellation was counted as a failure and blocked the series for one hour (weltbankFehlerAm), every new build returned "kein Stand" (no status).
+// The debt group was far up in the sheet and was never cancelled.
 class Fassung084LaenderAbbruchTest {
     private val jetzt = 1_795_000_000_000L
 
-    // gekuerzte, echte Antwort der Weltbank-API fuer NE.TRD.GNFS.ZS (Abruf vom 24.11.2026, mrnev=1)
-    private fun antwort(): String =
+    // shortened real response of the World Bank API for NE.TRD.GNFS.ZS (fetch of 24.11.2026, mrnev=1)
+    private fun answerFor(): String =
         checkNotNull(javaClass.getResourceAsStream("/laender083/NE.TRD.GNFS.ZS.json")) { "Fixture fehlt" }.readBytes().toString(Charsets.UTF_8)
 
     @Test
-    fun abbruchSperrtDieReiheNicht() = runBlocking {
+    fun cancellationDoesNotBlockTheQueue() = runBlocking {
         val fehlerAm = HashMap<String, Long>()
         val gestartet = CompletableDeferred<Unit>()
-        val job: Job = launchHolen(fehlerAm, gestartet) { CompletableDeferred<String?>().await() }
+        val job: Job = launchFetch(fehlerAm, gestartet) { CompletableDeferred<String?>().await() }
         gestartet.await()
         job.cancelAndJoin()
         assertTrue("ein Abbruch ist kein Fehlschlag: $fehlerAm", fehlerAm.isEmpty())
-        // naechster Aufbau des Abschnitts holt wieder und bekommt Zeilen
-        val r = Weltbank.frisch("NE.TRD.GNFS.ZS", jetzt, fehlerAm, holen = { antwort() }, lesen = { Weltbank.lesen("NE.TRD.GNFS.ZS", it, jetzt) })
+        // the next build of the section fetches again and gets rows
+        val r = Weltbank.freshOne("NE.TRD.GNFS.ZS", jetzt, fehlerAm, holen = { answerFor() }, lesen = { Weltbank.readFrom("NE.TRD.GNFS.ZS", it, jetzt) })
         assertNotNull(r)
-        val z = Laender083.zeilen(Gruppe.STRUKTUR, "USA", mapOf("NE.TRD.GNFS.ZS" to r), 2026)
+        val z = Laender083.linesFor(Gruppe.STRUKTUR, "USA", mapOf("NE.TRD.GNFS.ZS" to r), 2026)
         assertEquals(1, z.size)
         assertEquals(Laender083.Kennzahl.HANDELSOFFENHEIT, z.single().kennzahl)
     }
 
     @Test
-    fun abbruchWirdWeitergereicht() = runBlocking {
+    fun cancellationIsPropagated() = runBlocking {
         val fehlerAm = HashMap<String, Long>()
         try {
-            Weltbank.frisch("X", jetzt, fehlerAm, holen = { throw CancellationException("weg") }, lesen = { null })
+            Weltbank.freshOne("X", jetzt, fehlerAm, holen = { throw CancellationException("weg") }, lesen = { null })
             fail("Abbruch muss nach oben gehen")
         } catch (e: CancellationException) {
             assertTrue(fehlerAm.isEmpty())
@@ -54,19 +54,19 @@ class Fassung084LaenderAbbruchTest {
     }
 
     @Test
-    fun ohneAntwortOderOhneLesbarenInhaltGiltAlsFehlschlag() = runBlocking {
+    fun noResponseOrUnreadableCountsAsFailure() = runBlocking {
         val fehlerAm = HashMap<String, Long>()
-        assertNull(Weltbank.frisch("A", jetzt, fehlerAm, holen = { null }, lesen = { Weltbank.lesen("A", it, jetzt) }))
-        assertNull(Weltbank.frisch("B", jetzt, fehlerAm, holen = { throw java.io.IOException("netz") }, lesen = { null }))
-        assertNull(Weltbank.frisch("C", jetzt, fehlerAm, holen = { "kein json" }, lesen = { Weltbank.lesen("C", it, jetzt) }))
+        assertNull(Weltbank.freshOne("A", jetzt, fehlerAm, holen = { null }, lesen = { Weltbank.readFrom("A", it, jetzt) }))
+        assertNull(Weltbank.freshOne("B", jetzt, fehlerAm, holen = { throw java.io.IOException("netz") }, lesen = { null }))
+        assertNull(Weltbank.freshOne("C", jetzt, fehlerAm, holen = { "kein json" }, lesen = { Weltbank.readFrom("C", it, jetzt) }))
         assertEquals(setOf("A", "B", "C"), fehlerAm.keys)
         assertTrue(fehlerAm.values.all { it == jetzt })
     }
 
-    private fun kotlinx.coroutines.CoroutineScope.launchHolen(
+    private fun kotlinx.coroutines.CoroutineScope.launchFetch(
         fehlerAm: MutableMap<String, Long>, gestartet: CompletableDeferred<Unit>, holen: suspend () -> String?,
     ): Job = async {
-        Weltbank.frisch("NE.TRD.GNFS.ZS", jetzt, fehlerAm, holen = { gestartet.complete(Unit); holen() }, lesen = { Weltbank.lesen("NE.TRD.GNFS.ZS", it, jetzt) })
+        Weltbank.freshOne("NE.TRD.GNFS.ZS", jetzt, fehlerAm, holen = { gestartet.complete(Unit); holen() }, lesen = { Weltbank.readFrom("NE.TRD.GNFS.ZS", it, jetzt) })
         yield()
     }
 }

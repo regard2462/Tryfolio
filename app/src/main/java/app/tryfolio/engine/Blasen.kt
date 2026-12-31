@@ -3,13 +3,13 @@ package app.tryfolio.engine
 import app.tryfolio.data.Candle
 import app.tryfolio.engine.Fruehwarnung.Ampel
 
-// Blasen-Detektor (seit 5.92): Messgroessen, die vor frueheren Uebertreibungen am Aktienmarkt hoch standen, und
-// solche, die dagegen sprechen. Jede bekommt eine Ampel: Rot heisst „spricht fuer eine Ueberhitzung“, Gruen „spricht
-// dagegen“. Keine sagt den Zeitpunkt eines Absturzes voraus; Bewertungen koennen lange hoch bleiben.
-// Daten: Yahoo (Kurse, KGV, Wilshire 5000, Renaissance-IPO-ETF, Rendite 10-jaehriger US-Anleihen), Weltbank
-// (Bruttoinlandsprodukt der USA, CC BY 4.0), Wikimedia (Seitenaufrufe), CNN Fear & Greed (sonst eigener Angst-Gier-Index). Aus den Ersatzquellen
-// (engine/Ersatzquellen.kt) kommen dazu das Shiller-KGV von shillerdata.com und die Margin-Kredite aus der
-// Finanzierungsrechnung der Fed (FRED).
+// Bubble detector (since 5.92): metrics that stood high before earlier excesses on the stock market, and
+// those that speak against it. Each gets a traffic light: red means „spricht fuer eine Ueberhitzung“ (points to overheating), green „spricht
+// dagegen“ (speaks against it). None predicts the time of a crash; valuations can stay high for a long time.
+// Data: Yahoo (prices, P/E, Wilshire 5000, Renaissance IPO ETF, yield of 10-year US bonds), World Bank
+// (US gross domestic product, CC BY 4.0), Wikimedia (page views), CNN Fear & Greed (otherwise own fear-greed index). From the fallback sources
+// (engine/Ersatzquellen.kt) come in addition the Shiller P/E from shillerdata.com and margin debt from the
+// Fed's financial accounts (FRED).
 object Blasen {
 
     const val KGV = "kgv"
@@ -25,38 +25,38 @@ object Blasen {
     const val CAPE = "cape"
     const val MARGIN = "margin"
 
-    // Reihenfolge der Anzeige: erst was fuer eine Blase spraeche, dann was dagegen spricht.
+    // Display order: first what would speak for a bubble, then what speaks against it.
     val DAFUER = listOf(CAPE, KGV, BUFFETT, MARGIN, TREND, KONZENTRATION, IPO, STIMMUNG, ERWAEHNUNG)
     val DAGEGEN = listOf(GEWINN, PRAEMIE, BREITE)
 
-    // Weltbank: Bruttoinlandsprodukt der USA in Dollar, die letzten Jahre.
+    // World Bank: US gross domestic product in dollars, the last years.
     const val BIP = "https://api.worldbank.org/v2/country/US/indicator/NY.GDP.MKTP.CD?format=json&per_page=5"
 
-    // Wikipedia-Artikel, deren Aufrufe als Mass fuer das Gerede ueber eine Blase dienen.
+    // Wikipedia articles whose views serve as a measure of the talk about a bubble.
     const val BLASEN_ARTIKEL = "Economic_bubble"
 
-    // zusatz und stand nur bei einigen: beim CAPE der Rang seit 1881 in % und der Monat (Tag seit 1970), bei den
-    // Margin-Krediten der Stand in Milliarden Dollar und das Quartal.
+    // zusatz and stand only for some: for CAPE the rank since 1881 in % and the month (day since 1970), for
+    // margin debt the level in billions of dollars and the quarter.
     data class Indikator(val schluessel: String, val wert: Double, val ampel: Ampel, val zusatz: Double? = null, val stand: Long? = null)
 
-    // ------------------------------------------------------------ Schwellen und Vergleichspunkte
+    // ------------------------------------------------------------ Thresholds and reference points
 
-    // STEIGT: hohe Werte sprechen fuer eine Blase, FAELLT: niedrige.
+    // STEIGT: high values speak for a bubble, FAELLT: low ones.
     enum class Richtung { STEIGT, FAELLT }
 
-    // Schwellen einer Messgroesse. STEIGT: ab gelb Gelb, ab rot Rot (rotUeber: erst ueber rot). FAELLT: unter gelb Gelb,
-    // unter rot Rot. von und bis: ueblicher Bereich der Skala auf der Karte (Wert und Vergleichspunkte erweitern ihn).
+    // Thresholds of a metric. STEIGT: yellow from gelb, red from rot (rotUeber: red only above rot). FAELLT: yellow below gelb,
+    // red below rot. von and bis: usual range of the scale on the card (value and reference points extend it).
     data class Schwellen(
         val gelb: Double, val rot: Double, val von: Double, val bis: Double,
         val richtung: Richtung = Richtung.STEIGT, val rotUeber: Boolean = false,
     )
 
-    // Aus diesen Schwellen rechnen die Ampeln und zeichnet die Karte ihre Skala (ui/BlasenKarte.kt).
+    // The traffic lights compute from these thresholds and the card draws its scale from them (ui/BlasenKarte.kt).
     val SCHWELLEN: Map<String, Schwellen> = mapOf(
         CAPE to Schwellen(22.0, 30.0, 5.0, 50.0),
         MARGIN to Schwellen(20.0, 40.0, -40.0, 80.0),
         KGV to Schwellen(20.0, 25.0, 5.0, 40.0),
-        // [RM-34] Eigene Festlegung, keine Studie: Buffetts Marken liegen bei 70 bis 80 % (Kaufen) und nahe 200 % (Feuer)
+        // [RM-34] Own definition, not a study: Buffett's marks are at 70 to 80 % (buy) and near 200 % (fire)
         BUFFETT to Schwellen(110.0, 150.0, 50.0, 220.0),
         TREND to Schwellen(8.0, 15.0, -20.0, 30.0),
         KONZENTRATION to Schwellen(27.0, 35.0, 10.0, 50.0),
@@ -68,8 +68,8 @@ object Blasen {
         BREITE to Schwellen(4.0, 10.0, -15.0, 25.0),
     )
 
-    // Ampel einer Messgroesse aus SCHWELLEN; ohne Eintrag Gruen.
-    fun ampel(schluessel: String, wert: Double): Ampel {
+    // Traffic light of a metric from SCHWELLEN; green without an entry.
+    fun trafficLightOf(schluessel: String, wert: Double): Ampel {
         val s = SCHWELLEN[schluessel] ?: return Ampel.GRUEN
         return when (s.richtung) {
             Richtung.STEIGT -> when {
@@ -85,11 +85,11 @@ object Blasen {
         }
     }
 
-    // Ein Abschnitt der Skala mit seiner Farbe.
+    // A section of the scale with its color.
     data class Zone(val von: Double, val bis: Double, val ampel: Ampel)
 
-    // Zonen von links nach rechts zwischen lo und hi, aus denselben Schwellen wie die Ampel. Leer ohne Schwellen.
-    fun zonen(schluessel: String, lo: Double, hi: Double): List<Zone> {
+    // Zones from left to right between lo and hi, from the same thresholds as the traffic light. Empty without thresholds.
+    fun indicatorZones(schluessel: String, lo: Double, hi: Double): List<Zone> {
         val s = SCHWELLEN[schluessel] ?: return emptyList()
         val teile = when (s.richtung) {
             Richtung.STEIGT -> listOf(Zone(lo, s.gelb, Ampel.GRUEN), Zone(s.gelb, s.rot, Ampel.GELB), Zone(s.rot, hi, Ampel.ROT))
@@ -98,9 +98,9 @@ object Blasen {
         return teile.map { Zone(it.von.coerceIn(lo, hi), it.bis.coerceIn(lo, hi), it.ampel) }.filter { it.bis > it.von }
     }
 
-    // Bereich der Skala: der uebliche Bereich, erweitert um den Wert und die Vergleichspunkte mit etwas Rand. Ohne
-    // Schwellen ein Bereich um den Wert.
-    fun skala(schluessel: String, wert: Double, punkte: List<Double> = emptyList()): Pair<Double, Double> {
+    // Range of the scale: the usual range, extended to include the value and the reference points with some margin. Without
+    // thresholds a range around the value.
+    fun scaleFor(schluessel: String, wert: Double, punkte: List<Double> = emptyList()): Pair<Double, Double> {
         val s = SCHWELLEN[schluessel]
         val alle = (punkte + wert).filter { it.isFinite() }
         if (s == null) {
@@ -113,15 +113,15 @@ object Blasen {
         return lo to hi
     }
 
-    // Marke eines Vergleichspunkts fuer den langjaehrigen Schnitt (sonst steht dort ein Jahr).
+    // Label of a reference point for the long-term average (otherwise a year is shown there).
     const val SCHNITT = "schnitt"
 
-    // Vergleichspunkt auf der Skala. wert: Wert aus der Ueberlieferung (null: nur aus der Reihe). vonJahr bis bisJahr:
-    // Jahre, deren Hoechstwert in der Reihe den Punkt liefert (die Marke ist dann das Jahr des Hoechstwerts).
-    // reiheSchnitt: beim Schnitt das Mittel der ganzen Reihe statt wert.
+    // Reference point on the scale. wert: value from the record (null: only from the series). vonJahr to bisJahr:
+    // years whose maximum in the series yields the point (the label is then the year of the maximum).
+    // reiheSchnitt: for the average, the mean of the whole series instead of wert.
     data class Vergleich(val marke: String, val wert: Double?, val vonJahr: Int? = null, val bisJahr: Int? = null, val reiheSchnitt: Boolean = false)
 
-    // Vergleichspunkte je Messgroesse, wie sie in den Kommentaren der Rechnung oben stehen.
+    // Reference points per metric, as given in the comments of the computation above.
     val VERGLEICHE: Map<String, List<Vergleich>> = mapOf(
         CAPE to listOf(
             Vergleich(SCHNITT, 17.0, reiheSchnitt = true), Vergleich("1929", 32.0, 1929, 1929),
@@ -133,124 +133,124 @@ object Blasen {
         KONZENTRATION to listOf(Vergleich(SCHNITT, 20.0), Vergleich("2000", 25.0)),
     )
 
-    // Ein gezeigter Vergleichspunkt; ausReihe: aus den geladenen Daten gerechnet.
+    // A displayed reference point; ausReihe: computed from the loaded data.
     data class Punkt(val marke: String, val wert: Double, val ausReihe: Boolean)
 
-    // Vergleichspunkte einer Messgroesse. reihe: (Zeit in ms, Wert), aelteste zuerst; was sie hergibt, ersetzt den
-    // ueberlieferten Wert. Punkte ohne Wert und ohne Daten fehlen.
-    fun vergleiche(schluessel: String, reihe: List<Pair<Long, Double>> = emptyList()): List<Punkt> {
+    // Reference points of a metric. reihe: (time in ms, value), oldest first; what it provides replaces the
+    // recorded value. Points without a value and without data are missing.
+    fun comparisonPoints(schluessel: String, reihe: List<Pair<Long, Double>> = emptyList()): List<Punkt> {
         val tagMs = 86_400_000L
-        fun jahr(t: Long) = java.time.LocalDate.ofEpochDay(Math.floorDiv(t, tagMs)).year
+        fun yearFor(t: Long) = java.time.LocalDate.ofEpochDay(Math.floorDiv(t, tagMs)).year
         val r = reihe.filter { it.second.isFinite() }
         return VERGLEICHE[schluessel].orEmpty().mapNotNull { v ->
             when {
                 v.reiheSchnitt && r.size >= 120 -> Punkt(v.marke, r.sumOf { it.second } / r.size, true)
                 v.vonJahr != null && v.bisJahr != null -> {
-                    val im = r.filter { jahr(it.first) in v.vonJahr..v.bisJahr }
+                    val im = r.filter { yearFor(it.first) in v.vonJahr..v.bisJahr }
                     val hoch = im.maxByOrNull { it.second }
-                    if (hoch != null) Punkt(jahr(hoch.first).toString(), hoch.second, true) else v.wert?.let { Punkt(v.marke, it, false) }
+                    if (hoch != null) Punkt(yearFor(hoch.first).toString(), hoch.second, true) else v.wert?.let { Punkt(v.marke, it, false) }
                 }
                 else -> v.wert?.let { Punkt(v.marke, it, false) }
             }
         }
     }
 
-    // Shiller-KGV (CAPE): Kurs geteilt durch den inflationsbereinigten Gewinn der letzten zehn Jahre. Langjaehriger
-    // Schnitt etwa 17, im Jahr 1929 gut 32, Ende 1999 gut 44 (Hoechstwert 44,20 im Dezember). Ab 22 gelb, ab 30 rot.
+    // Shiller P/E (CAPE): price divided by the inflation-adjusted earnings of the last ten years. Long-term
+    // average about 17, in 1929 a good 32, end of 1999 a good 44 (peak 44.20 in December). Yellow from 22, red from 30.
     fun cape(c: Ersatzquellen.Cape?): Indikator? = c?.takeIf { it.wert.isFinite() && it.wert > 0 }?.let {
-        Indikator(CAPE, it.wert, ampel(CAPE, it.wert), it.rang, it.stand)
+        Indikator(CAPE, it.wert, trafficLightOf(CAPE, it.wert), it.rang, it.stand)
     }
 
-    // Margin-Kredite: Wachstum gegen das Vorjahr in %. Auf Kredit gekaufte Aktien wuchsen vor den Hochs von 2000 und
-    // 2021 um mehr als die Haelfte im Jahr. Ab 20 % gelb, ab 40 % rot.
+    // Margin debt: growth against the previous year in %. Stocks bought on credit grew before the highs of 2000 and
+    // 2021 by more than half in a year. Yellow from 20 %, red from 40 %.
     fun margin(m: Ersatzquellen.Margin?): Indikator? = m?.takeIf { it.wachstum.isFinite() }?.let {
-        Indikator(MARGIN, it.wachstum, ampel(MARGIN, it.wachstum), it.milliarden, it.stand)
+        Indikator(MARGIN, it.wachstum, trafficLightOf(MARGIN, it.wachstum), it.milliarden, it.stand)
     }
 
-    // Kurs-Gewinn-Verhaeltnis des S&P 500 (SPY, letzte zwoelf Monate). Langjaehriger Schnitt etwa 16.
-    fun kgv(pe: Double?): Indikator? = pe?.takeIf { it.isFinite() && it > 0 }?.let {
-        Indikator(KGV, it, ampel(KGV, it))
+    // Price-earnings ratio of the S&P 500 (SPY, last twelve months). Long-term average about 16.
+    fun priceEarningsOrNull(pe: Double?): Indikator? = pe?.takeIf { it.isFinite() && it > 0 }?.let {
+        Indikator(KGV, it, trafficLightOf(KGV, it))
     }
 
-    // Buffett-Indikator: Wert aller US-Aktien (Wilshire 5000, ein Punkt etwa eine Milliarde Dollar) im Verhaeltnis
-    // zur Wirtschaftsleistung, in Prozent. Langjaehriger Schnitt etwa 100 %, im Jahr 2000 rund 140 %. Das BIP kommt
-    // seit 5.94 als juengstes Quartal aufs Jahr gerechnet von FRED (stand = erster Tag des Quartals), sonst als
-    // Jahreswert der Weltbank.
+    // Buffett indicator: value of all US stocks (Wilshire 5000, one point about one billion dollars) relative
+    // to economic output, in percent. Long-term average about 100 %, around 140 % in 2000. GDP comes
+    // since 5.94 as the latest quarter annualized from FRED (stand = first day of the quarter), otherwise as
+    // the annual value of the World Bank.
     fun buffett(wilshirePunkte: Double?, bipDollar: Double?, stand: Long? = null): Indikator? {
         val w = wilshirePunkte?.takeIf { it.isFinite() && it > 0 } ?: return null
         val b = bipDollar?.takeIf { it.isFinite() && it > 0 } ?: return null
         val p = w * 1e9 / b * 100
-        return Indikator(BUFFETT, p, ampel(BUFFETT, p), stand = stand)
+        return Indikator(BUFFETT, p, trafficLightOf(BUFFETT, p), stand = stand)
     }
 
-    // Gewinnrendite der Aktien (100 / KGV) minus Rendite zehnjaehriger US-Staatsanleihen, in Prozentpunkten. Unter
-    // null bringen sichere Anleihen mehr als die Gewinne der Aktien; dann haengt viel an kuenftigem Wachstum.
-    fun praemie(pe: Double?, zins10: Double?): Indikator? {
+    // Earnings yield of stocks (100 / P/E) minus yield of ten-year US government bonds, in percentage points. Below
+    // zero, safe bonds return more than the earnings of stocks; then much depends on future growth.
+    fun premiumOf(pe: Double?, zins10: Double?): Indikator? {
         val k = pe?.takeIf { it.isFinite() && it > 0 } ?: return null
         val z = zins10?.takeIf { it.isFinite() } ?: return null
         val p = 100 / k - z
-        return Indikator(PRAEMIE, p, ampel(PRAEMIE, p))
+        return Indikator(PRAEMIE, p, trafficLightOf(PRAEMIE, p))
     }
 
-    // Abstand des S&P 500 zu seiner 200-Tage-Linie in Prozent: weit darueber gilt als heiss gelaufen.
+    // Distance of the S&P 500 from its 200-day line in percent: far above counts as overheated.
     fun trend(zu200: Double?): Indikator? = zu200?.takeIf { it.isFinite() }?.let {
-        Indikator(TREND, it, ampel(TREND, it))
+        Indikator(TREND, it, trafficLightOf(TREND, it))
     }
 
-    // Je Firma ein Kuerzel: Zweitgattungen wie GOOG und GOOGL, FOX und FOXA, NWS und NWSA tragen den Boersenwert der
-    // ganzen Firma und zaehlen sonst doppelt. Es bleibt das erste Kuerzel der Firma in der Liste. land: Sitzland je Kuerzel.
-    fun jeFirma(symbole: List<String>, namen: Map<String, String>, land: Map<String, String?>): List<String> {
+    // One symbol per company: secondary share classes such as GOOG and GOOGL, FOX and FOXA, NWS and NWSA carry the market cap of the
+    // whole company and would otherwise count twice. The first symbol of the company in the list remains. land: country of domicile per symbol.
+    fun onePerCompany(symbole: List<String>, namen: Map<String, String>, land: Map<String, String?>): List<String> {
         val eintraege = symbole.map { GleicheFirma.Eintrag(it, namen[it] ?: it, land[it]?.ifBlank { null }, null) }
-        return GleicheFirma.gruppen(eintraege).map { symbole[it.first()] }
+        return GleicheFirma.groupsOf(eintraege).map { symbole[it.first()] }
     }
 
-    // Anteil der zehn groessten Werte am Boersenwert aller (S&P 500 im Katalog), in Prozent. Frueher um 20 %.
-    fun konzentration(boersenwerte: List<Double>): Indikator? {
+    // Share of the ten largest values in the market cap of all (S&P 500 in the catalog), in percent. Formerly around 20 %.
+    fun concentrationIndicator(boersenwerte: List<Double>): Indikator? {
         val w = boersenwerte.filter { it.isFinite() && it > 0 }.sortedDescending()
         if (w.size < 50) return null
         val p = w.take(10).sum() / w.sum() * 100
-        return Indikator(KONZENTRATION, p, ampel(KONZENTRATION, p))
+        return Indikator(KONZENTRATION, p, trafficLightOf(KONZENTRATION, p))
     }
 
-    // Marktbreite: Vorsprung des S&P 500 nach Boersenwert (SPY) vor dem gleichgewichteten (RSP) in zwoelf Monaten, in
-    // Prozentpunkten. Tragen nur wenige grosse Werte den Anstieg, steht er auf schmalen Fuessen.
-    fun breite(spyJahr: Double?, rspJahr: Double?): Indikator? {
+    // Market breadth: lead of the market-cap-weighted S&P 500 (SPY) over the equal-weighted one (RSP) over twelve months, in
+    // percentage points. If only a few large values carry the rise, it stands on narrow feet.
+    fun breadthOf(spyJahr: Double?, rspJahr: Double?): Indikator? {
         val a = spyJahr?.takeIf { it.isFinite() } ?: return null
         val b = rspJahr?.takeIf { it.isFinite() } ?: return null
         val d = a - b
-        return Indikator(BREITE, d, ampel(BREITE, d))
+        return Indikator(BREITE, d, trafficLightOf(BREITE, d))
     }
 
-    // Boersengang-Fieber: Kursplus des Renaissance-IPO-ETF in zwoelf Monaten, in Prozent.
+    // IPO fever: price gain of the Renaissance IPO ETF over twelve months, in percent.
     fun ipo(jahr: Double?): Indikator? = jahr?.takeIf { it.isFinite() }?.let {
-        Indikator(IPO, it, ampel(IPO, it))
+        Indikator(IPO, it, trafficLightOf(IPO, it))
     }
 
-    // Stimmung: Fear & Greed der Aktien von CNN (sonst eigener Index) von 0 bis 100; Gier ueber 75 gilt als extrem (wie im
-    // Stimmungsbarometer: bis 75 Gier, darueber extreme Gier).
-    fun stimmung(wert: Double?): Indikator? = wert?.takeIf { it.isFinite() }?.let {
-        Indikator(STIMMUNG, it, ampel(STIMMUNG, it))
+    // Sentiment: CNN's Fear & Greed for stocks (otherwise own index) from 0 to 100; greed above 75 counts as extreme (as in the
+    // sentiment barometer: up to 75 greed, above that extreme greed).
+    fun moodOf(wert: Double?): Indikator? = wert?.takeIf { it.isFinite() }?.let {
+        Indikator(STIMMUNG, it, trafficLightOf(STIMMUNG, it))
     }
 
-    // Erwaehnungen: wo die Aufrufe der letzten sieben Tage im Vergleich zum Jahr liegen, 0 bis 100 (siehe rang).
-    fun erwaehnung(aufrufe: List<Int>): Indikator? = rang(aufrufe)?.let {
-        Indikator(ERWAEHNUNG, it, ampel(ERWAEHNUNG, it))
+    // Mentions: where the views of the last seven days lie compared with the year, 0 to 100 (see rang).
+    fun mentionIndicator(aufrufe: List<Int>): Indikator? = rankOf(aufrufe)?.let {
+        Indikator(ERWAEHNUNG, it, trafficLightOf(ERWAEHNUNG, it))
     }
 
-    // Erwartetes Gewinnwachstum im naechsten Geschaeftsjahr in Prozent. Kraeftig steigende Gewinne rechtfertigen
-    // hoehere Kurse und sprechen gegen eine Blase.
-    fun gewinn(wachstum: Double?): Indikator? = wachstum?.takeIf { it.isFinite() }?.let {
-        Indikator(GEWINN, it, ampel(GEWINN, it))
+    // Expected earnings growth in the next fiscal year in percent. Strongly rising earnings justify
+    // higher prices and speak against a bubble.
+    fun profitOf(wachstum: Double?): Indikator? = wachstum?.takeIf { it.isFinite() }?.let {
+        Indikator(GEWINN, it, trafficLightOf(GEWINN, it))
     }
 
-    // Ein Wert fuer das Gewinnwachstum: Boersenwert, Kurs (gleiche Waehrung), Gewinn je Aktie der letzten zwoelf
-    // Monate und erwartet im naechsten Geschaeftsjahr.
+    // One value for earnings growth: market cap, price (same currency), EPS of the last twelve
+    // months and expected in the next fiscal year.
     data class Gewinne(val boersenwert: Double, val kurs: Double, val epsJetzt: Double, val epsErwartet: Double)
 
-    // Gewinnwachstum aller Werte zusammen, gewichtet nach Aktienzahl (Summe der Gewinne). Werte mit Verlust bleiben
-    // aussen vor; die Erwartung je Wert zaehlt hoechstens doppelt und mindestens halb so viel wie der heutige Gewinn,
-    // damit ein einmaliger Gewinneinbruch nicht alles verzerrt. Null bei weniger als 50 Werten.
-    fun gewinnwachstum(werte: List<Gewinne>): Double? {
+    // Earnings growth of all values together, weighted by share count (sum of earnings). Values with a loss are
+    // left out; the expectation per value counts at most twice and at least half as much as today's earnings,
+    // so that a one-off earnings slump does not distort everything. Null with fewer than 50 values.
+    fun aggregateEarningsGrowth(werte: List<Gewinne>): Double? {
         val gut = werte.filter {
             it.boersenwert > 0 && it.kurs > 0 && it.epsJetzt > 0 && it.epsErwartet.isFinite() && it.boersenwert.isFinite()
         }
@@ -260,9 +260,9 @@ object Blasen {
         return if (jetzt > 0) (spaeter / jetzt - 1) * 100 else null
     }
 
-    // Wo der Schnitt der letzten sieben Tage unter allen Siebentagesschnitten der Reihe liegt, 0 (so wenig wie nie)
-    // bis 100 (so viel wie nie). aufrufe aelteste zuerst; null bei weniger als 60 Tagen.
-    fun rang(aufrufe: List<Int>): Double? {
+    // Where the average of the last seven days lies among all seven-day averages of the series, 0 (as little as never)
+    // to 100 (as much as never). aufrufe oldest first; null with fewer than 60 days.
+    fun rankOf(aufrufe: List<Int>): Double? {
         if (aufrufe.size < 60) return null
         val schnitte = (6 until aufrufe.size).map { i -> aufrufe.subList(i - 6, i + 1).average() }
         val jetzt = schnitte.last()
@@ -270,12 +270,12 @@ object Blasen {
         return darunter * 100.0 / (schnitte.size - 1).coerceAtLeast(1)
     }
 
-    // FRED-Reihe GDP (Milliarden Dollar, aufs Jahr gerechnet, gemeinfrei): juengstes Quartal als (Tag seit 1970, Dollar).
-    fun bipFredLesen(csv: String): Pair<Long, Double>? =
-        Fruehindikatoren.fredLesen(csv).lastOrNull()?.takeIf { it.second > 0 }?.let { (t, w) -> t to w * 1e9 }
+    // FRED series GDP (billions of dollars, annualized, public domain): latest quarter as (day since 1970, dollars).
+    fun parseFredGdp(csv: String): Pair<Long, Double>? =
+        Fruehindikatoren.parseFredSeries(csv).lastOrNull()?.takeIf { it.second > 0 }?.let { (t, w) -> t to w * 1e9 }
 
-    // Wirtschaftsleistung aus der Antwort der Weltbank: das juengste Jahr mit Wert (Jahr, Dollar).
-    fun bipLesen(text: String): Pair<Int, Double>? = runCatching {
+    // Economic output from the World Bank's response: the latest year with a value (year, dollars).
+    fun parseGdp(text: String): Pair<Int, Double>? = runCatching {
         val w = kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray ?: return null
         val daten = w.getOrNull(1) as? kotlinx.serialization.json.JsonArray ?: return null
         daten.mapNotNull { e ->
@@ -288,10 +288,10 @@ object Blasen {
 
     enum class Stufe { GERING, ERHOEHT, HOCH }
 
-    // Gesamtbild: Rot zaehlt zwei Punkte, Gelb einen. Ab einem Drittel der moeglichen Punkte erhoeht, ab 60 % hoch.
-    // Null bei weniger als drei Messgroessen.
-    fun gesamt(liste: List<Indikator>): Stufe? {
-        val anteil = anteil(liste) ?: return null
+    // Overall picture: red counts two points, yellow one. Elevated from a third of the possible points, high from 60 %.
+    // Null with fewer than three metrics.
+    fun overallOf(liste: List<Indikator>): Stufe? {
+        val anteil = shareOf(liste) ?: return null
         return when {
             anteil >= GRENZE_HOCH -> Stufe.HOCH
             anteil >= GRENZE_ERHOEHT -> Stufe.ERHOEHT
@@ -302,16 +302,16 @@ object Blasen {
     const val GRENZE_ERHOEHT = 1.0 / 3
     const val GRENZE_HOCH = 0.6
 
-    // Anteil der moeglichen Punkte (0 bis 1), auf dem die Stufe beruht; null bei weniger als drei Messgroessen.
-    fun anteil(liste: List<Indikator>): Double? {
+    // Share of the possible points (0 to 1) on which the level is based; null with fewer than three metrics.
+    fun shareOf(liste: List<Indikator>): Double? {
         if (liste.size < 3) return null
         val punkte = liste.sumOf { when (it.ampel) { Ampel.ROT -> 2; Ampel.GELB -> 1; Ampel.GRUEN -> 0 }.toInt() }
         return punkte / (2.0 * liste.size)
     }
 
-    // Wie weit eine rote Messgroesse ueber ihrer Rot-Schwelle liegt (1 = genau auf der Schwelle), zum Ordnen der staerksten.
-    // Steigende: Wert durch Rot-Schwelle. Fallende: 1 plus Abstand unter der Rot-Schwelle, gemessen an der Gelb-Schwelle.
-    private fun ueberschuss(i: Indikator): Double {
+    // How far a red metric is above its red threshold (1 = exactly on the threshold), for ranking the strongest.
+    // Rising ones: value divided by red threshold. Falling ones: 1 plus distance below the red threshold, measured against the yellow threshold.
+    private fun excessAmount(i: Indikator): Double {
         val s = SCHWELLEN[i.schluessel] ?: return 1.0
         return when (s.richtung) {
             Richtung.STEIGT -> i.wert / s.rot
@@ -319,18 +319,18 @@ object Blasen {
         }
     }
 
-    // Die n staerksten Anzeichen fuer eine Ueberhitzung: erst die roten nach Abstand zur Schwelle, mit Platz danach die gelben
-    // in der Reihenfolge der Anzeige. Nur gezaehlte Messgroessen.
-    fun staerkste(liste: List<Indikator>, n: Int): List<Indikator> {
+    // The n strongest signs of overheating: first the red ones by distance to the threshold, then, if room, the yellow ones
+    // in display order. Only counted metrics.
+    fun strongestIndicators(liste: List<Indikator>, n: Int): List<Indikator> {
         val reihenfolge = DAFUER + DAGEGEN
-        val l = gezaehlt(liste)
-        val rot = l.filter { it.ampel == Ampel.ROT }.sortedByDescending { ueberschuss(it) }
+        val l = countedIndicators(liste)
+        val rot = l.filter { it.ampel == Ampel.ROT }.sortedByDescending { excessAmount(it) }
         val gelb = l.filter { it.ampel == Ampel.GELB }.sortedBy { reihenfolge.indexOf(it.schluessel) }
         return (rot + gelb).take(n)
     }
 
-    // Zaehlung fuer den Kopf des Ausblicks: gezaehlt werden nur die Messgroessen dieses Detektors (DAFUER und DAGEGEN).
-    // Die fruehen Signale und die Fruehwarnzeichen der Seite Stimmung haben ihre eigene Zaehlung.
+    // Count for the header of the outlook: only the metrics of this detector are counted (DAFUER and DAGEGEN).
+    // The early signals and the early warning signs of the sentiment page have their own count.
     class Zaehlung(
         val rot: Int, val gelb: Int, val gruen: Int,
         val dafuerRot: Int, val dafuerGesamt: Int, val dagegenRot: Int, val dagegenGesamt: Int,
@@ -338,10 +338,10 @@ object Blasen {
         val gesamt: Int get() = rot + gelb + gruen
     }
 
-    private fun gezaehlt(liste: List<Indikator>): List<Indikator> = liste.filter { it.schluessel in DAFUER || it.schluessel in DAGEGEN }
+    private fun countedIndicators(liste: List<Indikator>): List<Indikator> = liste.filter { it.schluessel in DAFUER || it.schluessel in DAGEGEN }
 
-    fun zaehlung(liste: List<Indikator>): Zaehlung {
-        val l = gezaehlt(liste)
+    fun tallyOf(liste: List<Indikator>): Zaehlung {
+        val l = countedIndicators(liste)
         val dafuer = l.filter { it.schluessel in DAFUER }
         val dagegen = l.filter { it.schluessel in DAGEGEN }
         return Zaehlung(
@@ -350,28 +350,28 @@ object Blasen {
         )
     }
 
-    // Die gezaehlten Messgroessen fuer die Uebersicht im Kopf: Rot zuerst, dann Gelb, dann Gruen; innerhalb einer Farbe in der
-    // Reihenfolge der Anzeige (erst DAFUER, dann DAGEGEN).
-    fun uebersicht(liste: List<Indikator>): List<Indikator> {
+    // The counted metrics for the overview in the header: red first, then yellow, then green; within a color in
+    // display order (first DAFUER, then DAGEGEN).
+    fun overviewOf(liste: List<Indikator>): List<Indikator> {
         val reihenfolge = DAFUER + DAGEGEN
-        return gezaehlt(liste).sortedWith(
+        return countedIndicators(liste).sortedWith(
             compareBy<Indikator> { when (it.ampel) { Ampel.ROT -> 0; Ampel.GELB -> 1; Ampel.GRUEN -> 2 } }.thenBy { reihenfolge.indexOf(it.schluessel) },
         )
     }
 
-    // Eine Branche im Blasen-Check: Kursplus in zwoelf Monaten und Abstand zur 200-Tage-Linie, beide in Prozent.
+    // A sector in the bubble check: price gain over twelve months and distance from the 200-day line, both in percent.
     data class Sektor(val symbol: String, val jahr: Double, val zu200: Double, val ampel: Ampel) {
         val hitze: Double get() = zu200 + jahr / 2
     }
 
-    // Rot, wenn eine Branche in einem Jahr um mindestens 40 % gestiegen ist und 20 % ueber ihrer 200-Tage-Linie steht;
-    // Gelb ab 12 % ueber der Linie oder 30 % im Jahr. Null bei weniger als 200 Kursen.
-    fun sektor(symbol: String, kurse: List<Candle>): Sektor? {
+    // Red if a sector has risen by at least 40 % in a year and is 20 % above its 200-day line;
+    // yellow from 12 % above the line or 30 % in a year. Null with fewer than 200 prices.
+    fun sectorBubble(symbol: String, kurse: List<Candle>): Sektor? {
         val k = kurse.filter { it.close.isFinite() && it.close > 0 }.sortedBy { it.t }
         if (k.size < 200) return null
         val linie = k.takeLast(200).sumOf { it.close } / 200
         val zu200 = (k.last().close / linie - 1) * 100
-        val jahr = Branchentrends.veraenderung(k, 365) ?: Branchentrends.veraenderung(k, 330) ?: return null
+        val jahr = Branchentrends.changeBetween(k, 365) ?: Branchentrends.changeBetween(k, 330) ?: return null
         val ampel = when {
             jahr >= 40 && zu200 >= 20 -> Ampel.ROT
             zu200 >= 12 || jahr >= 30 -> Ampel.GELB

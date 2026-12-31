@@ -8,7 +8,7 @@ import org.junit.Test
 
 class BackupEinstellungenTest {
 
-    @Test fun exportUndImportBehaltenSpracheKostenbasisWaehrungUndWiederanlage() {
+    @Test fun exportAndImportKeepLanguageCostBasisCurrencyAndReinvestment() {
         val s = Settings(
             language = Lang.EN, kostenbasis = KostenbasisMethode.HIFO.name, waehrung = "USD", divWiederanlage = true,
         )
@@ -19,7 +19,7 @@ class BackupEinstellungenTest {
         assertEquals(true, p.divWiederanlage)
     }
 
-    @Test fun aelterDateiOhneDieFelderLaesstSieLeer() {
+    @Test fun olderFileWithoutFieldsLeavesThemEmpty() {
         val alt = "{\"app\":\"tryfolio\",\"format\":2,\"account\":{\"cash\":5.0},\"settings\":{\"land\":\"AT\"}}"
         val p = (Backup.parse(alt) as Backup.Outcome.Ok).payload.settings
         assertEquals("", p.language)

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-# Setzt in den Lektionen des Finanzwissens das Feld rechtsstand (ISO-Datum), wo eine Lektion Rechts- oder Zahlenaussagen mit
-# Jahresbezug enthaelt (Steuer- und Abgabenwerte, Sozialversicherungsgrenzen, "Stand ..."-Angaben). Die App zeigt ab dem
-# 1. Januar des Folgejahres einen Hinweis im Kopf der Lektion.
+# Sets the field rechtsstand (ISO date) in the Finanzwissen lessons where a lesson contains legal or numerical statements with
+# reference to a year (tax and levy values, social insurance limits, "Stand ..." statements). The app shows a note in the lesson
+# header from 1 January of the following year.
 #
-#   python tools/daten/rechtsstand.py [JJJJ-MM-TT]       neue Lektionen bekommen das Datum (Standard: Stand in kurs.json,
-#                                                       Monatsanfang); vorhandene Werte bleiben
-#   python tools/daten/rechtsstand.py --pruefen         nur anzeigen, welche Lektionen neu einen Rechtsstand bekaemen
+#   python tools/daten/rechtsstand.py [JJJJ-MM-TT]       new lessons get the date (default: date in kurs.json,
+#                                                       start of month); existing values remain
+#   python tools/daten/rechtsstand.py --pruefen         only show which lessons would newly get a rechtsstand
 #   python tools/daten/rechtsstand.py --hochsetzen JJJJ-MM-TT ID [ID ...]
-#                                                       nach Durchsicht: Rechtsstand dieser Lektionen auf das Datum setzen
+#                                                       after review: set the rechtsstand of these lessons to the date
 #   python tools/daten/rechtsstand.py --hochsetzen JJJJ-MM-TT --alle
-#                                                       nach Durchsicht aller Lektionen: jeden vorhandenen Rechtsstand hochsetzen
+#                                                       after review of all lessons: raise every existing rechtsstand
 #
-# Behandelt data/lektionen (deutsch), data/en/lektionen (dieselben Kennungen wie deutsch), data/us/lektionen und
-# data/en/us/lektionen (alle Lektionen der US-Fassung). Die englische Fassung traegt immer dasselbe Datum wie die deutsche,
-# die englische US-Fassung dasselbe wie die deutsche US-Fassung.
+# Handles data/lektionen (German), data/en/lektionen (same identifiers as German), data/us/lektionen and
+# data/en/us/lektionen (all lessons of the US version). The English version always carries the same date as the German one,
+# the English US version the same as the German US version.
 
 import glob
 import json
@@ -23,9 +23,9 @@ import sys
 
 WURZEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "finanzwissen"))
 
-# Ausdruecklicher Stand im Text
+# Explicit date in the text
 STAND = re.compile(r"Rechtsstand|\bStand[: ]+(20\d\d|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b", re.IGNORECASE)
-# Begriffe, deren Werte jedes Jahr neu festgesetzt werden (Teilwort genuegt, also auch Beitragsbemessungsgrenze, Sparerpauschbetrag)
+# Terms whose values are reset every year (a partial word suffices, so also Beitragsbemessungsgrenze, Sparerpauschbetrag)
 STARK = re.compile(
     r"Pauschbetrag|Basiszins|Bemessungsgrenze|Grundfreibetrag|Kindergeld|Abgeltungsteuer|Vorabpauschale|Teilfreistellung"
     r"|Zusatzbeitrag|Beitragssatz|Mindestlohn|Minijob|Rentenwert|Kinderfreibetrag|Freigrenze|Freibetrag|Höchstbetrag"
@@ -57,7 +57,7 @@ def wert(roh):
 
 
 def datei_setzen(pfad, stand, ueberschreiben=False):
-    """Setzt rechtsstand; ohne ueberschreiben nur, wenn das Feld fehlt. True, wenn die Datei sich aendert."""
+    """Sets rechtsstand; without ueberschreiben only if the field is missing. True if the file changes."""
     roh = lesen(pfad)
     alt = wert(roh)
     if alt is not None:
@@ -65,7 +65,7 @@ def datei_setzen(pfad, stand, ueberschreiben=False):
             return False
         schreiben(pfad, re.sub(r'("rechtsstand"\s*:\s*)"[^"]*"', lambda m: m.group(1) + '"' + stand + '"', roh, count=1))
         return True
-    # Textuell nach der Kennung einfuegen, damit Aufbau und Schreibweise der Datei bleiben
+    # Insert textually after the identifier so that structure and spelling of the file remain
     m = re.match(r'^(\{\s*"id"\s*:\s*"[^"]*"\s*,)(\s*)', roh)
     if not m:
         raise SystemExit("Kennung nicht gefunden: " + pfad)
@@ -84,7 +84,7 @@ def gegenstueck(pfad, *teile):
 
 
 def angleichen(quelle_teile, ziel_teile, zaehler):
-    """Gegenstueck in der anderen Sprache bekommt dasselbe Datum wie die Quelle."""
+    """The counterpart in the other language gets the same date as the source."""
     for p in ordner(*quelle_teile):
         s = wert(lesen(p))
         z = gegenstueck(p, *ziel_teile)

@@ -18,16 +18,16 @@ private fun Context.activity(): Activity? {
     return null
 }
 
-// Auf Android wirkt der Bildschutz (Einstellung Screenshots im Profil).
+// On Android the screen protection takes effect (Screenshots setting in the profile).
 val bildschutzMoeglich: Boolean = true
 
-// Zahl der Stellen, die gerade Schutz verlangen (ganze App, Seite mit Schluesseln); erst bei null wird er aufgehoben.
+// Number of places currently requiring protection (whole app, page with keys); it is lifted only at zero.
 private var schutzZaehler = 0
 
-// Solange aktiv: keine Screenshots und Bildschirmaufnahmen, in der App-Uebersicht geschwaerzt.
-// Auf Windows und Linux ohne Wirkung.
+// While active: no screenshots and screen recordings, blacked out in the app overview.
+// No effect on Windows and Linux.
 @Composable
-fun Bildschutz(aktiv: Boolean) {
+fun ScreenshotProtection(aktiv: Boolean) {
     val act = LocalContext.current.activity() ?: return
     DisposableEffect(aktiv, act) {
         if (aktiv) {
@@ -43,10 +43,10 @@ fun Bildschutz(aktiv: Boolean) {
     }
 }
 
-// Solange aktiv, zeigt die App-Uebersicht kein Bild der App, damit Kontostaende dort nicht lesbar sind. Screenshots
-// bleiben moeglich. Ab Android 13.
+// While active, the app overview shows no image of the app, so that account balances are not readable there. Screenshots
+// remain possible. From Android 13.
 @Composable
-fun VorschauSchutz(aktiv: Boolean) {
+fun PreviewProtection(aktiv: Boolean) {
     val act = LocalContext.current.activity() ?: return
     DisposableEffect(aktiv) {
         if (Build.VERSION.SDK_INT >= 33) act.setRecentsScreenshotEnabled(!aktiv)

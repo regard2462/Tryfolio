@@ -1,16 +1,16 @@
 package app.tryfolio.engine
 
-// Flaechen fuer die Heatmap: „squarified treemap“ nach Bruls, Huizing und van Wijk. Jeder Wert bekommt
-// eine Flaeche im Verhaeltnis zu seinem Gewicht; die Kacheln werden so gelegt, dass sie moeglichst quadratisch sind.
+// Areas for the heatmap: „squarified treemap“ after Bruls, Huizing and van Wijk. Each value gets
+// an area in proportion to its weight; the tiles are placed so that they are as square as possible.
 object Treemap {
 
     data class Rechteck(val x: Float, val y: Float, val w: Float, val h: Float) {
         operator fun contains(p: Pair<Float, Float>): Boolean = p.first >= x && p.first < x + w && p.second >= y && p.second < y + h
     }
 
-    // Rechtecke fuer gewichte in einer Flaeche breite x hoehe ab (x, y), in der Reihenfolge der Eingabe.
-    // Gewichte <= 0 (oder ungueltige) bekommen ein leeres Rechteck.
-    fun anordnen(gewichte: List<Double>, breite: Float, hoehe: Float, x: Float = 0f, y: Float = 0f): List<Rechteck> {
+    // Rectangles for gewichte in an area breite x hoehe from (x, y), in the order of the input.
+    // Weights <= 0 (or invalid ones) get an empty rectangle.
+    fun arrange(gewichte: List<Double>, breite: Float, hoehe: Float, x: Float = 0f, y: Float = 0f): List<Rechteck> {
         val aus = MutableList(gewichte.size) { Rechteck(x, y, 0f, 0f) }
         val gueltig = gewichte.indices.filter { gewichte[it].isFinite() && gewichte[it] > 0 }.sortedByDescending { gewichte[it] }
         val summe = gueltig.sumOf { gewichte[it] }
@@ -22,16 +22,16 @@ object Treemap {
         var i = 0
         while (i < f.size) {
             val kurz = minOf(rw, rh)
-            // Reihe so lange verlaengern, wie das schlechteste Seitenverhaeltnis besser wird
+            // Extend a row as long as the worst aspect ratio gets better
             var ende = i + 1
             var reihe = f[i]
-            var schlechtest = schlechtestes(f, i, ende, reihe, kurz)
+            var schlechtest = worstAspectRatio(f, i, ende, reihe, kurz)
             while (ende < f.size) {
-                val neu = schlechtestes(f, i, ende + 1, reihe + f[ende], kurz)
+                val neu = worstAspectRatio(f, i, ende + 1, reihe + f[ende], kurz)
                 if (neu > schlechtest) break
                 reihe += f[ende]; schlechtest = neu; ende++
             }
-            // Reihe entlang der kurzen Seite legen
+            // Lay the row along the short side
             val dicke = if (kurz > 0) reihe / kurz else 0.0
             var pos = 0.0
             for (k in i until ende) {
@@ -46,8 +46,8 @@ object Treemap {
         return aus
     }
 
-    // Schlechtestes Seitenverhaeltnis (>= 1) der Flaechen f[von, bis) mit Summe s, gelegt entlang einer Seite w.
-    private fun schlechtestes(f: List<Double>, von: Int, bis: Int, s: Double, w: Double): Double {
+    // Worst aspect ratio (>= 1) of the areas f[von, bis) with sum s, laid along a side w.
+    private fun worstAspectRatio(f: List<Double>, von: Int, bis: Int, s: Double, w: Double): Double {
         var max = 0.0
         var min = Double.MAX_VALUE
         for (k in von until bis) { if (f[k] > max) max = f[k]; if (f[k] < min) min = f[k] }

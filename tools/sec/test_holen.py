@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests fuer den Umsetzer der Form-4-XML und die Indexdatei im Nachtrag (python -m unittest tools/sec/test_holen.py)."""
+"""Tests for the converter of the Form 4 XML and the index file in the supplement (python -m unittest tools/sec/test_holen.py)."""
 import os
 import sys
 import unittest
@@ -83,9 +83,9 @@ class Form4Test(unittest.TestCase):
         self.assertEqual(v["f"], "2026-10-08")
         self.assertEqual(v["d"], "2026-10-06")
         self.assertAlmostEqual(v["n"], 1000.0)
-        self.assertAlmostEqual(v["nd"], 600.0)  # indirekte Zeile zaehlt nicht fuer den direkten Anteil
+        self.assertAlmostEqual(v["nd"], 600.0)  # indirect row does not count for the direct fraction
         self.assertAlmostEqual(v["wert"], 600 * 20 + 400 * 21)
-        self.assertEqual(v["nach"], 5000.0)  # Bestand nur aus direkten Zeilen
+        self.assertEqual(v["nach"], 5000.0)  # Holding only from direct rows
         self.assertTrue(v["plan"])
         self.assertEqual(v["ap"], 5.0)
         k = aus[("0000012345-26-000001", True)]

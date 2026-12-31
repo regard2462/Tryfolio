@@ -26,12 +26,12 @@ import app.tryfolio.data.Quote
 import app.tryfolio.i18n.S
 import app.tryfolio.market.Rss
 
-// Reiter „News“ einer Watchlist (25.11.2026): Schlagzeile mit den genannten Werten der Liste als farbige Kuerzel (Farbe nach
-// Tagesbewegung), darunter Zeit und Quelle. Der Name der Schlagzeile bricht um, nie abgeschnitten. Der Tipp oeffnet dasselbe
-// Blatt wie im News-Reiter.
+// Tab „News“ of a watchlist (25.11.2026): headline with the named securities of the list as colored tickers (color by
+// day's movement), below it time and source. The headline wraps, never cut off. The tap opens the same
+// sheet as in the News tab.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun WatchlistNewsZeile(
+internal fun WatchlistNewsRow(
     state: AppState, e: Rss.Eintrag, werte: List<String>, kurse: Map<String, Quote>, gemerkt: Set<String>, onClick: () -> Unit,
 ) {
     val signal = LocalSignal.current
@@ -48,18 +48,18 @@ internal fun WatchlistNewsZeile(
                     val pct = kurse[s]?.takeIf { it.prevClose > 0 }?.changePct
                     val farbe = when { pct == null -> MaterialTheme.colorScheme.onSurfaceVariant; pct > 0 -> signal.up; pct < 0 -> signal.down; else -> signal.neutral }
                     Text(
-                        listOfNotNull(kurzName(s, kurse[s]?.name.orEmpty()), pct?.let { Fmt.signedPct(it, 1) }).joinToString(" "),
+                        listOfNotNull(abbreviatedName(s, kurse[s]?.name.orEmpty()), pct?.let { Fmt.signedPct(it, 1) }).joinToString(" "),
                         style = MaterialTheme.typography.labelMedium, color = farbe, maxLines = 1, softWrap = false,
                     )
                 }
             }
-            Text(e.titel, style = MaterialTheme.typography.titleSmall.schlagzeile(), lineHeight = 22.sp)
-            PunktText(
+            Text(e.titel, style = MaterialTheme.typography.titleSmall.priceHeadline(), lineHeight = 22.sp)
+            DotSeparatedText(
                 listOfNotNull(e.zeit.takeIf { it > 0 }?.let { Fmt.relative(it) }, e.quellenText.takeIf { it.isNotBlank() }).joinToString("  "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!Rss.nurAnsicht(e)) IconButton(onClick = { state.newsMerken(e) }) {
+        if (!Rss.isViewOnly(e)) IconButton(onClick = { state.saveNewsItem(e) }) {
             Icon(
                 if (istGemerkt) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                 if (istGemerkt) S.newsUnsave else S.newsSave,

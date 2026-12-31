@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte des Abschnitts „Geschichte“ auf der Wertpapierseite (Zeitleiste der Firma).
-// Ein Schluessel je Text, Platzhalter {0}, {1} fuer Werte.
+// Texts of the section „Geschichte“ on the security page (timeline of the company).
+// One key per text, placeholders {0}, {1} for values.
 internal object GeschichteTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String> = emptyList()): String {
@@ -14,7 +14,7 @@ internal object GeschichteTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, w.toList())
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "titel" to "Geschichte",

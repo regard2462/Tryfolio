@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Weitere OCR-Fassungen der Datums- und Inhaberstreifen (andere Vergroesserung, schwarzweiss), damit lesen.py
-zwischen mehreren Lesungen abstimmen kann. Liest <cache>/gitter/<id>.json und die entzerrten Seiten.
-Schreibt <cache>/streifen/<id>/pNNN_<spalte>_v2.png (schwarzweiss, 2fach) und _v3.png (grau, 2,5fach).
-Aufruf: python -I varianten.py <meldungen.json> <cache-ordner> [id ...]"""
+"""Further OCR versions of the date and owner strips (other magnification, black and white), so that lesen.py
+can vote among several readings. Reads <cache>/gitter/<id>.json and the deskewed pages.
+Writes <cache>/streifen/<id>/pNNN_<spalte>_v2.png (black and white, 2x) and _v3.png (gray, 2.5x).
+Invocation: python -I varianten.py <meldungen.json> <cache-ordner> [id ...]"""
 import json
 import os
 import sys

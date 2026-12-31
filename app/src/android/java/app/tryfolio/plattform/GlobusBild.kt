@@ -12,19 +12,19 @@ import app.tryfolio.engine.GlobusPalette
 import app.tryfolio.engine.GlobusPfad
 import app.tryfolio.engine.GlobusZeichner
 
-// Globus als Bitmap, etwa fuer ein Widget. Gleiche Geometrie und Farbberechnung wie die Ansicht in der App.
+// Globe as a bitmap, e.g. for a widget. Same geometry and color calculation as the view in the app.
 object GlobusBild {
 
     private class AndroidPfad(val pfad: Path) : GlobusPfad {
         override fun nach(x: Float, y: Float) = pfad.moveTo(x, y)
-        override fun linie(x: Float, y: Float) = pfad.lineTo(x, y)
-        override fun schliessen() = pfad.close()
+        override fun lineFor(x: Float, y: Float) = pfad.lineTo(x, y)
+        override fun closeIt() = pfad.close()
     }
 
-    // breite, hoehe: Pixel des Bildes; lon, lat: Blickmitte in Grad. farbe: ARGB je Land (zum Beispiel
-    // GlobusFarbe.farbe mit den Werten des Landes), null = Land ohne Daten. hintergrund: GlobusFarbe.HINTERGRUND oder
-    // 0 fuer durchsichtig. fuellung: Anteil der kleineren Bildseite, den die Kugel ausfuellt.
-    fun zeichne(
+    // breite, hoehe: pixels of the image; lon, lat: view center in degrees. farbe: ARGB per country (for example
+    // GlobusFarbe.farbe with the values of the country), null = country without data. hintergrund: GlobusFarbe.HINTERGRUND or
+    // 0 for transparent. fuellung: share of the smaller image side that the sphere fills.
+    fun drawIt(
         karte: GlobusKarte, breite: Int, hoehe: Int, lon: Double, lat: Double,
         farbe: (GlobusLand) -> Int?,
         hintergrund: Int = GlobusFarbe.HINTERGRUND,
@@ -36,7 +36,7 @@ object GlobusBild {
         if (hintergrund != 0) c.drawColor(hintergrund)
         val r = minOf(breite, hoehe) / 2f * fuellung
         val a = GlobusAnsicht()
-        a.setze(lon, lat, breite / 2f, hoehe / 2f, r)
+        a.setValueOf(lon, lat, breite / 2f, hoehe / 2f, r)
         val fuell = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         c.drawCircle(breite / 2f, hoehe / 2f, r, fuell.apply { color = palette.kugel })
         val pfad = Path().apply { fillType = Path.FillType.EVEN_ODD }
@@ -44,7 +44,7 @@ object GlobusBild {
         val mindest = 0.6f
         for (l in karte.laender) {
             pfad.rewind()
-            if (!GlobusZeichner.flaeche(l, a, ziel, mindest)) continue
+            if (!GlobusZeichner.areaOf(l, a, ziel, mindest)) continue
             fuell.color = farbe(l) ?: palette.ohneDaten
             c.drawPath(pfad, fuell)
         }
@@ -57,7 +57,7 @@ object GlobusBild {
             strokeCap = Paint.Cap.ROUND
         }
         pfad.rewind()
-        GlobusZeichner.linien(karte.linien, a, ziel, mindest)
+        GlobusZeichner.lineSet(karte.linien, a, ziel, mindest)
         c.drawPath(pfad, strich)
         strich.color = palette.rand; strich.alpha = 255
         c.drawCircle(breite / 2f, hoehe / 2f, r, strich)

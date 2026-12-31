@@ -1,5 +1,5 @@
 /* ============================================================
-   kern.js - Zustand, Speicher, Formatierung, kleine Helfer
+   kern.js - state, storage, formatting, small helpers
    ============================================================ */
 (function () {
   'use strict';
@@ -7,13 +7,13 @@
   var K = {};
   window.K = K;
 
-  /* ---------- Sprache ----------
-     Die Depot-App gibt die Sprache als URL-Parameter mit. Englisch laedt eigene Datendateien
-     (data/en/...) und nimmt die Oberflaechentexte aus window.TEXTE_EN (js/texte-en.js).
-     Schluessel ist jeweils der deutsche Text; {0}, {1} ... sind Platzhalter fuer Werte. */
+  /* ---------- Language ----------
+     The portfolio app passes the language as a URL parameter. English loads its own data files
+     (data/en/...) and takes the UI texts from window.TEXTE_EN (js/texte-en.js).
+     The key is in each case the German text; {0}, {1} ... are placeholders for values. */
   K.lang = /(^|[?&])lang=en(&|$)/.test(String(location.search || '').replace(/^\?/, '')) ? 'en' : 'de';
   K.en = K.lang === 'en';
-  // Sprache der Seite fuer die Silbentrennung (hyphens:auto trennt nach den Regeln dieser Sprache)
+  // Language of the page for hyphenation (hyphens:auto hyphenates by the rules of this language)
   if (typeof document !== 'undefined') document.documentElement.lang = K.lang;
   K.fehlend = {};   // englische Texte, die beim Aufruf fehlten (nur zum Pruefen)
 
@@ -24,7 +24,7 @@
       if (Object.prototype.hasOwnProperty.call(tab, s)) r = tab[s];
       else K.fehlend[s] = (K.fehlend[s] || 0) + 1;
     }
-    // Beschriftungen mit Euro-Zeichen ("Einstiegskurs (€)") nennen in Rechnern der Anzeigewaehrung deren Zeichen
+    // Labels with a euro sign ("Einstiegskurs (€)") name the display currency's symbol in calculators that use it
     if (K.wz && K.wz !== '€' && String(r).indexOf('€') >= 0) r = String(r).split('€').join(K.wz);
     if (arguments.length < 2) return r;
     var a = arguments;
@@ -34,10 +34,10 @@
     });
   };
 
-  /* ---------- Waehrung ----------
-     Die Depot-App gibt die Anzeigewaehrung (waehrung=CHF) und die Heimatwaehrung des Landes (heim=CHF) mit.
-     Rechner ohne Bindung an deutsches Recht zeigen das Zeichen der Anzeigewaehrung (K.wz); Lektionen und die
-     deutschen Rechner bleiben in Euro. Es wird nur das Zeichen getauscht, nichts umgerechnet. */
+  /* ---------- Currency ----------
+     The portfolio app passes the display currency (waehrung=CHF) and the country's home currency (heim=CHF).
+     Calculators not tied to German law show the symbol of the display currency (K.wz); lessons and the
+     German calculators stay in euros. Only the symbol is swapped, nothing is converted. */
   function urlWert(name) {
     var m = String(location.search || '').match(new RegExp('(^|[?&])' + name + '=([A-Za-z]{3})(&|$)'));
     return m ? m[2].toUpperCase() : '';
@@ -48,46 +48,46 @@
   K.waehrung = urlWert('waehrung') || 'EUR';
   K.heimat = urlWert('heim') || K.waehrung;
   K.zeichenVon = function (code) { return ZEICHEN[code] || code; };
-  /** Name fuer "{0}-Anleger": Euro, Dollar, Franken ..., sonst der Waehrungscode. */
+  /** Name for "{0}-Anleger" ({0} investor): euro, dollar, franc ..., otherwise the currency code. */
   K.waehrungsName = function (code) { return (K.en ? NAMEN_EN : NAMEN_DE)[code] || code; };
   K.wzNutzer = K.zeichenVon(K.waehrung);
-  /** Zeichen, das Rechner und K.eur gerade verwenden: '€' ausser in Rechnern, die der Anzeigewaehrung folgen. */
+  /** Symbol that calculators and K.eur are currently using: '€' except in calculators that follow the display currency. */
   K.wz = '€';
   K.wzSetzen = function (folgtAnzeige) { K.wz = folgtAnzeige ? K.wzNutzer : '€'; };
 
-  /** Pfad einer Datendatei in der gewaehlten Sprache: "kurs.json" -> "data/kurs.json" oder "data/en/kurs.json". */
+  /** Path of a data file in the chosen language: "kurs.json" -> "data/kurs.json" or "data/en/kurs.json". */
   K.daten = function (datei) { return 'data/' + (K.en ? 'en/' : '') + datei; };
 
   /* ---------- Region ----------
-     Die Depot-App gibt das Land des Nutzers mit (region=us). Wo deutsche Regeln dort nicht gelten (Steuern,
-     Altersvorsorge, Kredite), gibt es angepasste Lektionen unter data/<region>/lektionen bzw.
-     data/en/<region>/lektionen; data/regional.json sagt, welche es sind und was angepasst ist. Jede angepasste
-     Lektion sagt das oben und zeigt auf Wunsch die deutsche Fassung (gemerkt je Lektion). */
+     The portfolio app passes the user's country (region=us). Where German rules do not apply there (taxes,
+     retirement provision, loans), there are adapted lessons under data/<region>/lektionen or
+     data/en/<region>/lektionen; data/regional.json says which they are and what is adapted. Every adapted
+     lesson says so at the top and shows the German version on request (remembered per lesson). */
   K.region = (String(location.search || '').match(/(^|[?&])region=([a-z]{2})(&|$)/) || [])[2] || '';
 
-  /** Eintrag aus data/regional.json fuer die Region der App, sonst null. */
+  /** Entry from data/regional.json for the app's region, otherwise null. */
   K.regional = function () {
     var r = window.REGIONAL;
     return (K.region && r && r[K.region]) || null;
   };
 
-  /** Angaben zur angepassten Fassung einer Lektion in der Sprache ({titel, hinweis}), sonst null. */
+  /** Details of the adapted version of a lesson in the language ({titel, hinweis}), otherwise null. */
   K.angepasst = function (id) {
     var r = K.regional();
     var e = r && r.lektionen && r.lektionen[id];
     return e ? (e[K.lang] || e.de || null) : null;
   };
 
-  /** Steht die App auf einem anderen Land als Deutschland? Dann sagen Lektionen und Nachschlagewerk, wo sie Deutschland beschreiben. */
+  /** Is the app set to a country other than Germany? Then lessons and reference say where they describe Germany. */
   K.fremdeRegion = function () { return !!K.region && K.region !== 'de'; };
 
-  /** Beschreibt die Lektion (Eintrag aus kurs.json, Feld land) Deutschland, ohne dass es fuer die Region eine angepasste
-      Fassung gibt? Angepasste Lektionen tragen schon ihren eigenen Kasten (Fassung fuer die Region oder Deutsche Fassung). */
+  /** Does the lesson (entry from kurs.json, field land) describe Germany without there being an adapted
+      version for the region? Adapted lessons already carry their own box (version for the region or German version). */
   K.beschreibtDeutschland = function (l) {
     return !!l && l.land === 'de' && K.fremdeRegion() && !K.angepasst(l.id);
   };
 
-  /** Hinweis der Region am Kopf einer Lektion ohne eigene Fassung ({text, verweis}), sonst null (data/regional.json, kopfhinweise). */
+  /** The region's note at the head of a lesson without its own version ({text, verweis}), otherwise null (data/regional.json, kopfhinweise). */
   K.kopfhinweis = function (id) {
     var r = K.regional();
     var e = r && r.kopfhinweise && r.kopfhinweise[id];
@@ -95,7 +95,7 @@
     return t && !K.angepasst(id) ? { text: t.text, verweis: e.verweis } : null;
   };
 
-  /** Die deutsche Fassung statt der angepassten lesen (je Lektion gemerkt). */
+  /** Read the German version instead of the adapted one (remembered per lesson). */
   K.original = function (id) { return !!(K.st.original && K.st.original[id]); };
   K.originalSetzen = function (id, an) {
     if (!K.st.original) K.st.original = {};
@@ -103,12 +103,12 @@
     K.sichern();
   };
 
-  /** Pfad der Lektion: die angepasste Fassung der Region, wenn es eine gibt und sie nicht abgewaehlt ist. */
+  /** Path of the lesson: the region's adapted version, if there is one and it has not been deselected. */
   K.lektionPfad = function (id) {
     return K.daten((K.angepasst(id) && !K.original(id) ? K.region + '/' : '') + 'lektionen/' + id + '.json');
   };
 
-  /** Titel von Themen und Lektionen im Kursverzeichnis durch die angepassten ersetzen (einmal nach dem Laden). */
+  /** Replace titles of topics and lessons in the course index with the adapted ones (once after loading). */
   K.regionAnwenden = function () {
     var r = K.regional();
     if (!r || !window.KURS) return;
@@ -124,7 +124,7 @@
     });
   };
 
-  /* ---------- Speicher ---------- */
+  /* ---------- Storage ---------- */
   var SCHLUESSEL = 'finanzwissen.v1';
   var leer = {
     fertig: {},        // lektionId -> Zeitstempel
@@ -156,7 +156,7 @@
 
   K.st = laden();
 
-  // Fortschritt an die App melden (Widget „Finanzwissen“); ohne App tut es nichts
+  // Report progress to the app (widget „Finanzwissen“); without the app it does nothing
   K.meldeFortschritt = function () {
     try { if (window.Tryfolio && Tryfolio.fortschritt) Tryfolio.fortschritt(K.st.zuletzt || '', Object.keys(K.st.fertig || {}).join(',')); } catch (e) {}
   };
@@ -176,7 +176,7 @@
     K.meldeFortschritt();
   };
 
-  /* ---------- Datum / Streak ---------- */
+  /* ---------- Date / streak ---------- */
   K.heuteStr = function () {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -193,8 +193,8 @@
     K.sichern();
   };
 
-  /* ---------- Formatierung ---------- */
-  // Deutsch "1.234,56", Englisch (britisch) "1,234.56"
+  /* ---------- Formatting ---------- */
+  // German "1.234,56", English (British) "1,234.56"
   var nf = function (min, max) {
     try { return new Intl.NumberFormat(K.en ? 'en-GB' : 'de-DE', { minimumFractionDigits: min, maximumFractionDigits: max }); }
     catch (e) { return { format: function (x) { return String(Math.round(x * 100) / 100); } }; }
@@ -209,8 +209,8 @@
     return nf(n, n).format(x);
   };
 
-  /** Betrag mit Waehrungszeichen: Deutsch "1.234 €", Englisch "€1,234" (Minus vor dem Zeichen). Ein Zeichen aus
-      mehreren Buchstaben (Code wie CHF) bekommt im Englischen ein Leerzeichen: "CHF 1,234". */
+  /** Amount with currency symbol: German "1.234 €", English "€1,234" (minus before the symbol). A symbol of
+      several letters (code such as CHF) gets a space in English: "CHF 1,234". */
   function mitWaehrung(x, n, zeichen, nach) {
     if (!K.en) return K.z(x, n) + ' ' + zeichen + (nach ? ' ' + nach : '');
     return (x < 0 ? '-' : '') + zeichen + (zeichen.length > 1 ? ' ' : '') + K.z(Math.abs(x), n) + (nach || '');
@@ -243,9 +243,9 @@
   };
 
   /**
-   * Zahl (schon formatiert) mit Einheit. Deutsch haengt die Einheit unveraendert an (das Euro-Zeichen der Einheit wird
-   * in Rechnern der Anzeigewaehrung zu deren Zeichen). Englisch uebersetzt die Einheit ueber TEXTE_EN, setzt
-   * Waehrungszeichen vor die Zahl (" €" -> "€1,234", " €m" -> "€1.2m") und schreibt Prozent ohne Leerzeichen ("5.5%").
+   * Number (already formatted) with unit. German appends the unit unchanged (the euro sign of the unit becomes
+   * the display currency's symbol in calculators that use it). English translates the unit via TEXTE_EN, puts
+   * currency symbols before the number (" €" -> "€1,234", " €m" -> "€1.2m") and writes percent without a space ("5.5%").
    */
   K.mitEinheit = function (zahlText, einheit) {
     einheit = einheit || '';
@@ -289,15 +289,15 @@
     return e;
   };
 
-  /* ---------- Quellen ---------- */
-  // Fenster der Depot-App am Rechner (Parameter fenster=1)
+  /* ---------- Sources ---------- */
+  // Window of the portfolio app on the computer (parameter fenster=1)
   K.fenster = /(^|[?&])fenster=1(&|$)/.test(String(location.search || '').replace(/^\?/, ''));
 
   /**
-   * Zerlegt eine Quellenangabe in Stuecke: {text} fuer reinen Text, {text, url} fuer Adressen.
-   * Erkannt werden volle Links (http/https) und Adressen ohne Schema (z. B. bls.gov, en.wikipedia.org/wiki/X).
-   * Eine Adresse ohne Schema zaehlt nur nach Textanfang, Leerraum, "(" oder "/" und ohne Buchstabe/Ziffer danach.
-   * Punkt und Doppelpunkt am Ende gehoeren nicht zur Adresse. Arbeitet ohne DOM.
+   * Splits a source reference into pieces: {text} for plain text, {text, url} for addresses.
+   * Recognised are full links (http/https) and addresses without a scheme (e.g. bls.gov, en.wikipedia.org/wiki/X).
+   * An address without a scheme only counts after the start of the text, whitespace, "(" or "/" and without a letter/digit after it.
+   * A period and colon at the end do not belong to the address. Works without DOM.
    */
   K.quellenStuecke = function (s) {
     s = String(s === undefined || s === null ? '' : s);
@@ -322,7 +322,7 @@
     return out;
   };
 
-  // Quellenangabe ohne volle Links als Titel fuer die Ansicht der Quelle
+  // Source reference without full links as the title for the source view
   K.quellenTitel = function (s) {
     var t = '';
     K.quellenStuecke(s).forEach(function (p) {
@@ -332,8 +332,8 @@
   };
 
   /**
-   * Android zeigt die Quelle ueber Tryfolio.quelle in der App, das Fenster am Rechner meldet sie
-   * ueber die Konsole; im Browser und auf iOS bleibt es ein gewoehnlicher Link (Rueckgabe false).
+   * Android shows the source via Tryfolio.quelle in the app, the window on the computer reports it
+   * via the console; in the browser and on iOS it stays an ordinary link (returns false).
    */
   K.quelleOeffnen = function (url, titel) {
     if (!/^https?:\/\//i.test(String(url || ''))) return false;
@@ -348,7 +348,7 @@
     return false;
   };
 
-  // Knoten fuer eine Quellenangabe: Text und antippbare Links; bei genau einer Adresse ist alles ein Link
+  // Node for a source reference: text and tappable links; with exactly one address everything is a link
   K.quelleKnoten = function (s) {
     s = String(s === undefined || s === null ? '' : s);
     var teile = K.quellenStuecke(s);
@@ -388,7 +388,7 @@
     n._t = setTimeout(function () { n.hidden = true; }, ms || 2200);
   };
 
-  /* ---------- Blatt (Overlay) ---------- */
+  /* ---------- Sheet (overlay) ---------- */
   K.blattOffen = false;
   K.blatt = function (knoten) {
     var b = document.getElementById('blatt'), i = document.getElementById('blattInhalt');
@@ -403,7 +403,7 @@
     K.blattOffen = false;
   };
 
-  /* ---------- Mathe ---------- */
+  /* ---------- Maths ---------- */
   K.summe = function (a) { return a.reduce(function (s, x) { return s + x; }, 0); };
   K.mittel = function (a) { return a.length ? K.summe(a) / a.length : 0; };
   K.stdabw = function (a) {
@@ -419,7 +419,7 @@
   };
   K.grenz = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
 
-  /* deterministischer Zufall, damit Simulationen reproduzierbar bleiben */
+  /* deterministic randomness, so that simulations stay reproducible */
   K.wuerfel = function (saat) {
     var s = saat >>> 0 || 1;
     return function () {
@@ -436,9 +436,9 @@
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
 
-  /* ---------- Daten laden ----------
-     Die Ausgabe haengt an der URL: So kann der WebView-Zwischenspeicher
-     aggressiv arbeiten, liefert nach einer App-Aktualisierung aber nie alte Inhalte. */
+  /* ---------- Loading data ----------
+     The version is appended to the URL: this way the WebView cache can work
+     aggressively, yet never delivers old content after an app update. */
   K.AUSGABE = '3.6.1';
   var puffer = {};
   K.hole = function (pfad) {
@@ -454,7 +454,7 @@
     return puffer[pfad];
   };
 
-  /* ---------- Fortschritt ---------- */
+  /* ---------- Progress ---------- */
   K.lektionFertig = function (id) { return !!K.st.fertig[id]; };
 
   K.modulFortschritt = function (modul) {

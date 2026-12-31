@@ -35,8 +35,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /*
- * Ersatz fuer GZIPInputStream und GZIPOutputStream ueber die zlib des Systems (Fensterbits 31 = gzip-Rahmen).
- * Beide arbeiten auf dem ganzen Inhalt im Speicher; der Code der App packt damit nur kleine Zwischenspeicher.
+ * Substitute for GZIPInputStream and GZIPOutputStream via the system's zlib (window bits 31 = gzip framing).
+ * Both work on the whole content in memory; the app's code only packs small caches with them.
  */
 
 open class GZIPOutputStream(private val ziel: OutputStream, size: Int = 512, syncFlush: Boolean = false) : OutputStream() {
@@ -57,7 +57,7 @@ open class GZIPOutputStream(private val ziel: OutputStream, size: Int = 512, syn
     open fun finish() {
         if (fertig) return
         fertig = true
-        ziel.write(gzipPacken(puffer.toByteArray()))
+        ziel.write(gzipCompress(puffer.toByteArray()))
     }
 
     override fun flush() = ziel.flush()
@@ -74,7 +74,7 @@ open class GZIPOutputStream(private val ziel: OutputStream, size: Int = 512, syn
 }
 
 open class GZIPInputStream(private val quelle: InputStream, size: Int = 512) : InputStream() {
-    private val inhalt = ByteArrayInputStream(gzipEntpacken(quelle.readAllBytes()))
+    private val inhalt = ByteArrayInputStream(gzipDecompress(quelle.readAllBytes()))
 
     override fun read(): Int = inhalt.read()
     override fun read(b: ByteArray, off: Int, len: Int): Int = inhalt.read(b, off, len)
@@ -82,7 +82,7 @@ open class GZIPInputStream(private val quelle: InputStream, size: Int = 512) : I
     override fun close() = quelle.close()
 }
 
-private fun gzipPacken(daten: ByteArray): ByteArray {
+private fun gzipCompress(daten: ByteArray): ByteArray {
     val strom = nativeHeap.alloc<z_stream>()
     try {
         strom.zalloc = null
@@ -116,7 +116,7 @@ private fun gzipPacken(daten: ByteArray): ByteArray {
     }
 }
 
-private fun gzipEntpacken(daten: ByteArray): ByteArray {
+private fun gzipDecompress(daten: ByteArray): ByteArray {
     if (daten.isEmpty()) throw EOFException()
     val strom = nativeHeap.alloc<z_stream>()
     try {

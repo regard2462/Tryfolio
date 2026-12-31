@@ -7,7 +7,7 @@ import org.junit.Test
 
 class BackupSteuerIdTest {
 
-    @Test fun exportEnthaeltKeineSteuerId() {
+    @Test fun exportContainsNoTaxId() {
         val text = Backup.export(Account(), Settings(ownerName = "Alex", taxId = "12345678901"), 1L)
         assertFalse(text.contains("12345678901"))
         val p = (Backup.parse(text) as Backup.Outcome.Ok).payload
@@ -15,7 +15,7 @@ class BackupSteuerIdTest {
         assertEquals("Alex", p.settings.ownerName)
     }
 
-    @Test fun importAlterDateiMitSteuerIdFunktioniertWeiter() {
+    @Test fun importOfOldFileWithTaxIdStillWorks() {
         val alt = "{\"app\":\"troetenrepublik\",\"format\":2,\"account\":{\"cash\":5.0},\"settings\":{\"taxId\":\"12345678901\"}}"
         val parsed = Backup.parse(alt)
         assertTrue(parsed is Backup.Outcome.Ok)

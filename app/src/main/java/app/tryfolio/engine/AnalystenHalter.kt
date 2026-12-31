@@ -2,10 +2,10 @@ package app.tryfolio.engine
 
 import app.tryfolio.market.Halter
 
-// Halten die bewertenden Haeuser die Aktie selbst? (5.94) Abgleich der Analystenhaeuser mit den groessten
-// institutionellen Haltern (Halter, bis zu zehn) ueber den Namenskern: Rechtsform und Fuellwoerter fallen weg, ein
-// paar uebliche Kurznamen werden ausgeschrieben. Ein Haus passt, wenn ein Kern mit dem anderen beginnt. Den Einstand
-// melden die Institute nicht; gezeigt wird deshalb die Kursaenderung seit dem Meldestichtag.
+// Do the rating houses hold the stock themselves? (5.94) Matching of the analyst houses with the largest
+// institutional holders (Halter, up to ten) via the core of the name: legal form and filler words are dropped, a
+// few common short names are written out. A house matches if one core starts with the other. The institutions do not report
+// the cost basis; therefore the price change since the reporting reference date is shown.
 object AnalystenHalter {
 
     private val KURZ = listOf(
@@ -21,17 +21,17 @@ object AnalystenHalter {
         "research", "global", "partners",
     )
 
-    fun kern(name: String): String {
+    fun coreOf(name: String): String {
         var s = name.lowercase().replace(Regex("[.,&'()/-]"), " ").replace(Regex("\\s+"), " ").trim()
         for ((r, ersatz) in KURZ) s = s.replace(r, ersatz)
         return s.split(' ').filter { it.isNotBlank() && it !in FUELL }.joinToString(" ")
     }
 
-    fun passend(haus: String, halter: List<Halter.Eintrag>): Halter.Eintrag? {
-        val a = kern(haus)
+    fun fittingOnes(haus: String, halter: List<Halter.Eintrag>): Halter.Eintrag? {
+        val a = coreOf(haus)
         if (a.length < 3) return null
         return halter.firstOrNull { h ->
-            val b = kern(h.name)
+            val b = coreOf(h.name)
             b.length >= 3 && (a == b || b.startsWith("$a ") || a.startsWith("$b "))
         }
     }

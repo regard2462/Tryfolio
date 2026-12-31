@@ -6,7 +6,7 @@ import app.tryfolio.i18n.En
 import app.tryfolio.i18n.HebelGrenzeTexte
 import app.tryfolio.ui.PortfolioTool
 import app.tryfolio.ui.WERKZEUG_GRUPPEN
-import app.tryfolio.ui.werkzeugFormen
+import app.tryfolio.ui.toolShapes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,13 +18,13 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-// Effizienzgrenze: Projektion, geringste Schwankung, Grenze, hoechste Sharpe-Quote, Punkt gleicher Rendite, Kursreihen.
+// Efficient frontier: projection, minimum volatility, frontier, highest Sharpe ratio, point of equal return, price series.
 class Fassung078GrenzeTest {
     private val g = Effizienzgrenze
 
     private fun diag(vararg v: Double) = Array(v.size) { i -> DoubleArray(v.size) { j -> if (i == j) v[i] else 0.0 } }
 
-    // Drei Werte mit Gleichlauf zwischen den ersten beiden
+    // Three securities with co-movement between the first two
     private val mu3 = doubleArrayOf(0.04, 0.08, 0.12)
     private val cov3 = arrayOf(
         doubleArrayOf(0.010, 0.006, 0.002),
@@ -32,39 +32,39 @@ class Fassung078GrenzeTest {
         doubleArrayOf(0.002, 0.010, 0.090),
     )
 
-    private fun vol(w: DoubleArray, cov: Array<DoubleArray>) = sqrt(Risikobeitrag.varianz(w, cov))
+    private fun vol(w: DoubleArray, cov: Array<DoubleArray>) = sqrt(Risikobeitrag.portfolioVariance(w, cov))
     private fun ret(w: DoubleArray, mu: DoubleArray) = w.indices.sumOf { w[it] * mu[it] }
 
-    // Alle Mischungen dreier Werte in Schritten von einem Prozent
-    private fun raster(): List<DoubleArray> = buildList {
+    // All mixes of three securities in steps of one percent
+    private fun returnGrid(): List<DoubleArray> = buildList {
         for (a in 0..100) for (b in 0..100 - a) add(doubleArrayOf(a / 100.0, b / 100.0, (100 - a - b) / 100.0))
     }
 
     @Test
-    fun projektionAufGewichte() {
-        assertArrayEquals(doubleArrayOf(0.5, 0.5), g.aufSimplex(doubleArrayOf(0.5, 0.5)), 1e-12)
-        assertArrayEquals(doubleArrayOf(1.0, 0.0), g.aufSimplex(doubleArrayOf(2.0, 0.0)), 1e-12)
-        assertArrayEquals(doubleArrayOf(0.5, 0.5), g.aufSimplex(doubleArrayOf(0.6, 0.6)), 1e-12)
-        assertArrayEquals(doubleArrayOf(0.0, 0.25, 0.75), g.aufSimplex(doubleArrayOf(-1.0, 0.2, 0.7)), 1e-12)
-        val w = g.aufSimplex(doubleArrayOf(0.3, -0.2, 5.0, 0.1))
+    fun projectionOntoWeights() {
+        assertArrayEquals(doubleArrayOf(0.5, 0.5), g.projectToSimplex(doubleArrayOf(0.5, 0.5)), 1e-12)
+        assertArrayEquals(doubleArrayOf(1.0, 0.0), g.projectToSimplex(doubleArrayOf(2.0, 0.0)), 1e-12)
+        assertArrayEquals(doubleArrayOf(0.5, 0.5), g.projectToSimplex(doubleArrayOf(0.6, 0.6)), 1e-12)
+        assertArrayEquals(doubleArrayOf(0.0, 0.25, 0.75), g.projectToSimplex(doubleArrayOf(-1.0, 0.2, 0.7)), 1e-12)
+        val w = g.projectToSimplex(doubleArrayOf(0.3, -0.2, 5.0, 0.1))
         assertEquals(1.0, w.sum(), 1e-12)
         assertTrue(w.all { it >= 0.0 })
     }
 
     @Test
-    fun geringsteSchwankungOhneGleichlauf() {
-        // Ohne Gleichlauf sind die Gewichte umgekehrt proportional zur Varianz
-        val e = g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.05, 0.10), diag(0.04, 0.01))!!
+    fun minimumVolatilityWithoutCorrelation() {
+        // Without co-movement the weights are inversely proportional to the variance
+        val e = g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.05, 0.10), diag(0.04, 0.01))!!
         assertArrayEquals(doubleArrayOf(0.2, 0.8), e.minimal.gewichte, 1e-5)
         assertEquals(sqrt(0.008), e.minimal.schwankung, 1e-7)
         assertEquals(0.2 * 0.05 + 0.8 * 0.10, e.minimal.rendite, 1e-6)
-        val drei = g.rechnen(doubleArrayOf(1.0, 1.0, 1.0), doubleArrayOf(0.05, 0.06, 0.07), diag(0.01, 0.02, 0.04))!!
+        val drei = g.calculateIt(doubleArrayOf(1.0, 1.0, 1.0), doubleArrayOf(0.05, 0.06, 0.07), diag(0.01, 0.02, 0.04))!!
         assertArrayEquals(doubleArrayOf(4.0 / 7, 2.0 / 7, 1.0 / 7), drei.minimal.gewichte, 1e-5)
     }
 
     @Test
-    fun grenzeSteigtUndEndetBeimBestenWert() {
-        val e = g.rechnen(doubleArrayOf(0.4, 0.4, 0.2), mu3, cov3)!!
+    fun frontierRisesAndEndsAtBestStock() {
+        val e = g.calculateIt(doubleArrayOf(0.4, 0.4, 0.2), mu3, cov3)!!
         assertTrue(e.grenze.size >= 10)
         assertTrue(e.grenze.first() === e.minimal)
         for (i in 1 until e.grenze.size) {
@@ -79,86 +79,86 @@ class Fassung078GrenzeTest {
             assertEquals(vol(p.gewichte, cov3), p.schwankung, 1e-12)
             assertEquals(ret(p.gewichte, mu3), p.rendite, 1e-12)
         }
-        // Keine Mischung des Rasters liegt links der Grenze: bei mindestens gleicher Rendite nie weniger Schwankung
-        val alle = raster()
+        // No mix of the grid lies left of the frontier: never less volatility at an equal or higher return
+        val alle = returnGrid()
         e.grenze.forEach { p ->
             val beste = alle.filter { ret(it, mu3) >= p.rendite - 1e-9 }.minOf { vol(it, cov3) }
             assertTrue("Rendite ${p.rendite}", p.schwankung <= beste + 1e-6)
         }
         assertEquals(alle.minOf { vol(it, cov3) }, e.minimal.schwankung, 2e-4)
-        // Die einzelnen Werte und die Gleichgewichtung
+        // The individual securities and the equal weighting
         assertEquals(3, e.einzeln.size)
         assertEquals(sqrt(0.04), e.einzeln[1].schwankung, 1e-12)
         assertArrayEquals(doubleArrayOf(1.0 / 3, 1.0 / 3, 1.0 / 3), e.gleich.gewichte, 1e-12)
     }
 
     @Test
-    fun hoechsteSharpeZahl() {
-        val e = g.rechnen(doubleArrayOf(0.4, 0.4, 0.2), mu3, cov3)!!
+    fun highestSharpeRatio() {
+        val e = g.calculateIt(doubleArrayOf(0.4, 0.4, 0.2), mu3, cov3)!!
         val s = e.sharpe!!
-        val beste = raster().maxOf { ret(it, mu3) / vol(it, cov3) }
+        val beste = returnGrid().maxOf { ret(it, mu3) / vol(it, cov3) }
         assertTrue(s.rendite / s.schwankung >= beste - 1e-6)
         e.grenze.forEach { assertTrue(s.rendite / s.schwankung >= it.rendite / it.schwankung - 1e-9) }
-        // Ohne Gleichlauf: Gewichte proportional zu Rendite durch Varianz
-        val frei = g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.05, 0.10), diag(0.04, 0.01))!!.sharpe!!
+        // Without co-movement: weights proportional to return divided by variance
+        val frei = g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.05, 0.10), diag(0.04, 0.01))!!.sharpe!!
         assertArrayEquals(doubleArrayOf(1.25 / 11.25, 10.0 / 11.25), frei.gewichte, 1e-4)
-        // Ein Wert mit Verlust und hoher Schwankung bekommt kein Gewicht; Leerverkauf gibt es nicht
-        val mit = g.rechnen(doubleArrayOf(0.3, 0.3, 0.4), doubleArrayOf(0.06, 0.09, -0.05), diag(0.02, 0.03, 0.20))!!.sharpe!!
+        // A security with a loss and high volatility gets no weight; there is no short selling
+        val mit = g.calculateIt(doubleArrayOf(0.3, 0.3, 0.4), doubleArrayOf(0.06, 0.09, -0.05), diag(0.02, 0.03, 0.20))!!.sharpe!!
         assertEquals(0.0, mit.gewichte[2], 1e-9)
-        // Nur Verluste: kein Punkt
-        assertNull(g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(-0.05, -0.10), diag(0.04, 0.01))!!.sharpe)
+        // Only losses: no point
+        assertNull(g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(-0.05, -0.10), diag(0.04, 0.01))!!.sharpe)
     }
 
     @Test
-    fun gleicheRenditeMitWenigerSchwankung() {
+    fun sameReturnWithLessVolatility() {
         val depot = doubleArrayOf(0.1, 0.6, 0.3)
-        val e = g.rechnen(depot, mu3, cov3)!!
+        val e = g.calculateIt(depot, mu3, cov3)!!
         assertEquals(ret(depot, mu3), e.depot.rendite, 1e-12)
         assertEquals(vol(depot, cov3), e.depot.schwankung, 1e-12)
         val p = e.gleicheRendite!!
         assertEquals(e.depot.rendite, p.rendite, 1e-6)
         assertTrue(p.schwankung < e.depot.schwankung)
         assertEquals(1.0, p.gewichte.sum(), 1e-9)
-        val beste = raster().filter { ret(it, mu3) >= e.depot.rendite - 1e-9 }.minOf { vol(it, cov3) }
+        val beste = returnGrid().filter { ret(it, mu3) >= e.depot.rendite - 1e-9 }.minOf { vol(it, cov3) }
         assertTrue(p.schwankung <= beste + 1e-6)
-        // Heutige Betraege statt Anteile ergeben dasselbe
-        val betraege = g.rechnen(doubleArrayOf(100.0, 600.0, 300.0), mu3, cov3)!!
+        // Today's amounts instead of shares give the same
+        val betraege = g.calculateIt(doubleArrayOf(100.0, 600.0, 300.0), mu3, cov3)!!
         assertEquals(e.depot.schwankung, betraege.depot.schwankung, 1e-12)
-        // Depot unter der Rendite der geringsten Schwankung: kein Punkt gleicher Rendite
-        val unten = g.rechnen(doubleArrayOf(0.9, 0.1), doubleArrayOf(0.02, 0.10), diag(0.04, 0.01))!!
+        // Portfolio below the return of minimum volatility: no point of equal return
+        val unten = g.calculateIt(doubleArrayOf(0.9, 0.1), doubleArrayOf(0.02, 0.10), diag(0.04, 0.01))!!
         assertTrue(unten.depot.rendite < unten.minimal.rendite)
         assertNull(unten.gleicheRendite)
-        // Depot aus dem Wert mit der hoechsten Rendite: liegt selbst auf der Grenze
-        val spitze = g.rechnen(doubleArrayOf(0.0, 0.0, 1.0), mu3, cov3)!!
+        // Portfolio of the security with the highest return: lies on the frontier itself
+        val spitze = g.calculateIt(doubleArrayOf(0.0, 0.0, 1.0), mu3, cov3)!!
         assertEquals(spitze.depot.schwankung, spitze.gleicheRendite!!.schwankung, 1e-6)
     }
 
     @Test
-    fun festesErgebnisUndUnbrauchbareEingaben() {
-        val a = g.rechnen(doubleArrayOf(0.2, 0.5, 0.3), mu3, cov3)!!
-        val b = g.rechnen(doubleArrayOf(0.2, 0.5, 0.3), mu3, cov3)!!
+    fun deterministicResultAndUnusableInputs() {
+        val a = g.calculateIt(doubleArrayOf(0.2, 0.5, 0.3), mu3, cov3)!!
+        val b = g.calculateIt(doubleArrayOf(0.2, 0.5, 0.3), mu3, cov3)!!
         assertEquals(a.grenze.size, b.grenze.size)
         a.grenze.indices.forEach { assertArrayEquals(a.grenze[it].gewichte, b.grenze[it].gewichte, 0.0) }
         assertArrayEquals(a.sharpe!!.gewichte, b.sharpe!!.gewichte, 0.0)
-        assertNull(g.rechnen(doubleArrayOf(1.0), doubleArrayOf(0.1), diag(0.04)))
-        assertNull(g.rechnen(doubleArrayOf(0.5, 0.5), mu3, cov3))
-        assertNull(g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.1, Double.NaN), diag(0.04, 0.01)))
-        assertNull(g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.1, 0.2), diag(0.0, 0.0)))
-        assertNull(g.rechnen(doubleArrayOf(0.0, 0.0), doubleArrayOf(0.1, 0.2), diag(0.04, 0.01)))
-        assertNull(g.rechnen(doubleArrayOf(-0.5, 1.5), doubleArrayOf(0.1, 0.2), diag(0.04, 0.01)))
-        // Gleiche Renditen: Die Grenze ist ein Punkt
-        val gleich = g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.07, 0.07), diag(0.04, 0.01))!!
+        assertNull(g.calculateIt(doubleArrayOf(1.0), doubleArrayOf(0.1), diag(0.04)))
+        assertNull(g.calculateIt(doubleArrayOf(0.5, 0.5), mu3, cov3))
+        assertNull(g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.1, Double.NaN), diag(0.04, 0.01)))
+        assertNull(g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.1, 0.2), diag(0.0, 0.0)))
+        assertNull(g.calculateIt(doubleArrayOf(0.0, 0.0), doubleArrayOf(0.1, 0.2), diag(0.04, 0.01)))
+        assertNull(g.calculateIt(doubleArrayOf(-0.5, 1.5), doubleArrayOf(0.1, 0.2), diag(0.04, 0.01)))
+        // Equal returns: the frontier is a point
+        val gleich = g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.07, 0.07), diag(0.04, 0.01))!!
         assertEquals(1, gleich.grenze.size)
         assertArrayEquals(doubleArrayOf(0.2, 0.8), gleich.minimal.gewichte, 1e-5)
-        // Zwei fast gleiche Werte: Die Rechnung bleibt stabil
+        // Two almost identical securities: the calculation stays stable
         val nah = arrayOf(doubleArrayOf(0.04, 0.0399999), doubleArrayOf(0.0399999, 0.04))
-        val e = g.rechnen(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.07, 0.08), nah)!!
+        val e = g.calculateIt(doubleArrayOf(0.5, 0.5), doubleArrayOf(0.07, 0.08), nah)!!
         assertEquals(0.2, e.minimal.schwankung, 1e-4)
         assertEquals(15, g.MAX_WERTE)
     }
 
-    // Wochenkurse mit festem Muster: Trend je Woche und ein Ausschlag, der sich je Reihe anders wiederholt
-    private fun kerzen(wochen: Int, trend: Double, ausschlag: Double, takt: Int): List<Candle> {
+    // Weekly prices with a fixed pattern: trend per week and a swing that repeats differently per series
+    private fun candlesFor(wochen: Int, trend: Double, ausschlag: Double, takt: Int): List<Candle> {
         val start = 19_000L * 86_400_000L + 12 * 3_600_000L
         var k = 100.0
         return (0..wochen).map { i ->
@@ -168,38 +168,38 @@ class Fassung078GrenzeTest {
     }
 
     @Test
-    fun ausKursreihen() {
-        val reihen = listOf(kerzen(104, 0.001, 0.010, 1), kerzen(104, 0.002, 0.020, 2), kerzen(104, 0.003, 0.040, 3))
-        val e = g.berechnen(listOf(500.0, 300.0, 200.0), reihen, 0L)!!
+    fun fromPriceSeries() {
+        val reihen = listOf(candlesFor(104, 0.001, 0.010, 1), candlesFor(104, 0.002, 0.020, 2), candlesFor(104, 0.003, 0.040, 3))
+        val e = g.calculate(listOf(500.0, 300.0, 200.0), reihen, 0L)!!
         assertEquals(104, e.wochen)
         assertArrayEquals(doubleArrayOf(0.5, 0.3, 0.2), e.depot.gewichte, 1e-12)
-        // Rendite je Wert wie aus Anfang und Ende der Reihe
-        val r = Risikobeitrag.renditen(reihen, 0L)!!
-        val mu = g.erwartung(r)
+        // Return per security as from start and end of the series
+        val r = Risikobeitrag.returnsOf(reihen, 0L)!!
+        val mu = g.expectationOf(r)
         reihen.forEachIndexed { i, c -> assertEquals(exp(ln(c.last().close / c.first().close) / 2.0) - 1.0, mu[i], 1e-9) }
-        assertEquals(sqrt(Risikobeitrag.kovarianz(r)[0][0]), e.einzeln[0].schwankung, 1e-12)
+        assertEquals(sqrt(Risikobeitrag.covarianceMatrix(r)[0][0]), e.einzeln[0].schwankung, 1e-12)
         assertTrue(e.minimal.schwankung <= e.depot.schwankung + 1e-9)
         assertNotNull(e.sharpe)
-        assertEquals(0.1, g.erwartung(listOf(DoubleArray(52) { ln(1.1) / 52 }))[0], 1e-12)
-        // Zu wenige Werte, zu viele, unpassende Laengen, zu kurze Geschichte
-        assertNull(g.berechnen(listOf(1.0), reihen.take(1), 0L))
-        assertNull(g.berechnen(listOf(1.0, 2.0), reihen, 0L))
-        assertNull(g.berechnen(List(16) { 1.0 }, List(16) { reihen[it % 3] }, 0L))
-        assertNull(g.berechnen(listOf(1.0, 2.0), listOf(kerzen(10, 0.001, 0.01, 1), kerzen(10, 0.002, 0.02, 2)), 0L))
+        assertEquals(0.1, g.expectationOf(listOf(DoubleArray(52) { ln(1.1) / 52 }))[0], 1e-12)
+        // Too few securities, too many, mismatched lengths, history too short
+        assertNull(g.calculate(listOf(1.0), reihen.take(1), 0L))
+        assertNull(g.calculate(listOf(1.0, 2.0), reihen, 0L))
+        assertNull(g.calculate(List(16) { 1.0 }, List(16) { reihen[it % 3] }, 0L))
+        assertNull(g.calculate(listOf(1.0, 2.0), listOf(candlesFor(10, 0.001, 0.01, 1), candlesFor(10, 0.002, 0.02, 2)), 0L))
     }
 
     @Test
-    fun texteUndPlatzInDerListe() {
+    fun textsAndPlaceInTheList() {
         val name = PortfolioTool.GRENZE.name
         assertEquals(1, WERKZEUG_GRUPPEN.count { g -> g.second.any { name in it.werkzeuge } })
-        // In der Gruppe des eigenen Depots
+        // In the group of the own portfolio
         assertTrue(WERKZEUG_GRUPPEN.first().second.any { name in it.werkzeuge })
-        assertTrue(werkzeugFormen(name).isNotEmpty())
+        assertTrue(toolShapes(name).isNotEmpty())
         listOf(De, En).forEach { s ->
             assertTrue(s.ptTitle(name) != name && s.ptSubtitle(name).isNotBlank())
             assertFalse(s.ptSubtitle(name).contains('?'))
         }
-        // Hinweis auf Ueberanpassung in beiden Sprachen, keine Empfehlung
+        // Warning of overfitting in both languages, no recommendation
         val de = HebelGrenzeTexte.text(true, "g.warnung")
         assertTrue(de.contains("vergangenen Renditen") && de.contains("keine Empfehlung") && de.contains("historisch und hypothetisch"))
         val en = HebelGrenzeTexte.text(false, "g.warnung")

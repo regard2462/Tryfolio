@@ -43,16 +43,16 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Diagramme des Strategietests: Parameter-Landschaft als Heatmap, Verteilung der Zufallsvarianten als Histogramm
-// und die Kapitalkurve des Walk-Forward. Alles mit Canvas gezeichnet, Beschriftung direkt an den Achsen.
+// Charts of the strategy test: parameter landscape as a heatmap, distribution of the random variants as a histogram
+// and the equity curve of the walk-forward. All drawn with Canvas, labels directly on the axes.
 
-private fun proJahr(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
+private fun perYear(v: Double?): String = v?.let { Fmt.signedPct(it * 100, 1) } ?: "–"
 
-// Ein Raster aus Zellen mit Achsenbeschriftung. xs laufen nach rechts, ys nach unten; ein Streifen hat nur eine Zeile.
-// farbe liefert die Zellfarbe, ring markiert eine Zelle mit Ring, punkt die angetippte. Ein Tipp oder Ziehen waehlt
-// eine Zelle (onWahl), ohne das Scrollen der Seite zu blockieren.
+// A grid of cells with axis labels. xs run to the right, ys downwards; a strip has only one row.
+// farbe supplies the cell color, ring marks a cell with a ring, punkt the tapped one. A tap or drag selects
+// a cell (onWahl) without blocking the page's scrolling.
 @Composable
-private fun Heatfeld(
+private fun HeatGrid(
     xs: List<Int>, ys: List<Int>,
     xTicks: List<Int>, yTicks: List<Int>, xTitel: String, yTitel: String?,
     farbe: (Int, Int) -> Color,
@@ -78,20 +78,20 @@ private fun Heatfeld(
                     val links = randLinks.toPx()
                     val b = (size.width - links) / xs.size
                     val h = if (ys.size == 1) 28.dp.toPx() else b * zeilenFaktor
-                    fun wahl(p: Offset) {
+                    fun choiceOf(p: Offset) {
                         val i = ((p.x - links) / b).toInt()
                         val j = (p.y / h).toInt()
                         if (i in xs.indices && j in ys.indices) waehlen(xs[i], ys[j])
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        wahl(down.position)
-                        // Weiter lesen, solange der Finger liegt und die Seite die Bewegung nicht uebernimmt
+                        choiceOf(down.position)
+                        // Keep reading as long as the finger is down and the page does not take over the movement
                         do {
                             val ereignis = awaitPointerEvent()
                             val c = ereignis.changes.firstOrNull() ?: break
                             if (c.isConsumed) break
-                            wahl(c.position)
+                            choiceOf(c.position)
                         } while (ereignis.changes.any { it.pressed })
                     }
                 },
@@ -150,41 +150,41 @@ private fun Heatfeld(
     }
 }
 
-// Rendite pro Jahr aller getesteten Varianten einer Familie gegen Kaufen und Halten, je Variante eine Zelle. Gruen
-// steht fuer einen Vorsprung, Rot fuer Rueckstand, die Staerke fuer den Abstand. Der Ring zeigt die Variante, die der
-// Zufallstest im Lernzeitraum gewaehlt hat, der Punkt die angetippte Zelle.
+// Annual return of all tested variants of a family against buy and hold, one cell per variant. Green
+// stands for a lead, red for a shortfall, the intensity for the distance. The ring shows the variant that the
+// random test chose in the training period, the dot the tapped cell.
 @Composable
-internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.Familie, pruefzeitraum: Boolean) {
+internal fun ParameterMapCard(l: StrategieLabor.Lotterie, familie: StrategieLabor.Familie, pruefzeitraum: Boolean) {
     val signal = LocalSignal.current
     val leer = MaterialTheme.colorScheme.surfaceContainerHigh
     val halten = (if (pruefzeitraum) l.haltenPruef else l.haltenLern).renditeJahr
     val nach = remember(l) { l.zellen.associateBy { it.regel } }
     var angetippt by remember(l, familie) { mutableStateOf<StrategieLabor.Regel?>(null) }
     val aktiv = angetippt ?: l.beste
-    fun vorsprung(r: StrategieLabor.Regel): Double? {
+    fun leadSeries(r: StrategieLabor.Regel): Double? {
         val z = nach[r] ?: return null
         val v = (if (pruefzeitraum) z.pruefJahr else z.lernJahr) ?: return null
         return halten?.let { v - it }
     }
-    fun farbe(r: StrategieLabor.Regel): Color {
-        val v = vorsprung(r) ?: return leer
+    fun colorFor(r: StrategieLabor.Regel): Color {
+        val v = leadSeries(r) ?: return leer
         val kraft = (0.15 + 0.6 * min(abs(v) / 0.10, 1.0)).toFloat()
         return (if (v >= 0) signal.up else signal.down).copy(alpha = kraft)
     }
     val z = nach[aktiv]
     val wert = z?.let { if (pruefzeitraum) it.pruefJahr else it.lernJahr }
-    VergleichTabelle(
-        listOf(VergleichSpalte(S.slDieRegel, regelFarbe(aktiv)), VergleichSpalte(S.slHaltenKurz, regelFarbe(StrategieLabor.REGELN.first()))),
-        listOf(VergleichZeile(regelKurzName(aktiv), listOf(proJahr(wert), proJahr(halten)), renditeFarben(wert, halten))),
+    ComparisonTable(
+        listOf(VergleichSpalte(S.slDieRegel, ruleColor(aktiv)), VergleichSpalte(S.slHaltenKurz, ruleColor(StrategieLabor.REGELN.first()))),
+        listOf(VergleichZeile(ruleShortName(aktiv), listOf(perYear(wert), perYear(halten)), returnColors(wert, halten))),
     )
     val beschreibung = S.slParam
     when (familie) {
         StrategieLabor.Familie.KREUZ -> {
             val xs = (5..100 step 5).toList()
             val ys = (20..250 step 10).toList()
-            Heatfeld(
+            HeatGrid(
                 xs, ys, listOf(5, 25, 50, 75, 100), listOf(20, 50, 100, 150, 200, 250), S.slParamKurz, S.slParamLang,
-                { x, y -> farbe(StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y)) },
+                { x, y -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y)) },
                 ring = (l.beste.takeIf { it.art == StrategieLabor.Art.KREUZ })?.let { it.a to it.b },
                 punkt = aktiv.takeIf { it.art == StrategieLabor.Art.KREUZ && angetippt != null }?.let { it.a to it.b },
                 onWahl = { x, y -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.KREUZ, x, y) },
@@ -193,9 +193,9 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
         }
         StrategieLabor.Familie.DURCHSCHNITT -> {
             val xs = (5..250 step 5).toList()
-            Heatfeld(
+            HeatGrid(
                 xs, listOf(0), listOf(5, 50, 100, 150, 200, 250), emptyList(), S.slParamLaenge, null,
-                { x, _ -> farbe(StrategieLabor.Regel(StrategieLabor.Art.SMA, x)) },
+                { x, _ -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.SMA, x)) },
                 ring = (l.beste.takeIf { it.art == StrategieLabor.Art.SMA })?.let { it.a to 0 },
                 punkt = aktiv.takeIf { it.art == StrategieLabor.Art.SMA && angetippt != null }?.let { it.a to 0 },
                 onWahl = { x, _ -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.SMA, x) },
@@ -208,10 +208,10 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (n in listOf(7, 14, 21)) {
                     Column(Modifier.weight(1f)) {
-                        Text(S.slParamTage(n), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Heatfeld(
+                        Text(S.slParamDays(n), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HeatGrid(
                             xs, ys, listOf(10, 25, 40), listOf(60, 75, 90), S.slParamKauf, S.slParamVerkauf,
-                            { x, y -> farbe(StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n)) },
+                            { x, y -> colorFor(StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n)) },
                             ring = (l.beste.takeIf { it.art == StrategieLabor.Art.RSI && it.n == n })?.let { it.a to it.b },
                             punkt = aktiv.takeIf { it.art == StrategieLabor.Art.RSI && it.n == n && angetippt != null }?.let { it.a to it.b },
                             onWahl = { x, y -> angetippt = StrategieLabor.Regel(StrategieLabor.Art.RSI, x, y, n) },
@@ -224,24 +224,24 @@ internal fun ParameterKarte(l: StrategieLabor.Lotterie, familie: StrategieLabor.
         StrategieLabor.Familie.ALLE -> Unit
     }
     if (familie != StrategieLabor.Familie.ALLE) {
-        LegendeLeiste(
+        LegendBar(
             listOf(
                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("ph.vor"), signal.up, LegendeForm.FLAECHE),
                 LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("ph.rueck"), signal.down, LegendeForm.FLAECHE),
             ),
             Modifier.padding(horizontal = 20.dp), MaterialTheme.typography.labelSmall,
         )
-        val (nLern, nPruef) = StrategieLabor.nachbarVorsprung(l)
-        KeyValueRow(S.slNachbarnLern, proJahr(nLern))
-        KeyValueRow(S.slNachbarnPruef, proJahr(nPruef))
+        val (nLern, nPruef) = StrategieLabor.neighborLead(l)
+        KeyValueRow(S.slNachbarnLern, perYear(nLern))
+        KeyValueRow(S.slNachbarnPruef, perYear(nPruef))
     }
 }
 
-// Markierung im Histogramm: senkrechte Linie mit Beschriftung am oberen Rand.
+// Marker in the histogram: vertical line with a label at the top edge.
 internal class HistMarke(val wert: Double, val text: String, val farbe: Color)
 
-// Verteilung von Werten als 30 Saeulen mit senkrechten Linien fuer Vergleichswerte. Links und rechts unter der Achse
-// stehen kleinster und groesster Wert, bei Null liegt eine zarte Linie. Beschriftung der Linien direkt am Rand oben.
+// Distribution of values as 30 columns with vertical lines for comparison values. Left and right below the axis
+// are the smallest and largest value, at zero there is a faint line. Labels of the lines directly at the top edge.
 @Composable
 internal fun Histogramm(
     werte: DoubleArray, marken: List<HistMarke>, format: (Double) -> String,
@@ -271,7 +271,7 @@ internal fun Histogramm(
         val spalt = 1.dp.toPx()
         for (i in 0 until behaelter) {
             val h = flaeche * zaehler[i] / hoechster
-            if (h > 0f) balkenRect(saeule, Offset(i * b + spalt / 2, kopf + flaeche - h), Size(b - spalt, h))
+            if (h > 0f) barRect(saeule, Offset(i * b + spalt / 2, kopf + flaeche - h), Size(b - spalt, h))
         }
         fun x(v: Double) = (((v - lo) / (hi - lo)) * size.width).toFloat()
         if (lo < 0.0 && hi > 0.0) {
@@ -287,7 +287,7 @@ internal fun Histogramm(
             val x0 = (x(0.0) - t0.size.width / 2f)
             if (x0 > tl.size.width + 8.dp.toPx() && x0 + t0.size.width < size.width - th.size.width - 8.dp.toPx()) drawText(t0, topLeft = Offset(x0, achsenY))
         }
-        // Linien von links nach rechts; liegt eine Beschriftung auf der vorigen, rutscht sie eine Zeile tiefer
+        // Lines from left to right; if a label lies on the previous one, it slides one line lower
         var rechtsEnde = -1e9f
         for (m in marken.sortedBy { it.wert }) {
             val xm = x(m.wert)
@@ -300,9 +300,9 @@ internal fun Histogramm(
         }
     }
 }
-// Kapitalkurve des Walk-Forward gegen Kaufen und Halten, auf logarithmischer Achse (lange Zeitraeume). Senkrechte
-// Haarlinien an den Fenstergrenzen, am Ende der Linien steht ihr Endwert. Ziehen mit dem Finger waehlt einen Punkt
-// (selected, gemeldet ueber onScrub); beide Reihen haben dieselben Zeitpunkte.
+// Equity curve of the walk-forward against buy and hold, on a logarithmic axis (long periods). Vertical
+// hairlines at the window boundaries, at the end of the lines their final value. Dragging with the finger selects a point
+// (selected, reported via onScrub); both series have the same time points.
 @Composable
 internal fun WalkForwardChart(
     zeiten: List<Long>, regel: List<Double>, halten: List<Double>, grenzen: List<Long>,
@@ -346,21 +346,21 @@ internal fun WalkForwardChart(
             drawLine(linie.copy(alpha = 0.18f), Offset(xt(g), kopf), Offset(xt(g), kopf + hoehe), strokeWidth = 1.dp.toPx())
         }
         drawLine(linie.copy(alpha = 0.45f), Offset(0f, y(basis)), Offset(size.width, y(basis)), strokeWidth = 1.dp.toPx())
-        // Startkapital am linken Rand der Linie; die Achse ist logarithmisch
+        // Starting capital at the left edge of the line; the axis is logarithmic
         run {
             val m = messer.measure(app.tryfolio.i18n.DiagrammTexte.t("wf.basis", Fmt.compactEuro(basis)), achse)
             val ty = (y(basis) - m.size.height - 1.dp.toPx()).coerceAtLeast(0f)
             drawRect(hintergrund.copy(alpha = 0.6f), Offset(0f, ty), Size(m.size.width.toFloat(), m.size.height.toFloat()))
             drawText(m, topLeft = Offset(0f, ty))
         }
-        fun zeichne(werte: List<Double>, farbe: Color) {
+        fun drawIt(werte: List<Double>, farbe: Color) {
             val pfad = Path()
             werte.forEachIndexed { i, v -> if (i == 0) pfad.moveTo(x(i), y(v)) else pfad.lineTo(x(i), y(v)) }
             drawPath(pfad, farbe, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        zeichne(halten, haltenFarbe)
-        zeichne(regel, regelFarbe)
-        // Beschriftung am rechten Ende: die hoehere Linie oben, bei Nachbarschaft auseinandergeschoben
+        drawIt(halten, haltenFarbe)
+        drawIt(regel, regelFarbe)
+        // Labels at the right end: the higher line on top, pushed apart when close
         val yr = y(regel.last())
         val yh = y(halten.last())
         val tr = messer.measure(regelText, achse.copy(color = regelFarbe))
@@ -375,7 +375,7 @@ internal fun WalkForwardChart(
         yHalten = yHalten.coerceIn(0f, kopf + hoehe - th.size.height)
         drawText(tr, topLeft = Offset(size.width - tr.size.width, yRegel))
         drawText(th, topLeft = Offset(size.width - th.size.width, yHalten))
-        // Zeitachse: Anfang und Ende
+        // Time axis: start and end
         val ta = messer.measure(Fmt.date(t0), achse)
         val te = messer.measure(Fmt.date(t1), achse)
         drawText(ta, topLeft = Offset(0f, size.height - ta.size.height))

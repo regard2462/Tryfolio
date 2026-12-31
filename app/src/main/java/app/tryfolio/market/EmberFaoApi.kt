@@ -3,10 +3,10 @@ package app.tryfolio.market
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Offene Energie- und Agrardaten ohne API-Schluessel:
-// 1. Ember Energy Open Data (CC BY 4.0): Strommix (Solar, Wind, Kernkraft, Kohle, Gas) und CO2-Intensitaet je Land/Welt.
-// 2. FAO Food Price Index (CC BY 4.0): Weltweiter Lebensmittelpreisindex (Gesamt, Fleisch, Milch, Getreide, Oele, Zucker).
-// Beide Quellen nutzen einen 24-Stunden-RAM-Cache und bleiben bei Netz- oder Formatfehlern leise fehlertolerant.
+// Open energy and agricultural data without an API key:
+// 1. Ember Energy Open Data (CC BY 4.0): electricity mix (solar, wind, nuclear, coal, gas) and CO2 intensity per country/world.
+// 2. FAO Food Price Index (CC BY 4.0): worldwide food price index (total, meat, dairy, cereals, oils, sugar).
+// Both sources use a 24-hour RAM cache and stay silently fault-tolerant on network or format errors.
 object EmberFaoApi {
 
     const val QUELLE_EMBER = "Ember (CC BY 4.0)"
@@ -80,10 +80,10 @@ object EmberFaoApi {
         "VN" to "VNM", "ZA" to "ZAF", "EU" to "EU", "WORLD" to "WORLD",
     )
 
-    fun iso2ZuIso3(iso2: String): String? = ISO2_ZU_ISO3[iso2.trim().uppercase()]
+    fun iso2ToIso3(iso2: String): String? = ISO2_ZU_ISO3[iso2.trim().uppercase()]
 
-    // Zerlegt eine CSV-Zeile sauber unter Beruecksichtigung von Anfuehrungszeichen.
-    internal fun splitCsvZeile(zeile: String): List<String> {
+    // Splits a CSV line cleanly, taking quotation marks into account.
+    internal fun splitCsvLine(zeile: String): List<String> {
         val felder = ArrayList<String>(12)
         val sb = StringBuilder()
         var inQuotes = false
@@ -111,10 +111,10 @@ object EmberFaoApi {
         return felder
     }
 
-    private fun parseZahl(raw: String?): Double? =
+    private fun parsePdfAmount(raw: String?): Double? =
         raw?.trim()?.replace(" ", "")?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    // ------------------------------------------------------------ Ember Energy CSV Parser
+    // ------------------------------------------------------------ Ember Energy CSV parser
 
     private class EmberSammler(
         val land: String,
@@ -127,7 +127,7 @@ object EmberFaoApi {
         var gas: Double? = null,
         var co2: Double? = null,
     ) {
-        fun zuMix() = EmberStromMix(
+        fun toElectricityMix() = EmberStromMix(
             land = land,
             iso3 = iso3,
             jahr = jahr,
@@ -140,7 +140,7 @@ object EmberFaoApi {
         )
     }
 
-    // Parst Ember Yearly Electricity Data (Langformat-CSV) und liefert je Land (ISO-3 oder Area) das neueste Jahr.
+    // Parses Ember Yearly Electricity Data (long-format CSV) and delivers the newest year per country (ISO-3 or Area).
     fun parseEmberAlle(csv: String): Map<String, EmberStromMix> {
         val zeilen = csv.lineSequence().iterator()
         if (!zeilen.hasNext()) return emptyMap()
@@ -149,7 +149,7 @@ object EmberFaoApi {
         while (zeilen.hasNext()) {
             val l = zeilen.next().trim()
             if (l.isEmpty()) continue
-            val cols = splitCsvZeile(l.removePrefix("\uFEFF"))
+            val cols = splitCsvLine(l.removePrefix("\uFEFF"))
             if (cols.any { it.equals("Area", true) } && cols.any { it.equals("Year", true) } &&
                 (cols.any { it.equals("Variable", true) } || cols.any { it.equals("Electricity source", true) })
             ) {
@@ -165,7 +165,7 @@ object EmberFaoApi {
         val idxVariable = h.indexOfFirst { it.equals("Variable", true) }
         val idxUnit = h.indexOfFirst { it.equals("Unit", true) }
         val idxValue = h.indexOfFirst { it.equals("Value", true) }
-        // Neues Format (seit 2026): je Quelle eine Zeile mit Anteil an der Erzeugung, Gesamterzeugung traegt die CO2-Intensitaet
+        // New format (since 2026): one line per source with share of generation, total generation carries the CO2 intensity
         val idxQuelle = h.indexOfFirst { it.equals("Electricity source", true) }
         val idxAnteil = h.indexOfFirst { it.equals("Share of generation (%)", true) }
         val idxIntensitaet = h.indexOfFirst { it.startsWith("Emissions intensity", true) }
@@ -176,7 +176,7 @@ object EmberFaoApi {
         while (zeilen.hasNext()) {
             val roh = zeilen.next()
             if (roh.isBlank()) continue
-            val cols = splitCsvZeile(roh)
+            val cols = splitCsvLine(roh)
             val area = cols.getOrNull(idxArea).orEmpty()
             val iso3Raw = if (idxIso3 >= 0) cols.getOrNull(idxIso3).orEmpty().uppercase() else ""
             val jahr = cols.getOrNull(idxYear)?.toIntOrNull() ?: continue
@@ -185,7 +185,7 @@ object EmberFaoApi {
             val variable = if (intensitaetsZeile) "CO2 intensity" else variableRoh
             val unit = if (neu) (if (intensitaetsZeile) "gCO2/kWh" else "%") else if (idxUnit >= 0) cols.getOrNull(idxUnit).orEmpty() else ""
             val category = if (idxCategory >= 0) cols.getOrNull(idxCategory).orEmpty() else ""
-            val wert = parseZahl(cols.getOrNull(if (!neu) idxValue else if (intensitaetsZeile) idxIntensitaet else idxAnteil)) ?: continue
+            val wert = parsePdfAmount(cols.getOrNull(if (!neu) idxValue else if (intensitaetsZeile) idxIntensitaet else idxAnteil)) ?: continue
 
             val feld = when {
                 variable.equals("Solar", true) && unit == "%" && (category.isEmpty() || category.equals("Electricity generation", true)) -> 1
@@ -216,19 +216,19 @@ object EmberFaoApi {
                 6 -> ziel.co2 = wert
             }
         }
-        return proSchluessel.mapValues { it.value.zuMix() }.filterValues { it.vorhanden }
+        return proSchluessel.mapValues { it.value.toElectricityMix() }.filterValues { it.vorhanden }
     }
 
-    // Parst gezielt ein Land (ISO-2, ISO-3 oder Area-Name wie "World") aus einer Ember-CSV.
+    // Parses one country specifically (ISO-2, ISO-3 or Area name such as "World") from an Ember CSV.
     fun parseEmberCsv(csv: String, zielLand: String): EmberStromMix? {
         val alle = parseEmberAlle(csv)
         if (alle.isEmpty()) return null
         val norm = zielLand.trim().uppercase()
-        val iso3 = iso2ZuIso3(norm) ?: norm
+        val iso3 = iso2ToIso3(norm) ?: norm
         return alle[iso3] ?: alle[norm] ?: alle.values.firstOrNull { it.land.equals(zielLand.trim(), true) }
     }
 
-    // ------------------------------------------------------------ FAO Food Price Index CSV Parser
+    // ------------------------------------------------------------ FAO Food Price Index CSV parser
 
     fun parseFaoCsv(csv: String): List<FaoMonat> {
         val zeilen = csv.lineSequence().iterator()
@@ -236,7 +236,7 @@ object EmberFaoApi {
         while (zeilen.hasNext()) {
             val l = zeilen.next().trim().removePrefix("\uFEFF")
             if (l.isEmpty()) continue
-            val cols = splitCsvZeile(l)
+            val cols = splitCsvLine(l)
             if (cols.any { it.equals("Date", true) } && cols.any { it.contains("Food Price Index", true) }) {
                 header = cols
                 break
@@ -257,18 +257,18 @@ object EmberFaoApi {
         while (zeilen.hasNext()) {
             val roh = zeilen.next().trim()
             if (roh.isEmpty()) continue
-            val cols = splitCsvZeile(roh)
+            val cols = splitCsvLine(roh)
             val dateRaw = cols.getOrNull(idxDate).orEmpty()
             val monat = monatMuster.find(dateRaw)?.groupValues?.get(1) ?: continue
-            val gesamt = parseZahl(cols.getOrNull(idxGesamt)) ?: continue
+            val gesamt = parsePdfAmount(cols.getOrNull(idxGesamt)) ?: continue
             liste += FaoMonat(
                 monat = monat,
                 gesamt = gesamt,
-                fleisch = if (idxFleisch >= 0) parseZahl(cols.getOrNull(idxFleisch)) else null,
-                milch = if (idxMilch >= 0) parseZahl(cols.getOrNull(idxMilch)) else null,
-                getreide = if (idxGetreide >= 0) parseZahl(cols.getOrNull(idxGetreide)) else null,
-                oele = if (idxOele >= 0) parseZahl(cols.getOrNull(idxOele)) else null,
-                zucker = if (idxZucker >= 0) parseZahl(cols.getOrNull(idxZucker)) else null,
+                fleisch = if (idxFleisch >= 0) parsePdfAmount(cols.getOrNull(idxFleisch)) else null,
+                milch = if (idxMilch >= 0) parsePdfAmount(cols.getOrNull(idxMilch)) else null,
+                getreide = if (idxGetreide >= 0) parsePdfAmount(cols.getOrNull(idxGetreide)) else null,
+                oele = if (idxOele >= 0) parsePdfAmount(cols.getOrNull(idxOele)) else null,
+                zucker = if (idxZucker >= 0) parsePdfAmount(cols.getOrNull(idxZucker)) else null,
             )
         }
         return liste.sortedBy { it.monat }
@@ -285,15 +285,15 @@ object EmberFaoApi {
         return FaoStand(aktuell = aktuell, vorjahr = vorjahr, vorjahrAenderungPct = aenderung)
     }
 
-    // ------------------------------------------------------------ Abruf mit 24h-Cache
+    // ------------------------------------------------------------ Fetch with 24h cache
 
-    suspend fun ladeEmber(iso2: String, fallbackWelt: Boolean = true): EmberStromMix? {
+    suspend fun loadEmber(iso2: String, fallbackWelt: Boolean = true): EmberStromMix? {
         val jetzt = System.currentTimeMillis()
         val cachedMap = emberCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.wert
         val karte = cachedMap ?: emberLock.withLock {
             val now = System.currentTimeMillis()
             emberCache?.takeIf { now - it.zeit < CACHE_MS }?.wert ?: run {
-                val text = runCatching { api.anfrage(EMBER_CSV_URL, kopf, max = 30_000_000).takeIf { it.ok }?.text }.getOrNull()
+                val text = runCatching { api.buildRequest(EMBER_CSV_URL, kopf, max = 30_000_000).takeIf { it.ok }?.text }.getOrNull()
                 val gelesen = text?.let(::parseEmberAlle).orEmpty()
                 if (gelesen.isNotEmpty()) {
                     emberCache = CacheEintrag(gelesen, now)
@@ -305,17 +305,17 @@ object EmberFaoApi {
         }
         if (karte.isEmpty()) return null
         val norm = iso2.trim().uppercase()
-        val iso3 = iso2ZuIso3(norm) ?: norm
+        val iso3 = iso2ToIso3(norm) ?: norm
         return karte[iso3] ?: karte[norm] ?: if (fallbackWelt) karte["WORLD"] else null
     }
 
-    suspend fun ladeFao(): FaoStand? {
+    suspend fun loadFao(): FaoStand? {
         val jetzt = System.currentTimeMillis()
         faoCache?.takeIf { jetzt - it.zeit < CACHE_MS }?.let { return it.wert }
         return faoLock.withLock {
             val now = System.currentTimeMillis()
             faoCache?.takeIf { now - it.zeit < CACHE_MS }?.let { return@withLock it.wert }
-            val text = runCatching { api.anfrage(FAO_CSV_URL, kopf, max = 2_000_000).takeIf { it.ok }?.text }.getOrNull()
+            val text = runCatching { api.buildRequest(FAO_CSV_URL, kopf, max = 2_000_000).takeIf { it.ok }?.text }.getOrNull()
             val stand = text?.let(::parseFaoStand)
             if (stand != null) {
                 faoCache = CacheEintrag(stand, now)

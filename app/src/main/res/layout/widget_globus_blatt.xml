@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Eine Ansicht im Stapel des Globus-Widgets (0.77): Bild und Tippraster wie im Widget -->
+<!-- One view in the stack of the Globus widget (0.77): image and tap grid as in the widget -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wurzel"
     android:layout_width="match_parent"

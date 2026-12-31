@@ -5,8 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.UriHandler
 
-// Oeffnet nur Webadressen im Browser. Andere Schemata wie intent: oder file: aus Feeds und fremden Seiten
-// werden still ignoriert.
+// Opens only web addresses in the browser. Other schemes like intent: or file: from feeds and third-party pages
+// are silently ignored.
 class WebLinks(private val context: Context) : UriHandler {
     override fun openUri(uri: String) {
         val u = runCatching { Uri.parse(uri.trim()) }.getOrNull() ?: return

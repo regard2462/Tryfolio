@@ -10,8 +10,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 0.83: Steckbriefe der Analysesysteme. Jedes der 29 Systeme hat Name, Entwickler, Stufe, Kernzahl oder keine, Quellen und
-// vollstaendige Texte in DE und EN. Portraits gibt es nur bei freier Lizenz. Die Zahlen der Grafiken sind an die Rechnung gebunden.
+// 0.83: profiles of the analysis systems. Each of the 29 systems has name, developer, level, key figure or none, sources and
+// complete texts in DE and EN. Portraits only with a free license. The figures of the graphics are tied to the calculation.
 class Fassung083SteckbriefTest {
 
     private val ids = listOf(
@@ -21,7 +21,7 @@ class Fassung083SteckbriefTest {
         "zinskurve", "bullbear",
     )
 
-    // Personen mit freiem Bild laut Recherche (Lizenz CC oder gemeinfrei)
+    // People with a free image according to research (CC license or public domain)
     private val mitPortrait = setOf(
         "Benjamin Graham", "John B. Neff", "James P. O'Shaughnessy", "William F. Sharpe", "Warren Buffett", "Robert J. Shiller",
         "John Y. Campbell", "Claudia Sahm", "Frederic S. Mishkin",
@@ -30,7 +30,7 @@ class Fassung083SteckbriefTest {
     private fun t(deutsch: Boolean, k: String) = Steckbrief083Texte.text(deutsch, k)
 
     @Test
-    fun jedesSystemIstVollstaendig() {
+    fun everySystemIsComplete() {
         assertEquals(ids.size, Steckbriefe.alle.size)
         assertEquals(ids.toSet(), Steckbriefe.alle.map { it.id }.toSet())
         for (de in listOf(true, false)) for (id in ids) {
@@ -47,7 +47,7 @@ class Fassung083SteckbriefTest {
     }
 
     @Test
-    fun kernzahlenWieInDerRecherche() {
+    fun keyNumbersMatchResearch() {
         val mit = Steckbriefe.alle.filter { it.hatKernzahl }.map { it.id }.toSet()
         assertEquals(
             setOf("piotroski", "altman", "beneish", "dcf", "netnet", "residual", "magicformula", "finder_graham", "accruals", "sharpe_sortino",
@@ -62,14 +62,14 @@ class Fassung083SteckbriefTest {
     }
 
     @Test
-    fun deUndEnHabenDieselbenSchluessel() {
-        assertEquals(Steckbrief083Texte.schluessel(true), Steckbrief083Texte.schluessel(false))
-        for (de in listOf(true, false)) for (k in Steckbrief083Texte.schluessel(de)) assertTrue("$k leer ($de)", t(de, k).isNotBlank())
+    fun germanAndEnglishHaveSameKeys() {
+        assertEquals(Steckbrief083Texte.keyOf(true), Steckbrief083Texte.keyOf(false))
+        for (de in listOf(true, false)) for (k in Steckbrief083Texte.keyOf(de)) assertTrue("$k leer ($de)", t(de, k).isNotBlank())
     }
 
     @Test
-    fun keineGedankenstricheOderSemikolons() {
-        for (de in listOf(true, false)) for (k in Steckbrief083Texte.schluessel(de)) {
+    fun noDashesOrSemicolons() {
+        for (de in listOf(true, false)) for (k in Steckbrief083Texte.keyOf(de)) {
             val s = t(de, k)
             assertFalse("$k: Geviertstrich", s.contains('—'))
             assertFalse("$k: Halbgeviertstrich", s.contains('–'))
@@ -80,7 +80,7 @@ class Fassung083SteckbriefTest {
     }
 
     @Test
-    fun portraitNurBeiFreierLizenz() {
+    fun portraitOnlyWithFreeLicense() {
         val namen = Steckbriefe.alle.flatMap { it.personen }.distinctBy { it.name }
         for (p in namen) {
             val b = p.portrait
@@ -95,14 +95,14 @@ class Fassung083SteckbriefTest {
     }
 
     @Test
-    fun initialenAusVorUndNachname() {
+    fun initialsFromFirstAndLastName() {
         assertEquals("JP", Steckbriefe.von("piotroski")!!.personen.first().initialen)
         assertEquals("SL", Steckbriefe.von("levermann")!!.personen.first().initialen)
     }
 
-    // Die Zahlen der Grafiken gehoeren zur Rechnung der App
+    // The figures of the graphics belong to the app's calculation
     @Test
-    fun zonenDerGrafikenPassenZurRechnung() {
+    fun graphicZonesMatchCalculation() {
         val (u, o) = SB_ALTMAN_ZONEN[0]
         assertEquals(Qualitaet.Zone.GEFAEHRDET, Qualitaet.zone(u - 0.01))
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(u))
@@ -112,8 +112,8 @@ class Fassung083SteckbriefTest {
         assertEquals(Qualitaet.Zone.GEFAEHRDET, Qualitaet.zone(u2 - 0.01, Qualitaet.Fassung.ANDERE))
         assertEquals(Qualitaet.Zone.GRAU, Qualitaet.zone(u2, Qualitaet.Fassung.ANDERE))
         assertEquals(Qualitaet.Zone.SICHER, Qualitaet.zone(o2 + 0.01, Qualitaet.Fassung.ANDERE))
-        assertEquals(Fruehwarnung.Ampel.GRUEN, Fruehwarnung.sahmAmpel(0.29))
-        assertEquals(Fruehwarnung.Ampel.GELB, Fruehwarnung.sahmAmpel(0.3))
-        assertEquals(Fruehwarnung.Ampel.ROT, Fruehwarnung.sahmAmpel(0.5))
+        assertEquals(Fruehwarnung.Ampel.GRUEN, Fruehwarnung.sahmTrafficLight(0.29))
+        assertEquals(Fruehwarnung.Ampel.GELB, Fruehwarnung.sahmTrafficLight(0.3))
+        assertEquals(Fruehwarnung.Ampel.ROT, Fruehwarnung.sahmTrafficLight(0.5))
     }
 }

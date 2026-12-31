@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.DamodaranFirmen
-import app.tryfolio.ui.BrancheFirmenInhalt
+import app.tryfolio.ui.IndustryCompaniesContent
 import org.junit.Test
 
 /*
- * Tryfolio 0.86: Blatt zur Zeile „Firmen in der Branche (USA)“ der Karte KGV gegen die Branche. Inhalt ohne Fenster, erfundene
- * Firmen, ohne Netz. Zwei Szenen: Zahl und Liste stimmen, und Abweichung mit beiden Staenden. Deutsch und Englisch, hell und
- * dunkel, Schrift 1,0 und 2,0.
+ * Tryfolio 0.86: sheet for the row „Firmen in der Branche (USA)“ of the card P/E against the sector. Content without a window, made-up
+ * companies, without network. Two scenes: number and list match, and a deviation with both dates. German and English, light and
+ * dark, font scale 1.0 and 2.0.
  */
 class BrancheFirmen0112BildTest : BildTestBasis() {
 
@@ -37,16 +37,16 @@ class BrancheFirmen0112BildTest : BildTestBasis() {
     )
 
     @Test
-    fun firmenBlatt() {
-        val gleich = DamodaranFirmen.abgleich(firmen.size, 2025, firmen, 2025)
-        val abweichend = DamodaranFirmen.abgleich(firmen.size + 1, 2024, firmen, 2025)
-        aufnehmen("BrancheFirmen0112", Varianten.barrierefrei) {
+    fun companySheetScene() {
+        val gleich = DamodaranFirmen.matchUp(firmen.size, 2025, firmen, 2025)
+        val abweichend = DamodaranFirmen.matchUp(firmen.size + 1, 2024, firmen, 2025)
+        capture("BrancheFirmen0112", Varianten.barrierefrei) {
             Column {
                 Box(Modifier.height(520.dp)) {
-                    BrancheFirmenInhalt("Retail (General)", firmen, DamodaranFirmen.position(firmen, "IMH"), gleich, {}, {})
+                    IndustryCompaniesContent("Retail (General)", firmen, DamodaranFirmen.position(firmen, "IMH"), gleich, {}, {})
                 }
                 Box(Modifier.height(300.dp)) {
-                    BrancheFirmenInhalt("Retail (General)", firmen, DamodaranFirmen.position(firmen, "ZZZ"), abweichend, {}, {})
+                    IndustryCompaniesContent("Retail (General)", firmen, DamodaranFirmen.position(firmen, "ZZZ"), abweichend, {}, {})
                 }
             }
         }

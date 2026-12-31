@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Lage jeder Seite bestimmen (0, 90, 180 oder 270 Grad gegen den Uhrzeigersinn drehen, damit die Schrift waagrecht
-von links nach rechts laeuft). Verfahren: Seite klein in jeder Drehung rendern, Windows-OCR laufen lassen und
-zaehlen, wie viele erkannte Woerter bekannte Formularwoerter, Daten oder Betraege sind. Die Drehung mit den
-meisten Treffern gewinnt.
-Schritt 1 (Bilder): python -I lage.py bilder <meldungen.json> <pdf-ordner> <lage-ordner>
-Schritt 2 (OCR):    powershell -NoProfile -ExecutionPolicy Bypass -File winocr.ps1 <lage-ordner>\\<id>  (je Meldung)
-Schritt 3 (Wahl):   python -I lage.py werten <meldungen.json> <lage-ordner> <pdf-ordner> <lage.json>"""
+"""Determine the orientation of each page (rotate 0, 90, 180 or 270 degrees counterclockwise so that the writing runs
+horizontally from left to right). Method: render the page small in every rotation, run Windows OCR and
+count how many recognized words are known form words, dates or amounts. The rotation with the
+most hits wins.
+Step 1 (images): python -I lage.py bilder <meldungen.json> <pdf-ordner> <lage-ordner>
+Step 2 (OCR):    powershell -NoProfile -ExecutionPolicy Bypass -File winocr.ps1 <lage-ordner>\\<id>  (per filing)
+Step 3 (choice): python -I lage.py werten <meldungen.json> <lage-ordner> <pdf-ordner> <lage.json>"""
 import json
 import os
 import re
@@ -74,7 +74,7 @@ def werten(meldungen, ordner, pdfdir, ziel):
                 continue
             s, r = int(mt.group(1)), int(mt.group(2))
             seiten.setdefault(s, {})[r] = punkte(json.load(open(os.path.join(od, f), encoding="utf-8-sig")))
-        # Seiten mit wenig Text oder Gleichstand: die haeufigste sichere Drehung der Meldung bei gleichem Seitenformat
+        # Pages with little text or a tie: the most frequent certain rotation of the filing for the same page format
         doc = fitz.open(os.path.join(pdfdir, m["id"] + ".pdf"))
         hoch = {}
         for s in seiten:

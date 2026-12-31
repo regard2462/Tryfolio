@@ -18,51 +18,51 @@ import app.tryfolio.ui.Ebene
 import app.tryfolio.ui.LocalEbene
 import app.tryfolio.ui.ModalBottomSheet
 import app.tryfolio.ui.TryfolioTheme
-import app.tryfolio.ui.WiederkehrBlatt
+import app.tryfolio.ui.ReturnableSheet
 import org.junit.Test
 
 /*
- * Rueckkehr der Blaetter. Ein Blatt, aus dem eine Seite geoeffnet wird (Laenderblatt der Standorte, Kantenblatt der
- * Verflechtungen), schliesst sich und steht nach dem Zurueck wieder da. Ein Blatt, aus dem ein weiteres Blatt kommt
- * (Werkzeug und Kaufmaske, Sammelblatt und Artikel, Quellen und Feed-Editor), bleibt darunter stehen.
+ * Return of the sheets. A sheet from which a page is opened (country sheet of the locations, edge sheet of the
+ * interconnections) closes and is there again after going back. A sheet from which another sheet comes
+ * (tool and buy form, digest sheet and article, sources and feed editor) stays below it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 class WiederkehrBlattBildTest : BildTestBasis() {
 
-    private fun weiter() {
+    private fun advance() {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()
     }
 
-    @Test fun blattKommtNachDerSeiteWieder() {
+    @Test fun sheetReturnsAfterPage() {
         var frei by mutableStateOf(true)
         var offen by mutableStateOf(true)
         compose.setContent {
             TryfolioTheme(dark = false) {
                 val ebene = remember { Ebene(frei = { frei }, aufgedeckt = { false }, bilder = mutableStateMapOf()) }
                 CompositionLocalProvider(LocalEbene provides ebene) {
-                    if (offen) WiederkehrBlatt("test") { w ->
-                        ModalBottomSheet(onDismissRequest = { w.vergessen(); offen = false }) {
+                    if (offen) ReturnableSheet("test") { w ->
+                        ModalBottomSheet(onDismissRequest = { w.forgetAll(); offen = false }) {
                             Text("Blattinhalt")
-                            Text("Aktie oeffnen", Modifier.clickable { w.verlassen(); frei = false })
+                            Text("Aktie oeffnen", Modifier.clickable { w.leave(); frei = false })
                         }
                     }
                 }
             }
         }
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertIsDisplayed()
         compose.onNodeWithText("Aktie oeffnen").performClick()
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertDoesNotExist()
-        // Die Seite ist wieder frei: das Blatt steht da
+        // The page is free again: the sheet is there
         frei = true
-        weiter()
+        advance()
         compose.onNodeWithText("Blattinhalt").assertIsDisplayed()
     }
 
-    @Test fun zweitesBlattLiegtUeberDemErstenUndLaesstEsStehen() {
+    @Test fun secondSheetStacksAndKeepsFirst() {
         var oben by mutableStateOf(false)
         compose.setContent {
             TryfolioTheme(dark = false) {
@@ -75,12 +75,12 @@ class WiederkehrBlattBildTest : BildTestBasis() {
                 if (oben) ModalBottomSheet(onDismissRequest = { oben = false }) { Text("Oberes Blatt") }
             }
         }
-        weiter()
+        advance()
         compose.onNodeWithText("Weiteres oeffnen").performClick()
-        weiter()
+        advance()
         compose.onNodeWithText("Oberes Blatt").assertIsDisplayed()
         oben = false
-        weiter()
+        advance()
         compose.onNodeWithText("Unteres Blatt").assertIsDisplayed()
     }
 }

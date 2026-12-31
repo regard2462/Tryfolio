@@ -37,22 +37,22 @@ import app.tryfolio.engine.ZeichenGeometrie
 import app.tryfolio.engine.Zeichnung
 import app.tryfolio.i18n.ChartZusatzTexte
 import app.tryfolio.i18n.S
-import app.tryfolio.plattform.horizontalScrollMaus
+import app.tryfolio.plattform.horizontalMouseScroll
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-// Werkzeugleiste und Zeichnung des Fibonacci-Retracements im erweiterten Chart (0.81). Die Rechnung steht in
-// engine/ZeichenGeometrie.kt, hier nur Bedienleiste, Symbole und Zeichnen.
+// Toolbar and drawing of the Fibonacci retracement in the extended chart (0.81). The calculation is in
+// engine/ZeichenGeometrie.kt, only control bar, icons and drawing here.
 
 private val WERKZEUGE = listOf(
     ChartZeichnungen.LINIE, ChartZeichnungen.WAAGERECHT, ChartZeichnungen.FIBONACCI, ChartZeichnungen.ELLIOTT, ChartZeichnungen.NOTIZ, ChartZeichnungen.EMOJI,
 )
 
-// Eine Pille je Werkzeug mit gezeichnetem Symbol und Namen, dahinter Rueckgaengig, Auswahl loeschen (nur mit gewaehlter
-// Zeichnung) und Alle loeschen (mit Rueckfrage im Aufrufer). aktiv ist der Schluessel des gewaehlten Werkzeugs.
+// One pill per tool with a drawn icon and name, then undo, delete selection (only with a selected
+// drawing) and delete all (with confirmation in the caller). aktiv is the key of the selected tool.
 @Composable
-internal fun ZeichenLeiste(
+internal fun DrawingToolbar(
     aktiv: String,
     hatZeichnungen: Boolean,
     hatAuswahl: Boolean,
@@ -61,33 +61,33 @@ internal fun ZeichenLeiste(
     onAuswahlLoeschen: () -> Unit,
     onAlleLoeschen: () -> Unit,
 ) {
-    ChipFluss {
+    ChipFlow {
         WERKZEUGE.forEach { key ->
-            SymbolPille(key, if (key == ChartZeichnungen.ELLIOTT) ChartZusatzTexte.t("ew.name") else S.pcWerkzeug(key), key == aktiv) { onWerkzeug(key) }
+            ToolPill(key, if (key == ChartZeichnungen.ELLIOTT) ChartZusatzTexte.t("ew.name") else S.pcTool(key), key == aktiv) { onWerkzeug(key) }
         }
         if (hatZeichnungen) {
-            SymbolPille("zurueck", S.chartWerkzeug("zurueck"), false, onZurueck)
-            if (hatAuswahl) SymbolPille("loeschen", S.chartWerkzeug("auswahl"), false, onAuswahlLoeschen)
-            SymbolPille("loeschen", S.chartWerkzeug("loeschen"), false, onAlleLoeschen)
+            ToolPill("zurueck", S.chartToolName("zurueck"), false, onZurueck)
+            if (hatAuswahl) ToolPill("loeschen", S.chartToolName("auswahl"), false, onAuswahlLoeschen)
+            ToolPill("loeschen", S.chartToolName("loeschen"), false, onAlleLoeschen)
         }
     }
 }
 
 @Composable
-private fun SymbolPille(key: String, name: String, aktiv: Boolean, onClick: () -> Unit) {
-    val schrift = auswahlChipSchrift(aktiv)
+private fun ToolPill(key: String, name: String, aktiv: Boolean, onClick: () -> Unit) {
+    val schrift = selectionChipTextColor(aktiv)
     Row(
-        Modifier.auswahlChip(aktiv, horizontal = 12.dp, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = name },
+        Modifier.selectionChip(aktiv, horizontal = 12.dp, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = name },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.size(18.dp)) { werkzeugSymbol(key, schrift) }
+        Canvas(Modifier.size(18.dp)) { drawToolIcon(key, schrift) }
         Spacer(Modifier.width(7.dp))
         Text(name, style = MaterialTheme.typography.labelLarge, color = schrift, maxLines = 1, softWrap = false)
     }
 }
 
-// Mini-Abbild des Werkzeugs im Feld von 18 dp.
-private fun DrawScope.werkzeugSymbol(key: String, farbe: Color) {
+// Mini image of the tool in the 18 dp field.
+private fun DrawScope.drawToolIcon(key: String, farbe: Color) {
     val w = size.width
     val h = size.height
     val st = 1.6.dp.toPx()
@@ -108,7 +108,7 @@ private fun DrawScope.werkzeugSymbol(key: String, farbe: Color) {
             drawLine(farbe.copy(alpha = 0.55f), Offset(w * 0.12f, h * 0.88f), Offset(w * 0.88f, h * 0.12f), st * 0.7f, StrokeCap.Round)
         }
         ChartZeichnungen.ELLIOTT -> {
-            // Impuls aus fuenf Wellen als Linienzug
+            // Impulse of five waves as a polyline
             val pfad = Path().apply {
                 moveTo(w * 0.04f, h * 0.9f); lineTo(w * 0.24f, h * 0.45f); lineTo(w * 0.38f, h * 0.68f)
                 lineTo(w * 0.66f, h * 0.12f); lineTo(w * 0.8f, h * 0.4f); lineTo(w * 0.96f, h * 0.06f)
@@ -136,16 +136,16 @@ private fun DrawScope.werkzeugSymbol(key: String, farbe: Color) {
     }
 }
 
-// Stufe als Text: ganze Prozent ohne Nachkommastelle (0, 50, 100), sonst eine (23,6).
-internal fun fibStufeText(stufe: Double): String {
-    val p = ZeichenGeometrie.stufeProzent(stufe)
+// Level as text: whole percent without decimal (0, 50, 100), otherwise one (23,6).
+internal fun fibLevelText(stufe: Double): String {
+    val p = ZeichenGeometrie.fibLevelPercent(stufe)
     return Fmt.pct(p, if (abs(p - p.roundToInt()) < 1e-9) 0 else 1)
 }
 
-// Fibonacci-Retracement: Stufenlinien vom linken Anker bis zum rechten Rand, Band zwischen 38,2 und 61,8 leicht
-// getoent, an jeder sichtbaren Stufe rechts Prozent und Kurs auf Flaechenfarbe. Anker ausserhalb des Bildes oder Stufen
-// ausserhalb der Skala werden vom Clip des Aufrufers abgeschnitten, die Beschriftung nur bei sichtbaren Stufen gesetzt.
-internal fun DrawScope.fibonacciZeichnen(
+// Fibonacci retracement: level lines from the left anchor to the right edge, band between 38.2 and 61.8 lightly
+// tinted, at each visible level on the right percent and price on a surface color. Anchors outside the picture or levels
+// outside the scale are cut off by the caller's clip, the label is only set for visible levels.
+internal fun DrawScope.drawFibonacci(
     z: Zeichnung,
     x1: Float,
     x2: Float,
@@ -159,9 +159,9 @@ internal fun DrawScope.fibonacciZeichnen(
 ) {
     val d = density
     val links = min(x1, x2)
-    val stufen = ZeichenGeometrie.fibKurse(z.p1, z.p2)
-    val band1 = yVon(ZeichenGeometrie.fibKurs(z.p1, z.p2, 0.382))
-    val band2 = yVon(ZeichenGeometrie.fibKurs(z.p1, z.p2, 0.618))
+    val stufen = ZeichenGeometrie.fibPrices(z.p1, z.p2)
+    val band1 = yVon(ZeichenGeometrie.fibPrice(z.p1, z.p2, 0.382))
+    val band2 = yVon(ZeichenGeometrie.fibPrice(z.p1, z.p2, 0.618))
     if (breite > links) drawRect(farbe.copy(alpha = 0.1f), Offset(links, min(band1, band2)), Size(breite - links, abs(band2 - band1)))
     stufen.forEach { (s, kurs) ->
         val y = yVon(kurs)
@@ -177,14 +177,14 @@ internal fun DrawScope.fibonacciZeichnen(
     val sichtbar = stufen.filter { (_, kurs) -> yVon(kurs) in 0f..hoehe }
     if (sichtbar.isEmpty()) return
     val stil = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-    val texte = sichtbar.map { (s, kurs) -> messer.measure(fibStufeText(s) + "  " + kursText(kurs), stil) }
+    val texte = sichtbar.map { (s, kurs) -> messer.measure(fibLevelText(s) + "  " + kursText(kurs), stil) }
     val breiteMax = texte.maxOf { it.size.width }.toFloat()
     val pad = 3 * d
     val boxX = breite - breiteMax - 2 * pad - 2 * d
-    // Kein Platz neben dem Anker: ohne Beschriftung, die Linien bleiben
+    // No room beside the anchor: without label, the lines remain
     if (boxX < links + 4 * d) return
     val boxH = texte.maxOf { it.size.height } + 2 * pad
-    val ys = ChartLayout.markenMitten(sichtbar.map { yVon(it.second) }, boxH, hoehe)
+    val ys = ChartLayout.labelCenters(sichtbar.map { yVon(it.second) }, boxH, hoehe)
     texte.forEachIndexed { i, t ->
         val oben = ys[i] - boxH / 2f
         drawRoundRect(grund.copy(alpha = 0.88f), Offset(boxX, oben), Size(breiteMax + 2 * pad, boxH), CornerRadius(3 * d))
@@ -192,8 +192,8 @@ internal fun DrawScope.fibonacciZeichnen(
     }
 }
 
-// Hervorhebung der angetippten Zeichnung: Ringe an den Ankern, breiter Schein auf den Linien.
-internal fun DrawScope.zeichnungMarkieren(
+// Highlight of the tapped drawing: rings at the anchors, wide glow on the lines.
+internal fun DrawScope.highlightDrawing(
     z: Zeichnung,
     xVon: (Long) -> Float,
     yVon: (Double) -> Float,
@@ -219,7 +219,7 @@ internal fun DrawScope.zeichnungMarkieren(
             ring(a); ring(b)
         }
         ChartZeichnungen.ELLIOTT -> {
-            val alle = app.tryfolio.engine.ElliottWellen.punkte(z).map { Offset(xVon(it.t), yVon(it.p)) }
+            val alle = app.tryfolio.engine.ElliottWellen.pointsOf(z).map { Offset(xVon(it.t), yVon(it.p)) }
             alle.zipWithNext().forEach { (p, q) -> drawLine(schein, p, q, strokeWidth = 8f * d, cap = StrokeCap.Round) }
             alle.forEach { ring(it) }
         }

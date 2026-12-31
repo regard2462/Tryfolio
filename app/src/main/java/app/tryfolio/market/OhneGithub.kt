@@ -5,38 +5,38 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import java.io.IOException
 
-// Die installierte App ruft nichts von GitHub und verwandten Hosts ab. Einzige Ausnahme ist die Pruefung auf eine neue
-// Fassung (Aktualisierung.QUELLE, GET, https). Alles Uebrige, was frueher von dort kam, wird beim Bauen geholt und als Datei
-// mitgeliefert. Die Sperre sitzt in jedem Netzaufbau der App und verwirft jede andere Anfrage an diese Hosts, auch nach einer
-// Weiterleitung. Links, die der Nutzer im Browser antippt, sind kein Abruf der App.
+// The installed app fetches nothing from GitHub and related hosts. The only exception is the check for a new
+// version (Aktualisierung.QUELLE, GET, https). Everything else that used to come from there is fetched at build time and shipped
+// as a file. The block sits in every network setup of the app and discards any other request to these hosts, also after a
+// redirect. Links the user taps in the browser are not a fetch of the app.
 object OhneGithub {
-    // Endungen (gleich oder Unterdomain), kleingeschrieben.
+    // Suffixes (equal or subdomain), lowercase.
     private val HOSTS = listOf(
         "github.com", "githubusercontent.com", "github.io", "cdn.jsdelivr.net", "codeberg.org", "codeberg.page",
     )
 
-    // Hoechstens ein Punkt am Ende, Gross- und Kleinschreibung egal.
-    private fun sauber(host: String): String = host.lowercase().trimEnd('.')
+    // At most one dot at the end, case does not matter.
+    private fun sanitized(host: String): String = host.lowercase().trimEnd('.')
 
-    fun gesperrtHost(host: String): Boolean {
-        val h = sauber(host)
+    fun isBlockedHost(host: String): Boolean {
+        val h = sanitized(host)
         return HOSTS.any { h == it || h.endsWith(".$it") }
     }
 
-    // Die eine erlaubte Anfrage: GET auf die Adresse der Fassungspruefung, gleiche Schreibweise wie die Konstante.
-    fun erlaubt(url: HttpUrl, methode: String): Boolean {
+    // The one permitted request: GET on the address of the version check, same spelling as the constant.
+    fun allowed(url: HttpUrl, methode: String): Boolean {
         if (!methode.equals("GET", ignoreCase = true)) return false
         val e = Aktualisierung.QUELLE.toHttpUrlOrNull() ?: return false
-        return url.scheme == e.scheme && sauber(url.host) == sauber(e.host) && url.port == e.port &&
+        return url.scheme == e.scheme && sanitized(url.host) == sanitized(e.host) && url.port == e.port &&
             url.encodedPath == e.encodedPath && url.encodedQuery == null && url.encodedUsername.isEmpty()
     }
 
-    // Wird die Anfrage verworfen?
-    fun verworfen(url: HttpUrl, methode: String): Boolean = gesperrtHost(url.host) && !erlaubt(url, methode)
+    // Is the request discarded?
+    fun isDiscarded(url: HttpUrl, methode: String): Boolean = isBlockedHost(url.host) && !allowed(url, methode)
 
     val sperre = Interceptor { chain ->
         val r = chain.request()
-        if (verworfen(r.url, r.method)) throw IOException("request to github host blocked")
+        if (isDiscarded(r.url, r.method)) throw IOException("request to github host blocked")
         chain.proceed(r)
     }
 }

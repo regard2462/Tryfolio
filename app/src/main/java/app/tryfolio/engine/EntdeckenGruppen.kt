@@ -1,10 +1,10 @@
 package app.tryfolio.engine
 
-// [0812, Punkt 17 der Zusatzliste] Entdeckungsgruppen in der leeren Suche: acht eigene Zusammenstellungen bekannter Werte
-// aus dem mitgelieferten Katalog. Es sind Listen zum Stoebern, keine Empfehlung. Die Kuerzel stehen alle in katalog.json (Test).
+// [0812, item 17 of the additional list] Discovery groups in the empty search: eight own compilations of well-known securities
+// from the shipped catalog. They are lists for browsing, not a recommendation. The tickers are all in katalog.json (test).
 object EntdeckenGruppen {
 
-    // schluessel: Teil des Textschluessels ent.<schluessel>
+    // schluessel: part of the text key ent.<schluessel>
     class Gruppe(val schluessel: String, val symbole: List<String>)
 
     val GRUPPEN: List<Gruppe> = listOf(

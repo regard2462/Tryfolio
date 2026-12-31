@@ -46,7 +46,7 @@ _letzter = [0.0]
 
 
 def abruf(url):
-    """Text der Antwort; wartet vor jedem Abruf, bis seit dem letzten mindestens PAUSE Sekunden vergangen sind."""
+    """Text of the response; before each fetch waits until at least PAUSE seconds have passed since the last one."""
     for versuch in range(4):
         warte = _letzter[0] + PAUSE - time.time()
         if warte > 0:
@@ -101,7 +101,7 @@ def entpraefixt(t):
 
 
 def lesen(text, eintrag):
-    """Zerlegt die Volltextdatei in Kopf-, Deckblatt- und Zusammenfassungsdaten und die Aktienpositionen."""
+    """Splits the full-text file into header, cover page and summary data and the stock positions."""
     acc = re.sub(r"\.txt$", "", eintrag["pfad"].rsplit("/", 1)[1])
     kopf = text[:6000]
     m = re.search(r"CONFORMED PERIOD OF REPORT:\s*(\d{8})", kopf)
@@ -149,7 +149,7 @@ def holen(ordner, jahr, quartal):
                 try:
                     fertig.add(json.loads(z)["acc"])
                 except ValueError:
-                    pass  # abgebrochene letzte Zeile
+                    pass  # truncated last line
     offen = [e for e in liste if re.sub(r"\.txt$", "", e["pfad"].rsplit("/", 1)[1]) not in fertig]
     print("Index:", len(liste), "Meldungen, fertig:", len(fertig), "offen:", len(offen), flush=True)
     fehl = os.path.join(ordner, "fehler.log")
@@ -193,7 +193,7 @@ def datum_sec(iso):
 
 
 def zip_schreiben(ordner, ziel):
-    # Je Meldung nur einmal (die letzte Zeile gewinnt, falls sie doppelt steht)
+    # Only once per report (the last row wins if it appears twice)
     saetze = {}
     with open(os.path.join(ordner, "meldungen.jsonl"), encoding="utf-8") as f:
         for z in f:

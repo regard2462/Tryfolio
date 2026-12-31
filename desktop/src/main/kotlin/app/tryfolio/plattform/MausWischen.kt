@@ -20,23 +20,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Gleiten zur naechsten Seite.
+// Glide to the next page.
 private val GLEITEN = tween<Float>(durationMillis = 340, easing = FastOutSlowInEasing)
 
-// Pfeiltasten links und rechts: Sie blaettern in dem Bereich mit Seiten (Reiter, Widgets, Kategorien), ueber
-// dem zuletzt die Maus war; sonst in dem zuletzt erschienenen. Textfelder nehmen die Tasten vorher selbst.
+// Left and right arrow keys: they page through the area with pages (tabs, widgets, categories) that the
+// mouse was last over; otherwise the one that appeared last. Text fields take the keys themselves first.
 object PagerTasten {
     private val sichtbar = ArrayList<Pair<PagerState, CoroutineScope>>()
     private var zuletzt: PagerState? = null
 
-    internal fun anmelden(p: PagerState, scope: CoroutineScope) { sichtbar += p to scope }
-    internal fun abmelden(p: PagerState) {
+    internal fun signIn(p: PagerState, scope: CoroutineScope) { sichtbar += p to scope }
+    internal fun unregister(p: PagerState) {
         sichtbar.removeAll { it.first === p }
         if (zuletzt === p) zuletzt = null
     }
-    internal fun beruehrt(p: PagerState) { zuletzt = p }
+    internal fun touchesFrame(p: PagerState) { zuletzt = p }
 
-    fun blaettern(richtung: Int): Boolean {
+    fun pageByMouse(richtung: Int): Boolean {
         val eintrag = sichtbar.lastOrNull { it.first === zuletzt } ?: sichtbar.lastOrNull() ?: return false
         val p = eintrag.first
         val ziel = (p.currentPage + richtung).coerceIn(0, p.pageCount - 1)
@@ -46,23 +46,23 @@ object PagerTasten {
     }
 }
 
-// Seiten mit gedrueckter Maustaste ziehen wie mit dem Finger, denn Compose scrollt auf dem Desktop nur mit dem
-// Mausrad. Was ein Kind schon genommen hat (etwa das Fadenkreuz im Chart), bleibt beim Kind; erst eine ueberwiegend
-// waagerechte Bewegung gehoert dem Pager. Beim Loslassen gleitet er weiter, wenn ein Viertel des Wegs geschafft
-// ist oder zuegig gezogen wurde.
-fun Modifier.mausWischen(pager: PagerState): Modifier = composed {
+// Drag pages with the mouse button held as with a finger, because on the desktop Compose only scrolls with the
+// mouse wheel. What a child has already taken (such as the crosshair in the chart) stays with the child; only a predominantly
+// horizontal movement belongs to the pager. On release it glides on if a quarter of the way has been covered
+// or the drag was brisk.
+fun Modifier.mouseSwipe(pager: PagerState): Modifier = composed {
     val scope = rememberCoroutineScope()
     val slop = LocalViewConfiguration.current.touchSlop
     DisposableEffect(pager) {
-        PagerTasten.anmelden(pager, scope)
-        onDispose { PagerTasten.abmelden(pager) }
+        PagerTasten.signIn(pager, scope)
+        onDispose { PagerTasten.unregister(pager) }
     }
     pointerInput(pager) {
-        // Wo die Maus ist, dort blaettern die Pfeiltasten
+        // Where the mouse is, the arrow keys page
         awaitPointerEventScope {
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
-                if (e.type == PointerEventType.Enter || e.type == PointerEventType.Move) PagerTasten.beruehrt(pager)
+                if (e.type == PointerEventType.Enter || e.type == PointerEventType.Move) PagerTasten.touchesFrame(pager)
             }
         }
     }.pointerInput(pager) {

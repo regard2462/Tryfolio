@@ -11,21 +11,21 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 
-// [Globus Gesten 0.73] Flaechen, auf denen ein Wisch nach unten die eigene Seite nie schliesst (Globus, gezoomte
-// Heatmap): Ziehen dort bewegt nur den Inhalt. Eine Flaeche gehoert zu der Seite im Seitenstapel, auf der sie liegt,
-// und gilt nur fuer deren Wisch. Seiten, die darueber liegen, lassen sich dort wie ueberall wegwischen.
+// [Globus Gesten 0.73] Areas on which a downward swipe never closes its own page (globe, zoomed
+// heatmap): dragging there only moves the content. An area belongs to the page in the page stack on which it lies,
+// and only applies to that page's swipe. Pages lying above can be swiped away there as everywhere.
 internal object WischSperre {
     class Flaeche internal constructor(val seite: Any?, val aktiv: () -> Boolean, val rechteck: () -> Rect?)
 
     private val flaechen = ArrayList<Flaeche>()
 
-    fun anmelden(seite: Any?, aktiv: () -> Boolean, rechteck: () -> Rect?): Flaeche =
+    fun signIn(seite: Any?, aktiv: () -> Boolean, rechteck: () -> Rect?): Flaeche =
         Flaeche(seite, aktiv, rechteck).also { flaechen += it }
 
-    fun abmelden(f: Flaeche) { flaechen.remove(f) }
+    fun unregister(f: Flaeche) { flaechen.remove(f) }
 
-    // pos in Fensterkoordinaten, seite: die Seite, deren Wisch gerade geprueft wird
-    fun enthaelt(pos: Offset, seite: Any?): Boolean {
+    // pos in window coordinates, seite: the page whose swipe is currently being checked
+    fun containsAny(pos: Offset, seite: Any?): Boolean {
         for (f in flaechen) {
             if (f.seite !== seite || !f.aktiv()) continue
             val r = f.rechteck() ?: continue
@@ -35,18 +35,18 @@ internal object WischSperre {
     }
 }
 
-// aktiv: ob die Sperre gerade gilt (Heatmap: nur hineingezoomt). Die Seite kommt aus LocalSeite.
+// aktiv: whether the lock currently applies (heatmap: only when zoomed in). The page comes from LocalSeite.
 @Composable
-internal fun Modifier.wischSperre(aktiv: () -> Boolean = { true }): Modifier {
+internal fun Modifier.swipeLock(aktiv: () -> Boolean = { true }): Modifier {
     val seite = LocalSeite.current
     val lage = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val jetzt by rememberUpdatedState(aktiv)
     DisposableEffect(lage, seite) {
-        val f = WischSperre.anmelden(seite, { jetzt() }) {
+        val f = WischSperre.signIn(seite, { jetzt() }) {
             val c = lage[0]?.takeIf { it.isAttached }
             c?.let { Rect(it.localToWindow(Offset.Zero), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
         }
-        onDispose { WischSperre.abmelden(f) }
+        onDispose { WischSperre.unregister(f) }
     }
     return this.onGloballyPositioned { lage[0] = it }
 }

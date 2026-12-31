@@ -49,7 +49,7 @@ ABRUF_MUSTER = re.compile(r"Abrufe[^0-9\n]{0,40}?(\d+)", re.I)
 PLATZHALTER = ("{python}", "{zwischen}", "{stand}", "{gradlew}")
 
 
-# ------------------------------------------------------------------ Dateien und Stand
+# ------------------------------------------------------------------ Files and data date
 
 def lesen(pfad):
     with open(pfad, "rb") as f:
@@ -69,7 +69,7 @@ def asset_pfad(wurzel, name):
 
 
 def stand_aus_inhalt(b):
-    """Datum der Daten aus dem obersten Feld stand (wie manifest.py), sonst leer."""
+    """Date of the data from the top-level field stand (as manifest.py), otherwise empty."""
     try:
         o = json.loads(b.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
@@ -83,7 +83,7 @@ def stand_aus_inhalt(b):
 
 
 def eintraege(b):
-    """Zahl der Eintraege einer Datei: Summe der Laengen aller Listen und Objekte auf oberster Ebene; 1 ohne solche."""
+    """Number of entries of a file: sum of the lengths of all lists and objects at the top level; 1 without any."""
     try:
         o = json.loads(b.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
@@ -95,7 +95,7 @@ def eintraege(b):
 
 
 def stand_der_datei(wurzel, name):
-    """Stand der Datei: Manifest (daten/manifest.json), sonst das Feld stand in der Datei, sonst leer."""
+    """Data date of the file: manifest (daten/manifest.json), otherwise the field stand in the file, otherwise empty."""
     try:
         m = json_laden(os.path.join(wurzel, "daten", "manifest.json"))
         s = m.get("dateien", {}).get(name, {}).get("stand", "")
@@ -120,7 +120,7 @@ def tage_seit(stand, heute):
 # ------------------------------------------------------------------ Plan
 
 def alle_stufen(erz):
-    """Stufen des Buendels und die ausserhalb des Buendels (sec.json), nach Rang und Reihenfolge."""
+    """Stages of the bundle and those outside the bundle (sec.json), by rank and order."""
     stufen = []
     for i, s in enumerate(list(erz.get("stufen", [])) + list(erz.get("ausserhalb_des_buendels", []))):
         stufen.append((s.get("rang", 10), i, s))
@@ -129,7 +129,7 @@ def alle_stufen(erz):
 
 
 def validiere(erz, dateien_json):
-    """Fehlerliste: jede Datei aus dateien.json genau einmal, Kennungen eindeutig, nur bekannte Platzhalter."""
+    """Error list: every file from dateien.json exactly once, identifiers unique, only known placeholders."""
     fehler = []
     kennungen = set()
     zaehler = {}
@@ -159,7 +159,7 @@ def validiere(erz, dateien_json):
 
 
 def faelligkeit(stufe, wurzel, heute):
-    """(faellig: True/False/None, Text). None: kein fester Turnus."""
+    """(due: True/False/None, text). None: no fixed cycle."""
     turnus = stufe.get("turnus_tage", 0)
     staende = [stand_der_datei(wurzel, d) for d in stufe.get("dateien", [])]
     staende = [s for s in staende if s]
@@ -184,7 +184,7 @@ def ohne_erzeuger(stufe):
     return ""
 
 
-# ------------------------------------------------------------------ Ausfuehrung
+# ------------------------------------------------------------------ Execution
 
 class Lauf:
     def __init__(self, opt):
@@ -214,7 +214,7 @@ class Lauf:
         return [stufe["befehl"]] + list(folge)
 
     def ausfuehren(self, befehl, stufe):
-        """(Code, Ausgabe). Ausgabe nie mit Kennung: die Umgebung wird nur durchgereicht, nie gedruckt."""
+        """(code, output). Output never with identifier: the environment is only passed through, never printed."""
         args = [self.ersetzen(a, stufe) for a in befehl]
         try:
             p = subprocess.run(args, cwd=self.wurzel, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=self.opt["zeitgrenze"],
@@ -234,7 +234,7 @@ class Lauf:
             self.unbekannt_abrufe.append(stufe["kennung"])
 
     def pruefen_dateien(self, stufe, vorher):
-        """Fehlertext oder None. vorher: Name -> Bytes (None, wenn die Datei fehlte)."""
+        """Error text or None. vorher: name -> bytes (None if the file was missing)."""
         for name in stufe.get("dateien", []):
             pfad = asset_pfad(self.wurzel, name)
             if not os.path.exists(pfad):
@@ -352,7 +352,7 @@ class Lauf:
             self.erneuert.append(("commit", "%d Pfade eingecheckt" % len(pfade)))
 
 
-# ------------------------------------------------------------------ Bericht
+# ------------------------------------------------------------------ Report
 
 def bericht(lauf, trocken):
     z = []
@@ -382,7 +382,7 @@ def bericht(lauf, trocken):
     return "\n".join(z)
 
 
-# ------------------------------------------------------------------ Aufruf
+# ------------------------------------------------------------------ Invocation
 
 def optionen(argv):
     opt = {"wurzel": WURZEL_STANDARD, "erzeuger": "", "zwischen": "", "python": sys.executable, "heute": datetime.date.today(),

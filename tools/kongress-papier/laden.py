@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Laedt die PDFs der Papiermeldungen vom House Clerk (nacheinander, kurze Pausen).
-Vorhandene Dateien werden nicht erneut geladen.
-Aufruf: python -I laden.py <meldungen.json> <pdf-ordner>"""
+"""Downloads the PDFs of the paper filings from the House Clerk (one after the other, short pauses).
+Existing files are not downloaded again.
+Invocation: python -I laden.py <meldungen.json> <pdf-ordner>"""
 import json
 import os
 import sys

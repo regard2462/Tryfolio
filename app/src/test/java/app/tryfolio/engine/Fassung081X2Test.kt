@@ -10,12 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Korrekturrunde 17, Umsetzer X: zweiter Leserbericht zu den Exporten (Aktie, ETF, Krypto, CSV, JSON).
+// correction round 17, implementer X: second reader report on the exports (stock, ETF, crypto, CSV, JSON).
 class Fassung081X2Test {
 
-    private fun texte(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
+    private fun textsOf(s: ExportSeite) = s.befehle.filterIsInstance<SeitenText>().map { it.text }
 
-    private fun jahre(): List<Qualitaet.Jahr> = (2022..2025).mapIndexed { i, y ->
+    private fun yearsOf(): List<Qualitaet.Jahr> = (2022..2025).mapIndexed { i, y ->
         Qualitaet.Jahr(
             ende = "$y-12-31", waehrung = "USD", umsatz = 300e9 + i * 30e9, nettogewinn = 80e9 + i * 8e9, bilanzsumme = 350e9, verbindlichkeiten = 280e9,
             cashflow = 100e9, freierCashflow = 90e9, bruttogewinn = 150e9, umlaufvermoegen = 140e9, kurzfristSchulden = 120e9, langfristSchulden = 100e9, aktien = 15e9,
@@ -25,8 +25,8 @@ class Fassung081X2Test {
     private val BESCHREIBUNG = "Das Unternehmen entwickelt, fertigt und verkauft Smartphones, Computer, Tablets und Zubehör und bietet dazu Software und Dienste an. " +
         "Die Produkte werden über eigene Läden, Online-Shops und Händler verkauft. Die Firma sitzt in Kalifornien und beschäftigt weltweit viele Menschen. "
 
-    // Fixture nach dem Muster des Leserberichts (Apple): Kurs ueber allen acht Modellwerten, Waage mit Punkten, viele Kapitel
-    internal fun apfel(beschreibungen: Int = 3): ExportDaten {
+    // fixture after the pattern of the reader report (Apple): price above all eight model values, scale with points, many chapters
+    internal fun appleExportData(beschreibungen: Int = 3): ExportDaten {
         val modelle = listOf(
             "Ertragswert ohne Wachstum" to 100.69, "Peter Lynch (PEGY)" to 120.0, "DCF" to 240.09, "Graham-Zahl" to 250.0, "Dividendenmodell (Gordon)" to 260.0,
             "Residualeinkommen" to 280.0, "KGV gegen Branche" to 307.38, "KGV gegen eigene Historie" to 320.81,
@@ -38,13 +38,13 @@ class Fassung081X2Test {
             kurve = List(250) { 250.0 + it * 0.4 } + kurs, kurveZeit = List(251) { 1_760_000_000_000L + it * 86_400_000L }, kurveVon = "18.11.2025", kurveBis = "18.11.2026",
             sektor = "Technologie", branche = "Unterhaltungselektronik", land = "Vereinigte Staaten", mitarbeiter = 166000,
             beschreibung = BESCHREIBUNG.repeat(beschreibungen), beschreibungWikipedia = true,
-            jahre = jahre(), jahreWaehrung = "USD",
+            jahre = yearsOf(), jahreWaehrung = "USD",
             piotroski = Qualitaet.Piotroski("2025", "2024", Qualitaet.Punkt.entries.mapIndexed { i, p -> Qualitaet.Pruefung(p, i % 3 != 0) }),
             altman = Qualitaet.Altman(13.04, Qualitaet.Zone.SICHER, 1.0, 1.0, 1.0, 1.0, 1.0),
             multiplikatoren = ExportDaten.Multiplikatoren(
                 kgv = 39.2, kgvErwartet = 33.0, kbv = 55.0, kuv = 10.0, evEbitda = 28.0, boersenwert = 5.12e12, unternehmenswert = 5.2e12, gewinnJeAktie = 9.01, brancheKgv = 19.8,
             ),
-            modelle = modelle.map { (n, v) -> ExportDaten.ModellZeile(n, ExportFormat.preis(v, true) + " USD", "Gewinn je Aktie 9,01 USD", ExportFormat.prozentKlug((v - kurs) / v * 100.0, true, true), v) },
+            modelle = modelle.map { (n, v) -> ExportDaten.ModellZeile(n, ExportFormat.priceFor(v, true) + " USD", "Gewinn je Aktie 9,01 USD", ExportFormat.smartPercent((v - kurs) / v * 100.0, true, true), v) },
             urteil = ExportDaten.Urteil(
                 "Halten", 268.7, -0.316, "Kurs über allen Modellwerten", "Methode", "173,46 bis 308,35 USD", "USD", Bewertungsmodelle.Einstufung.HALTEN,
                 herleitung = listOf("Grundschwellen: Kaufen ab +25 %, Verkaufen unter -25 %.", "Die Waage +45 senkt beide Schwellen um 6,9 Punkte."),
@@ -85,11 +85,11 @@ class Fassung081X2Test {
         return d
     }
 
-    // Fixture nach dem Muster des Leserberichts (Volkswagen): zwei Modelle, Buchwert und Branchen-KGV unplausibel
+    // fixture after the pattern of the reader report (Volkswagen): two models, book value and industry P/E implausible
     private fun vw(): ExportDaten = ExportDaten(
         symbol = "VOW3.DE", name = "Volkswagen Vz.", waehrung = "EUR", kurs = 65.16, stand = "19.11.2026 01:41 (UTC+1)", kursStand = "Kurs von 18.11.2026 17:35 (UTC+1), XETRA",
         kurve = List(250) { 70.0 - it * 0.02 } + 65.16, kurveVon = "18.11.2025", kurveBis = "18.11.2026",
-        jahre = jahre(), jahreWaehrung = "EUR",
+        jahre = yearsOf(), jahreWaehrung = "EUR",
         multiplikatoren = ExportDaten.Multiplikatoren(kgv = 30.9, kbv = 0.2, evEbitda = 9.0, boersenwert = 32.7e9, gewinnJeAktie = 2.11, brancheKgv = 16.3),
         modelle = listOf(ExportDaten.ModellZeile("DCF", "216,02 EUR", "Gewinn je Aktie 2,11 EUR", "+70 %", 216.02), ExportDaten.ModellZeile("Graham-Zahl", "251,89 EUR", "Buchwert je Aktie 984,72 EUR", "+74 %", 251.89)),
         urteil = ExportDaten.Urteil(
@@ -100,108 +100,108 @@ class Fassung081X2Test {
         dividende = DividendenUeberblick.Werte(8.1, 5.26, null, 249.0, null, null, listOf(2022 to 26.6, 2023 to 3.96, 2024 to 9.06), 0, null, null),
     ).also { it.quellen = listOf("Yahoo Finance" to "Daten des Anbieters") }
 
-    // ---------------------------------------------------------------- Regeln der Einstufung
+    // ---------------------------------------------------------------- rules of the rating
 
-    @Test fun zweiModelleTragenKeinUrteil() {
-        assertFalse(Runde17x.tragfaehig(2))
-        // [0.90, dritte Runde] auch drei Modelle tragen kein Urteil: Mindestzahl vier
-        assertFalse(Runde17x.tragfaehig(3))
-        assertTrue(Runde17x.tragfaehig(4))
-        val k = texte(ExportBericht.kurzuebersicht(vw(), true).first())
+    @Test fun twoModelsCarryNoVerdict() {
+        assertFalse(Runde17x.isVerdictViable(2))
+        // [0.90, third round] even three models carry no verdict: minimum number four
+        assertFalse(Runde17x.isVerdictViable(3))
+        assertTrue(Runde17x.isVerdictViable(4))
+        val k = textsOf(ExportBericht.shortOverview(vw(), true).first())
         assertTrue(k.any { it.startsWith("Keine Einstufung: nur 2 Modelle") })
         assertFalse(k.contains("Kaufen"))
         assertFalse(k.contains("Unterbewertet"))
     }
 
-    @Test fun unplausibleEingabenDerModelleFallenWeg() {
-        // Volkswagen: 984,72 je Aktie mal 502 Mio. Aktien (Boersenwert durch Kurs) gegen 206 Mrd. EUR Eigenkapital
-        assertFalse(Runde17x.buchwertOk(984.72, 32.72e9 / 65.16, 206e9))
-        assertTrue(Runde17x.buchwertOk(410.0, 32.72e9 / 65.16, 206e9))
-        assertTrue(Runde17x.buchwertOk(5.0, null, 74e9))
-        assertNull(Runde17x.brancheKgvOk(119.6))
-        assertNull(Runde17x.brancheKgvOk(2.0))
-        assertEquals(34.3, Runde17x.brancheKgvOk(34.3)!!, 1e-9)
-        assertEquals(206e9, Runde17x.eigenkapital(listOf(Qualitaet.Jahr("2025-12-31", bilanzsumme = 644.47e9, verbindlichkeiten = 438.47e9)))!!, 1e6)
+    @Test fun implausibleModelInputsAreDropped() {
+        // Volkswagen: 984.72 per share times 502 million shares (market cap divided by price) against 206 billion EUR equity
+        assertFalse(Runde17x.isBookValuePlausible(984.72, 32.72e9 / 65.16, 206e9))
+        assertTrue(Runde17x.isBookValuePlausible(410.0, 32.72e9 / 65.16, 206e9))
+        assertTrue(Runde17x.isBookValuePlausible(5.0, null, 74e9))
+        assertNull(Runde17x.validSectorPe(119.6))
+        assertNull(Runde17x.validSectorPe(2.0))
+        assertEquals(34.3, Runde17x.validSectorPe(34.3)!!, 1e-9)
+        assertEquals(206e9, Runde17x.equityOf(listOf(Qualitaet.Jahr("2025-12-31", bilanzsumme = 644.47e9, verbindlichkeiten = 438.47e9)))!!, 1e6)
     }
 
-    @Test fun kursUeberAllenWertenUndStreuung() {
-        assertEquals(1, Runde17x.lage(353.6, listOf(100.0, 320.0)))
-        assertEquals(-1, Runde17x.lage(50.0, listOf(100.0, 320.0)))
-        assertEquals(0, Runde17x.lage(200.0, listOf(100.0, 320.0)))
-        assertNull(Runde17x.lage(null, listOf(100.0)))
-        assertEquals(3.2, Runde17x.streuung(listOf(100.0, 320.0))!!, 1e-9)
-        val k = texte(ExportBericht.kurzuebersicht(apfel(), true).first())
+    @Test fun priceAboveAllValuesAndDispersion() {
+        assertEquals(1, Runde17x.situationOf(353.6, listOf(100.0, 320.0)))
+        assertEquals(-1, Runde17x.situationOf(50.0, listOf(100.0, 320.0)))
+        assertEquals(0, Runde17x.situationOf(200.0, listOf(100.0, 320.0)))
+        assertNull(Runde17x.situationOf(null, listOf(100.0)))
+        assertEquals(3.2, Runde17x.dispersionOf(listOf(100.0, 320.0))!!, 1e-9)
+        val k = textsOf(ExportBericht.shortOverview(appleExportData(), true).first())
         assertTrue(k.contains("Kurs über allen Modellwerten"))
         assertTrue(k.any { it.startsWith("Die Modelle sind uneinig") })
     }
 
-    @Test fun margeMitEinerNachkommastelleUndEinerRundung() {
-        assertEquals("-31,6 %", ExportFormat.anteilKlug(-0.316, true, true))
-        assertEquals("+25 %", ExportFormat.prozentKlug(25.0, true, true))
-        assertEquals("-31.9%", ExportFormat.prozentKlug(-31.9, false, true))
+    @Test fun marginWithOneDecimalAndOneRounding() {
+        assertEquals("-31,6 %", ExportFormat.smartShare(-0.316, true, true))
+        assertEquals("+25 %", ExportFormat.smartPercent(25.0, true, true))
+        assertEquals("-31.9%", ExportFormat.smartPercent(-31.9, false, true))
     }
 
-    // ---------------------------------------------------------------- Waage
+    // ---------------------------------------------------------------- Balance (Waage)
 
-    @Test fun waageZeigtPunkteMitGewichtUndSumme() {
-        val alle = ExportBericht.bericht(apfel(), true).flatMap { texte(it) }
+    @Test fun balanceShowsPointsWithWeightAndSum() {
+        val alle = ExportBericht.reportOf(appleExportData(), true).flatMap { textsOf(it) }
         assertTrue(alle.contains(ExportTexte.text(true, "waage.titel")))
         assertTrue(alle.contains("Das Umsatzwachstum liegt bei 10 % pro Jahr"))
-        // dafuer 1,5 + 1,0 + 1,5 = 4,0; dagegen 0,5 + 1,0 = 1,5; (4 minus 1,5) durch 5,5 = +45
+        // in favor 1.5 + 1.0 + 1.5 = 4.0; against 0.5 + 1.0 = 1.5; (4 minus 1.5) divided by 5.5 = +45
         assertTrue(alle.contains("Summe dafür") && alle.contains("4,0"))
         assertTrue(alle.any { it.startsWith("Waage = (4,0 minus 1,5) geteilt durch (4,0 plus 1,5) = +45, aus 5 Punkten") })
-        assertEquals(45, Runde17x.waageWert(4.0, 1.5))
+        assertEquals(45, Runde17x.scaleValue(4.0, 1.5))
     }
 
-    // ---------------------------------------------------------------- Zahlen aus einer Quelle, Datum
+    // ---------------------------------------------------------------- numbers from one source, date
 
-    @Test fun datumOhneUhrzeit() {
-        assertEquals("18 Nov 2026", ExportBericht.datumTeil("18 Nov 2026 19:14 (UTC+1)"))
-        assertEquals("18.11.2026", ExportBericht.datumTeil("18.11.2026 19:14 (UTC+1)"))
+    @Test fun dateWithoutTime() {
+        assertEquals("18 Nov 2026", ExportBericht.datePart("18 Nov 2026 19:14 (UTC+1)"))
+        assertEquals("18.11.2026", ExportBericht.datePart("18.11.2026 19:14 (UTC+1)"))
     }
 
-    @Test fun abweichendeKennzahlImKapitelBekommtEinenHinweis() {
-        val d = apfel()
+    @Test fun deviatingMetricInChapterGetsANote() {
+        val d = appleExportData()
         val mit = ExportDaten(
             symbol = d.symbol, name = d.name, waehrung = "USD", kurs = 353.6, stand = d.stand, kurve = d.kurve, multiplikatoren = d.multiplikatoren,
             historie = listOf(ExportDaten.Historie("EV_EBITDA", List(8) { 3.0 + it * 0.1 }, 3.4, 3.1, "2023", "2026", kapitelWert = 9.0)),
         )
         mit.quellen = d.quellen
-        val t = ExportBericht.bericht(mit, true).flatMap { texte(it) }
+        val t = ExportBericht.reportOf(mit, true).flatMap { textsOf(it) }
         assertTrue(t.any { it.startsWith("EV/EBITDA: Das Kapitel Bewertung nennt 9,0×") })
     }
 
-    @Test fun kennzahlenOhneWertStehenMitHinweis() {
+    @Test fun metricsWithoutValueShowANote() {
         val d = ExportDaten(
             symbol = "ML.PA", name = "Michelin", waehrung = "EUR", kurs = 32.22, stand = "19.11.2026 01:41 (UTC+1)", kurve = List(60) { 30.0 + it * 0.04 },
             multiplikatoren = ExportDaten.Multiplikatoren(kgv = 14.3),
         )
         d.quellen = listOf("Yahoo Finance" to "Daten")
-        val t = texte(ExportBericht.kurzuebersicht(d, true).first())
+        val t = textsOf(ExportBericht.shortOverview(d, true).first())
         assertTrue(t.any { it.startsWith("Nicht verfügbar: KGV erwartet, KBV, KUV, EV/EBITDA") })
     }
 
-    // ---------------------------------------------------------------- Layout
+    // ---------------------------------------------------------------- layout
 
-    private fun letzteInhaltszeile(s: ExportSeite): SeitenText? =
+    private fun lastContentLine(s: ExportSeite): SeitenText? =
         s.befehle.filterIsInstance<SeitenText>().filter { it.y < ExportBericht.HOEHE - 52f }.maxByOrNull { it.y }
 
-    @Test fun keineUeberschriftAllein() {
+    @Test fun noOrphanHeading() {
         for (de in listOf(true, false)) {
             for (n in 0..30 step 2) {
-                val seiten = ExportBericht.bericht(apfel(n), de)
+                val seiten = ExportBericht.reportOf(appleExportData(n), de)
                 seiten.drop(1).forEachIndexed { i, s ->
-                    val z = letzteInhaltszeile(s) ?: return@forEachIndexed
-                    // Ueberschriften: Kapitel 14 pt fett, Unterkapitel 9,5 pt fett
+                    val z = lastContentLine(s) ?: return@forEachIndexed
+                    // headings: chapter 14 pt bold, subchapter 9.5 pt bold
                     assertFalse("Seite ${i + 2}, $n Beschreibungen, de=$de: Ueberschrift am Seitenende: ${z.text}", z.fett && (z.groesse == 14f || z.groesse == 9.5f))
                 }
             }
         }
     }
 
-    @Test fun verzeichnisNenntDieSeiteMitDemInhalt() {
+    @Test fun contentsNamesThePageWithContent() {
         for (n in listOf(0, 6, 12, 18, 24)) {
-            val seiten = ExportBericht.bericht(apfel(n), true)
+            val seiten = ExportBericht.reportOf(appleExportData(n), true)
             val zwei = seiten[1].befehle.filterIsInstance<SeitenText>()
             val inhaltY = zwei.first { it.text == ExportTexte.text(true, "kap.inhalt") }.y
             val rechts = zwei.filter { it.aus == SeitenAusrichtung.RECHTS && it.fett && it.groesse == 8.6f && it.y > inhaltY && it.text.toIntOrNull() != null }.sortedBy { it.y }
@@ -210,27 +210,27 @@ class Fassung081X2Test {
             val links = reihe.map { r -> zwei.first { it.aus == SeitenAusrichtung.LINKS && kotlin.math.abs(it.y - r.y) < 0.02f && it.groesse == 8.6f }.text }
             links.zip(reihe).drop(1).forEach { (titel, r) ->
                 val s = seiten[r.text.toInt() - 1]
-                // die Ueberschrift steht auf der genannten Seite und nicht ganz unten (dann folgt der Inhalt auf der naechsten)
+                // the heading is on the named page and not at the very bottom (otherwise the content follows on the next)
                 val kopf = s.befehle.filterIsInstance<SeitenText>().first { it.text == titel && it.groesse == 14f }
                 assertTrue("$titel steht auf Seite ${r.text} zu weit unten", kopf.y < ExportBericht.HOEHE - 140f)
             }
         }
     }
 
-    @Test fun modelleKastenWiederholtDieKurzfassungNicht() {
-        val seiten = ExportBericht.bericht(apfel(), true)
-        val ab2 = seiten.drop(1).flatMap { texte(it) }
-        // Seite 1 zeigt den Kasten mit Spanne und Kursziel, ab Seite 2 steht die Zahlen nicht noch einmal
-        assertTrue(texte(seiten[0]).contains(ExportTexte.text(true, "urteil.kursziel")))
+    @Test fun modelBoxDoesNotRepeatSummary() {
+        val seiten = ExportBericht.reportOf(appleExportData(), true)
+        val ab2 = seiten.drop(1).flatMap { textsOf(it) }
+        // page 1 shows the box with range and price target, from page 2 the numbers do not appear again
+        assertTrue(textsOf(seiten[0]).contains(ExportTexte.text(true, "urteil.kursziel")))
         assertFalse(ab2.contains(ExportTexte.text(true, "urteil.kursziel")))
         assertFalse(ab2.contains(ExportTexte.text(true, "urteil.alle", listOf("8"))))
-        // die Tabelle der Modelle traegt eine Ueberschrift fuer die Marge und die Formel dazu
+        // the table of the models carries a heading for the margin and its formula
         assertTrue(ab2.contains(ExportTexte.text(true, "modelle.wert")))
         assertTrue(ab2.any { it.startsWith("Marge je Modell = (Modellwert minus Kurs) geteilt durch Modellwert") })
     }
 
-    @Test fun glossarNenntDieBegriffeDerModelle() {
-        val alle = ExportBericht.bericht(apfel().let { d ->
+    @Test fun glossaryNamesModelTerms() {
+        val alle = ExportBericht.reportOf(appleExportData().let { d ->
             ExportDaten(
                 symbol = d.symbol, name = d.name, waehrung = "USD", kurs = 353.6, stand = d.stand, kurve = d.kurve, multiplikatoren = d.multiplikatoren, altman = d.altman,
                 modelle = listOf(
@@ -238,104 +238,104 @@ class Fassung081X2Test {
                     ExportDaten.ModellZeile("Peter Lynch (PEGY)", "1 USD", "", "", 1.0), ExportDaten.ModellZeile("EV/EBIT gegen eigene Historie", "1 USD", "", "", 1.0),
                 ),
             ).also { it.quellen = d.quellen }
-        }, true).flatMap { texte(it) }
+        }, true).flatMap { textsOf(it) }
         for (k in listOf("Diskontsatz:", "Dauerwachstum:", "Ertragswert ohne Wachstum:", "PEGY:", "EV/EBIT:")) assertTrue(k, alle.any { it.startsWith(k) })
         assertTrue(alle.any { it.startsWith("Altman Z-Score") && it.contains("2,99") && it.contains("1,81") })
     }
 
-    // ---------------------------------------------------------------- Nachrichten, Insider, Halter, Namen
+    // ---------------------------------------------------------------- news, insiders, holders, names
 
     private fun m(titel: String, tageZurueck: Int = 3) = ExportHilfen.Meldung(titel, "Quelle", 1_800_000_000_000L - tageZurueck * 86_400_000L)
 
-    @Test fun nachrichtenOhneRestaurantfuehrerBeiMichelin() {
+    @Test fun michelinNewsWithoutRestaurantGuide() {
         val liste = listOf(
             m("Kulinarik im Stanglwirt: 14 Michelin-Sterne"), m("MICHELIN Key Hotels 2026 ausgezeichnet"), m("Nach dem Michelin-Stern: Porte Neuf in Detmold"),
             m("Michelin kündigt neue Reifenwerke in Indien an"), m("Michelin hebt Prognose für den Umsatz an"),
         )
-        val a = ExportHilfen.nachrichten(liste, "Michelin", "ML.PA", 1_800_000_000_000L + 86_400_000L, branche = "Auto Parts")
+        val a = ExportHilfen.messagesFor(liste, "Michelin", "ML.PA", 1_800_000_000_000L + 86_400_000L, branche = "Auto Parts")
         assertEquals(listOf("Michelin kündigt neue Reifenwerke in Indien an", "Michelin hebt Prognose für den Umsatz an").sorted(), a.behalten.map { it.titel }.sorted())
-        // Ein Restaurantbetreiber behaelt solche Meldungen
-        val r = ExportHilfen.nachrichten(listOf(m("Neue Michelin-Sterne fuer das Haus")), "Michelin Gastro Holding", "MGH", 1_800_000_000_000L + 86_400_000L, branche = "Restaurants")
+        // a restaurant operator keeps such news
+        val r = ExportHilfen.messagesFor(listOf(m("Neue Michelin-Sterne fuer das Haus")), "Michelin Gastro Holding", "MGH", 1_800_000_000_000L + 86_400_000L, branche = "Restaurants")
         assertEquals(1, r.behalten.size)
     }
 
-    @Test fun insiderMeldungInNachrichtenErkannt() {
-        assertTrue(Runde17x.nenntInsiderGeschaeft("Insider kauft für 1,1 Mio. US-Dollar weitere Aktien von Hallador Energy"))
-        assertTrue(Runde17x.nenntInsiderGeschaeft("Director buys 50,000 shares"))
-        assertFalse(Runde17x.nenntInsiderGeschaeft("Hallador meldet Quartalszahlen"))
+    @Test fun insiderFilingDetectedInNews() {
+        assertTrue(Runde17x.mentionsInsiderTrade("Insider kauft für 1,1 Mio. US-Dollar weitere Aktien von Hallador Energy"))
+        assertTrue(Runde17x.mentionsInsiderTrade("Director buys 50,000 shares"))
+        assertFalse(Runde17x.mentionsInsiderTrade("Hallador meldet Quartalszahlen"))
     }
 
-    @Test fun haltergruppenMitGleichemAnteilWerdenEine() {
-        val g = Runde17x.halterGruppen(listOf(Triple("Kiesling, A.", 53.4, "2025-04-07"), Triple("Kiesling, B.", 53.4, "2025-04-07"), Triple("Piech, C.", 53.4, "2025-04-07"), Triple("Land Niedersachsen", 20.0, "2025-04-07")))
+    @Test fun holderGroupsWithEqualStakeAreMerged() {
+        val g = Runde17x.holderGroups(listOf(Triple("Kiesling, A.", 53.4, "2025-04-07"), Triple("Kiesling, B.", 53.4, "2025-04-07"), Triple("Piech, C.", 53.4, "2025-04-07"), Triple("Land Niedersachsen", 20.0, "2025-04-07")))
         assertEquals(2, g.size)
         assertEquals(3, g[0].anzahl)
         assertEquals(1, g[1].anzahl)
     }
 
-    @Test fun positionenAlphabetZusammen() {
-        assertEquals("Alphabet", Runde17x.firmenKurzname("Alphabet Inc Class A"))
-        assertEquals("Eli Lilly", Runde17x.firmenKurzname("Eli Lilly and Co"))
-        assertEquals("Apple", Runde17x.firmenKurzname("Apple Inc"))
-        val z = Runde17x.positionenZusammen(listOf("Apple Inc" to 0.056, "Alphabet Inc Class A" to 0.018, "Alphabet Inc Class C" to 0.014, "Microsoft Corp" to 0.045))
+    @Test fun alphabetPositionsCombined() {
+        assertEquals("Alphabet", Runde17x.companyShortName("Alphabet Inc Class A"))
+        assertEquals("Eli Lilly", Runde17x.companyShortName("Eli Lilly and Co"))
+        assertEquals("Apple", Runde17x.companyShortName("Apple Inc"))
+        val z = Runde17x.mergePositions(listOf("Apple Inc" to 0.056, "Alphabet Inc Class A" to 0.018, "Alphabet Inc Class C" to 0.014, "Microsoft Corp" to 0.045))
         assertEquals(listOf("Apple", "Microsoft", "Alphabet"), z.map { it.first })
         assertEquals(0.032, z.last().second, 1e-9)
     }
 
-    @Test fun luckenNennenTeilluckenMitGrund() {
-        val d = apfel()
-        val t = ExportBericht.bericht(d, true).flatMap { texte(it) }
+    @Test fun gapsNamePartialGapsWithReason() {
+        val d = appleExportData()
+        val t = ExportBericht.reportOf(d, true).flatMap { textsOf(it) }
         assertTrue(t.contains(ExportTexte.text(true, "kap.luecken")))
         assertTrue(t.any { it.contains("Leitung: Die Quellen nennen keine Personen") })
     }
 
-    // ---------------------------------------------------------------- Texte
+    // ---------------------------------------------------------------- Texts
 
-    @Test fun neueTexteInBeidenSprachenGleichUndOhneGedankenstrich() {
-        assertEquals(Runde17xTexte.schluessel(true), Runde17xTexte.schluessel(false))
-        for (de in listOf(true, false)) for ((k, v) in Runde17xTexte.alle(de)) {
+    @Test fun newTextsMatchBothLanguagesWithoutDash() {
+        assertEquals(Runde17xTexte.keyOf(true), Runde17xTexte.keyOf(false))
+        for (de in listOf(true, false)) for ((k, v) in Runde17xTexte.allOf(de)) {
             assertFalse("$k enthaelt einen Gedankenstrich", v.contains('—') || v.contains(" – "))
             assertTrue("$k leer", v.isNotBlank())
-            assertEquals("Platzhalter $k", (0..4).filter { Runde17xTexte.alle(true)[k]!!.contains("{$it}") }, (0..4).filter { Runde17xTexte.alle(false)[k]!!.contains("{$it}") })
+            assertEquals("Platzhalter $k", (0..4).filter { Runde17xTexte.allOf(true)[k]!!.contains("{$it}") }, (0..4).filter { Runde17xTexte.allOf(false)[k]!!.contains("{$it}") })
         }
-        // ExportTexte.text faellt auf die neue Datei zurueck
+        // ExportTexte.text falls back to the new file
         assertEquals("Kurs über allen Modellwerten", ExportTexte.text(true, "urteil.ueberAlle"))
         assertEquals("Price above all model values", ExportTexte.text(false, "urteil.ueberAlle"))
     }
 
     // ---------------------------------------------------------------- CSV
 
-    @Test fun csvFehlendeWerteSindLeerUndAusreisserAuch() {
+    @Test fun csvMissingValuesAndOutliersAreEmpty() {
         fun daten(sym: String, kgv: Double?, erw: Double?, div: Double?) = Aktienfinder.Ergebnis(
             Aktienfinder.Daten(sym, sym, "US", "Software", kgv = kgv, kgvErwartet = erw, dividende = div, boersenwert = 1e9, mitDetails = true),
             50.0, emptyMap(), Aktienfinder.Einordnung.FAIR, emptyList(), 1.0, emptyMap(),
         )
         val jetzt = 1_800_000_000_000L
-        // Dividende fehlt: leer (die Suche zaehlt sie als 0); eine echte 0 bleibt
-        assertNull(FinderExport.wert(daten("A", 15.0, 12.0, null).daten, Feld.DIVIDENDE, jetzt))
-        assertEquals(0.0, FinderExport.wert(daten("B", 15.0, 12.0, 0.0).daten, Feld.DIVIDENDE, jetzt)!!, 1e-9)
-        // KGV unter 1 (0,09), erwartetes KGV unter 2 und unter 15 % des KGV
-        assertNull(FinderExport.wert(daten("C", 0.09, null, null).daten, Feld.KGV, jetzt))
-        assertNull(FinderExport.wert(daten("D", 49.12, 1.15, null).daten, Feld.KGV_ERWARTET, jetzt))
-        assertNull(FinderExport.wert(daten("E", 30.94, 3.33, null).daten, Feld.KGV_ERWARTET, jetzt))
-        assertEquals(12.0, FinderExport.wert(daten("F", 15.0, 12.0, null).daten, Feld.KGV_ERWARTET, jetzt)!!, 1e-9)
-        // Die Spaltenueberschrift erklaert die Punktzahl
+        // dividend missing: empty (the search counts it as 0); a real 0 stays
+        assertNull(FinderExport.valueFor(daten("A", 15.0, 12.0, null).daten, Feld.DIVIDENDE, jetzt))
+        assertEquals(0.0, FinderExport.valueFor(daten("B", 15.0, 12.0, 0.0).daten, Feld.DIVIDENDE, jetzt)!!, 1e-9)
+        // P/E below 1 (0.09), expected P/E below 2 and below 15 % of the P/E
+        assertNull(FinderExport.valueFor(daten("C", 0.09, null, null).daten, Feld.KGV, jetzt))
+        assertNull(FinderExport.valueFor(daten("D", 49.12, 1.15, null).daten, Feld.KGV_ERWARTET, jetzt))
+        assertNull(FinderExport.valueFor(daten("E", 30.94, 3.33, null).daten, Feld.KGV_ERWARTET, jetzt))
+        assertEquals(12.0, FinderExport.valueFor(daten("F", 15.0, 12.0, null).daten, Feld.KGV_ERWARTET, jetzt)!!, 1e-9)
+        // the column heading explains the score
         assertTrue(app.tryfolio.i18n.De.afCsvSpalten.last().contains("Schnitt aus Bewertung"))
         assertTrue(app.tryfolio.i18n.En.afCsvSpalten.last().contains("average of valuation"))
     }
 
-    // ---------------------------------------------------------------- Sichtkontrolle: PDFs fuer die Bilder (nur wenn der Ordner existiert)
+    // ---------------------------------------------------------------- visual check: PDFs for the images (only if the folder exists)
 
-    @Test fun pdfsFuerDieSichtkontrolle() {
+    @Test fun pdfsForVisualInspection() {
         val ziel = System.getenv("TRYFOLIO_SICHTORDNER")?.let { File(it) } ?: return
         if (!ziel.isDirectory) return
-        fun schreiben(name: String, seiten: List<ExportSeite>) { File(ziel, "$name.pdf").writeBytes(ExportPdf.schreiben(seiten, name)) }
-        schreiben("kurz-aapl-de", ExportBericht.kurzuebersicht(apfel(), true))
-        schreiben("kurz-aapl-en", ExportBericht.kurzuebersicht(apfel(), false))
-        schreiben("bericht-aapl-de", ExportBericht.bericht(apfel(), true))
-        schreiben("bericht-aapl-en", ExportBericht.bericht(apfel(), false))
-        schreiben("bericht-aapl-de-lang", ExportBericht.bericht(apfel(22), true))
-        schreiben("kurz-vw-de", ExportBericht.kurzuebersicht(vw(), true))
-        schreiben("bericht-vw-de", ExportBericht.bericht(vw(), true))
+        fun writeOut(name: String, seiten: List<ExportSeite>) { File(ziel, "$name.pdf").writeBytes(ExportPdf.writeOut(seiten, name)) }
+        writeOut("kurz-aapl-de", ExportBericht.shortOverview(appleExportData(), true))
+        writeOut("kurz-aapl-en", ExportBericht.shortOverview(appleExportData(), false))
+        writeOut("bericht-aapl-de", ExportBericht.reportOf(appleExportData(), true))
+        writeOut("bericht-aapl-en", ExportBericht.reportOf(appleExportData(), false))
+        writeOut("bericht-aapl-de-lang", ExportBericht.reportOf(appleExportData(22), true))
+        writeOut("kurz-vw-de", ExportBericht.shortOverview(vw(), true))
+        writeOut("bericht-vw-de", ExportBericht.reportOf(vw(), true))
         val etf = ExportDaten(
             symbol = "EUNL.DE", name = "iShares Core MSCI World", waehrung = "EUR", kurs = 127.11, aenderung = 0.4, stand = "19.11.2026 01:41 (UTC+1)",
             kursStand = "Kurs von 18.11.2026 17:35 (UTC+1), XETRA", kurve = List(250) { 110.0 + it * 0.07 } + 127.11, kurveVon = "18.11.2025", kurveBis = "18.11.2026", branche = "ETF",
@@ -347,7 +347,7 @@ class Fassung081X2Test {
             ),
         )
         etf.quellen = listOf("Yahoo Finance" to "Daten")
-        schreiben("kurz-etf-de", ExportBericht.kurzuebersicht(etf, true))
+        writeOut("kurz-etf-de", ExportBericht.shortOverview(etf, true))
     }
 
 }

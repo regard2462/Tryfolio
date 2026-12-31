@@ -1,25 +1,25 @@
 package app.tryfolio.engine
 
-// "Was das Netz zeigt": Kernaussagen, regelbasiert aus den Kanten des sichtbaren Ausschnitts. Sieben Regeln: Kreislauf,
-// Kundenkonzentration, Lieferantenabhaengigkeit, gegenseitige Abhaengigkeit, bedingte Zusagen, Klumpen, Kontrolle. Die
-// Aussagen nennen Zahlen aus den Kanten und keine Vermutung ueber Absichten. Kanten der Guete B und C zaehlen mit,
-// die Aussage ist dann als gemischt gekennzeichnet (Warnzeile in der Anzeige).
+// "Was das Netz zeigt" (What the network shows): key statements, rule-based from the edges of the visible section. Seven rules: cycle,
+// customer concentration, supplier dependency, mutual dependency, conditional commitments, cluster, control. The
+// statements name numbers from the edges and no assumption about intentions. Edges of quality B and C count too,
+// the statement is then marked as mixed (warning line in the display).
 object NetzAussagen {
 
-    // In dieser Reihenfolge stehen die Aussagen
+    // The statements appear in this order
     enum class Typ { KREISLAUF, KONZENTRATION, LIEFERANT, KONTROLLE, GEGENSEITIG, WETTBEWERB, MANDATE, STAATSGELD, BEDINGT, KLUMPEN }
 
-    // knoten: beteiligte Knoten (Reihenfolge je nach Typ), zahl bis zahl3 und n je nach Typ (siehe Regeln), teil: Schluesselteil
+    // knoten: involved nodes (order depends on type), zahl to zahl3 and n depend on type (see rules), teil: key component
     class Aussage(
         val typ: Typ, val knoten: List<String>, val kanten: List<Netz.Kante>,
         val zahl: Double = 0.0, val zahl2: Double = 0.0, val zahl3: Double = 0.0, val n: Int = 0, val teil: String? = null, val zahl4: Double = 0.0,
         val kreis: NetzKreislauf.Kreislauf? = null, val bedingt: Boolean = false,
     ) {
-        // Mindestens eine Kante mit Guete B oder C
+        // At least one edge with quality B or C
         val gemischt: Boolean get() = kanten.any { it.guete != Netz.Guete.A }
     }
 
-    // Schwellen
+    // Thresholds
     const val KONZENTRATION_EINZEL = 10.0
     const val KONZENTRATION_DREI = 30.0
     const val KONTROLLE_MEHRHEIT = 50.0
@@ -28,21 +28,21 @@ object NetzAussagen {
 
     private fun usd(k: Netz.Kante): Double = k.umfang?.takeIf { it.einheit == Netz.Einheit.USD }?.wert ?: 0.0
 
-    fun ableiten(g: Netz.Graph, sichtbar: Set<String>, heute: String, fokus: String? = null, maxAnzahl: Int = MAX_AUSSAGEN, kreiseNurMitFokus: Boolean = false): List<Aussage> {
-        val kanten = g.kanten.filter { it.aktiv(heute) && it.von in sichtbar && it.nach in sichtbar }
+    fun deriveFrom(g: Netz.Graph, sichtbar: Set<String>, heute: String, fokus: String? = null, maxAnzahl: Int = MAX_AUSSAGEN, kreiseNurMitFokus: Boolean = false): List<Aussage> {
+        val kanten = g.kanten.filter { it.activeOnes(heute) && it.von in sichtbar && it.nach in sichtbar }
         if (kanten.isEmpty()) return emptyList()
         val alle = ArrayList<Aussage>()
-        alle += kreislauf(g, sichtbar, heute, fokus, kreiseNurMitFokus)
-        alle += konzentration(kanten, fokus)
-        alle += lieferant(kanten, fokus)
-        alle += kontrolle(kanten, fokus)
-        alle += gegenseitig(kanten)
-        alle += wettbewerb(kanten, fokus)
-        alle += mandate(kanten)
-        alle += staatsgeld(kanten)
-        alle += bedingt(kanten)
-        alle += klumpen(kanten, fokus)
-        // Nach Typ geordnet, hoechstens maxAnzahl. Die Aussage zu bedingten Zusagen faellt nie heraus, wenn es bedingte Betraege gibt.
+        alle += circularFlows(g, sichtbar, heute, fokus, kreiseNurMitFokus)
+        alle += concentrationIndicator(kanten, fokus)
+        alle += supplierStatements(kanten, fokus)
+        alle += controlStatements(kanten, fokus)
+        alle += mutualStatements(kanten)
+        alle += competitionStatements(kanten, fokus)
+        alle += mandateStatements(kanten)
+        alle += stateMoneyStatements(kanten)
+        alle += conditionalStatements(kanten)
+        alle += clusterRiskStatements(kanten, fokus)
+        // Ordered by type, at most maxAnzahl. The statement on conditional commitments never drops out if there are conditional amounts.
         val geordnet = alle.sortedBy { it.typ.ordinal }
         val auswahl = geordnet.take(maxAnzahl).toMutableList()
         val bedingt = geordnet.firstOrNull { it.typ == Typ.BEDINGT }
@@ -54,13 +54,13 @@ object NetzAussagen {
         return auswahl.sortedBy { it.typ.ordinal }
     }
 
-    // 1. Kreislauf: Geld fliesst ueber Beteiligung oder Finanzierung zu einem Kunden und kommt als Zusage zurueck. Feste Kreislaeufe
-    // stehen als solche da, angekuendigte (Absichtserklaerung oder bedingt) sind gekennzeichnet (bedingt = true).
-    // knoten: der Kreis, zahl: Kapital in USD, zahl2: Zusagen der Gegenrichtung in USD, zahl3: dieselben in GW, zahl4: bei festem
-    // Kreislauf der nur bedingte Teil in USD. Hoechstens zwei, solche mit Fokus und dem groessten Kapitalfluss zuerst.
-    // kreiseNurMitFokus: nur Kreise durch die Fokusfirma (wie die Zahl im Kopf der Karte, die Kreise durch die Firma zaehlt)
-    fun kreislauf(g: Netz.Graph, sichtbar: Set<String>, heute: String, fokus: String?, kreiseNurMitFokus: Boolean = false): List<Aussage> =
-        NetzKreislauf.alle(g, sichtbar, heute)
+    // 1. Cycle: money flows via a stake or financing to a customer and comes back as a commitment. Fixed cycles
+    // are listed as such, announced ones (letter of intent or conditional) are marked (bedingt = true).
+    // knoten: the circle, zahl: capital in USD, zahl2: commitments of the opposite direction in USD, zahl3: the same in GW, zahl4: for a fixed
+    // cycle only the conditional part in USD. At most two, those with the focus and the largest capital flow first.
+    // kreiseNurMitFokus: only circles through the focus company (like the number in the card header, which counts circles through the company)
+    fun circularFlows(g: Netz.Graph, sichtbar: Set<String>, heute: String, fokus: String?, kreiseNurMitFokus: Boolean = false): List<Aussage> =
+        NetzKreislauf.allOf(g, sichtbar, heute)
             .filter { !kreiseNurMitFokus || (fokus != null && fokus in it.knoten) }
             .sortedWith(compareBy({ if (fokus != null && fokus in it.knoten) 0 else 1 }, { if (it.angekuendigt) 1 else 0 }, { -(it.kapitalUsd + it.kapitalBedingtUsd) }, { it.laenge }))
             .take(2)
@@ -74,18 +74,18 @@ object NetzAussagen {
                 )
             }
 
-    private fun prozent(k: Netz.Kante, bezug: Netz.Bezug): Double? =
+    private fun percentOf(k: Netz.Kante, bezug: Netz.Bezug): Double? =
         k.umfang?.takeIf { it.einheit == Netz.Einheit.PCT && it.bezug == bezug }?.wert
 
-    // 2. Kundenkonzentration: ein Abnehmer ueber 10 % des Umsatzes oder die groessten drei zusammen ueber 30 %.
-    // knoten: Lieferant, dann die groessten Abnehmer; zahl: groesster Anteil, zahl2: Summe der groessten drei, n: Zahl der Abnehmer
-    fun konzentration(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
-        val je = kanten.filter { prozent(it, Netz.Bezug.UMSATZ) != null && it.lieferant != null && !(it.abnehmer ?: "").startsWith("kunden:") }.groupBy { it.lieferant!! }
+    // 2. Customer concentration: one buyer above 10 % of revenue or the three largest together above 30 %.
+    // knoten: supplier, then the largest buyers; zahl: largest share, zahl2: sum of the largest three, n: number of buyers
+    fun concentrationIndicator(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
+        val je = kanten.filter { percentOf(it, Netz.Bezug.UMSATZ) != null && it.lieferant != null && !(it.abnehmer ?: "").startsWith("kunden:") }.groupBy { it.lieferant!! }
         val treffer = ArrayList<Aussage>()
         for ((l, liste) in je) {
-            val sortiert = liste.sortedByDescending { prozent(it, Netz.Bezug.UMSATZ) ?: 0.0 }
-            val erste = prozent(sortiert.first(), Netz.Bezug.UMSATZ) ?: 0.0
-            val drei = sortiert.take(3).sumOf { prozent(it, Netz.Bezug.UMSATZ) ?: 0.0 }
+            val sortiert = liste.sortedByDescending { percentOf(it, Netz.Bezug.UMSATZ) ?: 0.0 }
+            val erste = percentOf(sortiert.first(), Netz.Bezug.UMSATZ) ?: 0.0
+            val drei = sortiert.take(3).sumOf { percentOf(it, Netz.Bezug.UMSATZ) ?: 0.0 }
             if (erste > KONZENTRATION_EINZEL || drei > KONZENTRATION_DREI) {
                 treffer += Aussage(Typ.KONZENTRATION, listOf(l) + sortiert.take(3).mapNotNull { it.abnehmer }, sortiert, erste, drei, n = sortiert.size)
             }
@@ -93,9 +93,9 @@ object NetzAussagen {
         return treffer.sortedWith(compareBy({ if (fokus != null && it.knoten.first() == fokus) 0 else 1 }, { -it.zahl })).take(1)
     }
 
-    // 3. Lieferantenabhaengigkeit: ein einziger belegter Zulieferer fuer ein Schluesselteil. knoten: Lieferant, dann die
-    // Abnehmer; teil: Schluesselteil, n: Zahl der Abnehmer
-    fun lieferant(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
+    // 3. Supplier dependency: a single documented supplier for a key component. knoten: supplier, then the
+    // buyers; teil: key component, n: number of buyers
+    fun supplierStatements(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
         val mitTeil = kanten.filter { it.teil != null && it.lieferant != null && it.abnehmer != null }
         val einzige = mitTeil.groupBy { it.abnehmer to it.teil }.values
             .filter { gruppe -> gruppe.map { it.lieferant }.distinct().size == 1 }
@@ -108,16 +108,16 @@ object NetzAussagen {
         return treffer.sortedWith(compareBy({ if (fokus != null && fokus in it.knoten) 0 else 1 }, { -it.n })).take(1)
     }
 
-    // 4. Gegenseitige Abhaengigkeit: zwei Firmen sind fuereinander Kunde und Lieferant oder halten Anteile aneinander.
-    // knoten: beide, zahl: 0 Geschaeft, 1 Anteile
-    fun gegenseitig(kanten: List<Netz.Kante>): List<Aussage> {
+    // 4. Mutual dependency: two companies are customer and supplier to each other or hold shares in each other.
+    // knoten: both, zahl: 0 business, 1 shares
+    fun mutualStatements(kanten: List<Netz.Kante>): List<Aussage> {
         val aus = ArrayList<Aussage>()
         val paare = HashSet<String>()
         for (k in kanten) {
             if (!(k.art.handel || k.art.kapital)) continue
-            val a = k.zahler(); val b = k.empfaenger()
+            val a = k.payer(); val b = k.recipient()
             val handel = k.art.handel
-            val gegen = kanten.filter { (it.art.handel || it.art.kapital) && it.zahler() == b && it.empfaenger() == a && it.art.handel == handel }
+            val gegen = kanten.filter { (it.art.handel || it.art.kapital) && it.payer() == b && it.recipient() == a && it.art.handel == handel }
             if (gegen.isEmpty()) continue
             if (!handel && !(k.art == Netz.Art.HAELT_ANTEIL && gegen.any { it.art == Netz.Art.HAELT_ANTEIL })) continue
             if (!paare.add(listOf(a, b).sorted().joinToString("|") + handel)) continue
@@ -126,9 +126,9 @@ object NetzAussagen {
         return aus.take(1)
     }
 
-    // 5. Bedingte Zusagen: wie viele der Zusagen in USD nur Absichtserklaerung, bedingt oder Hoechstbetrag sind (gezaehlt, nicht
-    // summiert), dazu die Optionsscheine. zahl: Zahl der bedingten, zahl2: Zahl aller Zusagen in USD, n: Zahl der Optionsscheine
-    fun bedingt(kanten: List<Netz.Kante>): List<Aussage> {
+    // 5. Conditional commitments: how many of the commitments in USD are only a letter of intent, conditional or a maximum amount (counted, not
+    // summed), plus the warrants. zahl: number of conditional ones, zahl2: number of all commitments in USD, n: number of warrants
+    fun conditionalStatements(kanten: List<Netz.Kante>): List<Aussage> {
         val betraege = kanten.filter { usd(it) > 0 && (it.art.handel || it.art.kapital) }
         val optionen = kanten.filter { it.art == Netz.Art.OPTIONSSCHEIN }
         val bed = betraege.filter { it.status == Netz.Status.ABSICHT || it.bedingt || it.umfang?.hoechstens == true }
@@ -137,9 +137,9 @@ object NetzAussagen {
         return listOf(Aussage(Typ.BEDINGT, emptyList(), bed + optionen, bed.size.toDouble(), betraege.size.toDouble(), n = optionen.size, bedingt = true))
     }
 
-    // 6. Verbunden: viele Firmen laufen ueber dieselbe Firma (nie die Aktie im Fokus selbst). knoten: die Firma, n: Zahl der
-    // verbundenen Firmen, zahl: Zahl der Verbindungen
-    fun klumpen(kanten: List<Netz.Kante>, fokus: String? = null): List<Aussage> {
+    // 6. Connected: many companies run through the same company (never the stock in focus itself). knoten: the company, n: number of
+    // connected companies, zahl: number of connections
+    fun clusterRiskStatements(kanten: List<Netz.Kante>, fokus: String? = null): List<Aussage> {
         val ohneTochter = kanten.filter { it.art.handel || it.art.kapital }
         val nachbarn = HashMap<String, MutableSet<String>>()
         for (k in ohneTochter) {
@@ -153,9 +153,9 @@ object NetzAussagen {
         return listOf(Aussage(Typ.KLUMPEN, listOf(top.key), seine, seine.size.toDouble(), n = top.value.size))
     }
 
-    // 8. Wettbewerb: Wettbewerber im Netz, davon zugleich Kunde oder Lieferant. Mit Fokus zaehlen die Wettbewerber dieser Firma,
-    // sonst alle Paare im Ausschnitt. knoten: beteiligte Firmen, zahl: Zahl der Wettbewerber (Paare), zahl2: davon zugleich Kunde oder Lieferant
-    fun wettbewerb(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
+    // 8. Competition: competitors in the network, of which also customer or supplier. With focus the competitors of this company count,
+    // otherwise all pairs in the section. knoten: involved companies, zahl: number of competitors (pairs), zahl2: of which also customer or supplier
+    fun competitionStatements(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> {
         val wett = kanten.filter { it.art == Netz.Art.KONKURRIERT }.filter { fokus == null || it.von == fokus || it.nach == fokus }
         if (wett.isEmpty()) return emptyList()
         val geschaeft = kanten.filter { it.art.handel }
@@ -165,31 +165,31 @@ object NetzAussagen {
         return listOf(Aussage(Typ.WETTBEWERB, firmen, wett, paarWeise.size.toDouble(), auch.toDouble(), n = firmen.size))
     }
 
-    // 9. Ueberkreuzmandate: Personen mit Mandat in mehreren Firmen des Ausschnitts. knoten: die Firmen, zahl: Zahl der Personen
-    fun mandate(kanten: List<Netz.Kante>): List<Aussage> {
+    // 9. Interlocking directorates: persons with a seat at several companies of the section. knoten: the companies, zahl: number of persons
+    fun mandateStatements(kanten: List<Netz.Kante>): List<Aussage> {
         val je = kanten.filter { it.art == Netz.Art.MANDAT }.groupBy { it.von }.filter { (_, l) -> l.map { it.nach }.distinct().size >= 2 }
         if (je.isEmpty()) return emptyList()
         val firmen = je.values.flatten().map { it.nach }.distinct()
         return listOf(Aussage(Typ.MANDATE, firmen, je.values.flatten(), je.size.toDouble(), n = firmen.size))
     }
 
-    // 10. Staatsgeld: Zusagen von Staaten und Behoerden im Ausschnitt, davon ausgezahlt. Zurueckgezogene zaehlen nicht.
-    // zahl: USD, zahl2: davon ausgezahlt in USD, zahl3: EUR, zahl4: davon ausgezahlt in EUR
-    fun staatsgeld(kanten: List<Netz.Kante>): List<Aussage> {
+    // 10. State money: commitments of states and authorities in the section, of which paid out. Withdrawn ones do not count.
+    // zahl: USD, zahl2: of which paid out in USD, zahl3: EUR, zahl4: of which paid out in EUR
+    fun stateMoneyStatements(kanten: List<Netz.Kante>): List<Aussage> {
         val s = kanten.filter { it.art == Netz.Art.STAAT_FINANZIERT && it.umfang != null }
         if (s.isEmpty()) return emptyList()
-        fun summe(e: Netz.Einheit, nurGezahlt: Boolean) =
+        fun totalOf(e: Netz.Einheit, nurGezahlt: Boolean) =
             s.filter { it.umfang?.einheit == e && (!nurGezahlt || it.status == Netz.Status.AUSGEZAHLT) }.sumOf { it.umfang?.wert ?: 0.0 }
-        val usd = summe(Netz.Einheit.USD, false); val eur = summe(Netz.Einheit.EUR, false)
+        val usd = totalOf(Netz.Einheit.USD, false); val eur = totalOf(Netz.Einheit.EUR, false)
         if (usd + eur <= 0.0) return emptyList()
-        return listOf(Aussage(Typ.STAATSGELD, s.map { it.nach }.distinct(), s, usd, summe(Netz.Einheit.USD, true), eur, s.size, zahl4 = summe(Netz.Einheit.EUR, true)))
+        return listOf(Aussage(Typ.STAATSGELD, s.map { it.nach }.distinct(), s, usd, totalOf(Netz.Einheit.USD, true), eur, s.size, zahl4 = totalOf(Netz.Einheit.EUR, true)))
     }
 
-    // 7. Kontrolle: ein Halter mit mehr als 50 % der Stimmen. knoten: Halter, Ziel; zahl: Prozent der Stimmen. Die Sperrminoritaet
-    // gilt nach deutschem und oesterreichischem Aktienrecht, nicht allgemein, und steht hier nicht.
-    fun kontrolle(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> =
-        kanten.filter { it.art == Netz.Art.HAELT_ANTEIL && (prozent(it, Netz.Bezug.STIMMEN) ?: 0.0) > KONTROLLE_MEHRHEIT }
-            .sortedWith(compareBy({ if (fokus != null && (it.von == fokus || it.nach == fokus)) 0 else 1 }, { -(prozent(it, Netz.Bezug.STIMMEN) ?: 0.0) }))
+    // 7. Control: a holder with more than 50 % of the votes. knoten: holder, target; zahl: percent of the votes. The blocking minority
+    // applies under German and Austrian stock corporation law, not generally, and is not listed here.
+    fun controlStatements(kanten: List<Netz.Kante>, fokus: String?): List<Aussage> =
+        kanten.filter { it.art == Netz.Art.HAELT_ANTEIL && (percentOf(it, Netz.Bezug.STIMMEN) ?: 0.0) > KONTROLLE_MEHRHEIT }
+            .sortedWith(compareBy({ if (fokus != null && (it.von == fokus || it.nach == fokus)) 0 else 1 }, { -(percentOf(it, Netz.Bezug.STIMMEN) ?: 0.0) }))
             .take(2)
-            .map { Aussage(Typ.KONTROLLE, listOf(it.von, it.nach), listOf(it), prozent(it, Netz.Bezug.STIMMEN) ?: 0.0, 1.0) }
+            .map { Aussage(Typ.KONTROLLE, listOf(it.von, it.nach), listOf(it), percentOf(it, Netz.Bezug.STIMMEN) ?: 0.0, 1.0) }
 }

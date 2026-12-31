@@ -12,14 +12,14 @@ import java.awt.FileDialog
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Fehlerbericht am Desktop (Gegenstueck im Android-Quellsatz): Protokoll im Datenordner starten, Abstuerze mitschreiben (danach
-// laeuft der vorherige Handler weiter) und die festen Angaben zum System setzen. Genannt werden nur Betriebssystem, Version,
-// Architektur und Java, nie Benutzername, Rechnername oder Ordner.
+// Error report on the desktop (counterpart in the Android source set): start the log in the data folder, record crashes (afterwards
+// the previous handler continues) and set the fixed system details. Only operating system, version,
+// architecture and Java are named, never user name, computer name or folders.
 private val installiert = AtomicBoolean(false)
 
-fun fehlerprotokollInstallieren(ordner: File) {
+fun installErrorLog(ordner: File) {
     if (!installiert.compareAndSet(false, true)) return
-    runCatching { Fehlerprotokoll.starten(ordner) }
+    runCatching { Fehlerprotokoll.startUp(ordner) }
     Fehlerbericht.umgebung = {
         listOf(
             "Version code" to "none",
@@ -30,12 +30,12 @@ fun fehlerprotokollInstallieren(ordner: File) {
     }
     val vorher = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { thread, fehler ->
-        runCatching { Fehlerprotokoll.absturz(thread.name, ursachen(fehler)) }
+        runCatching { Fehlerprotokoll.logCrash(thread.name, crashCauses(fehler)) }
         vorher?.uncaughtException(thread, fehler)
     }
 }
 
-private fun ursachen(e: Throwable): List<Fehlerprotokoll.Ursache> {
+private fun crashCauses(e: Throwable): List<Fehlerprotokoll.Ursache> {
     val liste = ArrayList<Fehlerprotokoll.Ursache>()
     var t: Throwable? = e
     while (t != null && liste.size < 4) {
@@ -48,17 +48,17 @@ private fun ursachen(e: Throwable): List<Fehlerprotokoll.Ursache> {
     return liste
 }
 
-// Bericht weitergeben: der Desktop hat keinen Teilen-Dialog, hier fragt der Datei-Dialog nach dem Ziel und schreibt die
-// .txt-Datei. fertig bekommt, ob das Schreiben geklappt hat. Ein Abbruch im Dialog meldet nichts.
+// Pass on the report: the desktop has no share dialog, here the file dialog asks for the destination and writes the
+// .txt file. fertig receives whether writing succeeded. A cancel in the dialog reports nothing.
 @Composable
-fun rememberBerichtTeilen(fertig: (ok: Boolean) -> Unit): ((dateiname: String, text: String) -> Unit)? {
+fun rememberReportSharer(fertig: (ok: Boolean) -> Unit): ((dateiname: String, text: String) -> Unit)? {
     val ende by rememberUpdatedState(fertig)
     return { name, text ->
         val dialog = FileDialog(hauptfenster, FehlerberichtTexte.text(I18n.lang == Lang.DE, "titel"), FileDialog.SAVE).apply { file = name }
         dialog.isVisible = true
         val datei = dialog.file?.let { File(dialog.directory, it) }
         if (datei != null) {
-            ende(runCatching { datei.writeText(text, Charsets.UTF_8) }.onFailure { Fehlerprotokoll.ausnahme("export", "report write failed", it) }.isSuccess)
+            ende(runCatching { datei.writeText(text, Charsets.UTF_8) }.onFailure { Fehlerprotokoll.logException("export", "report write failed", it) }.isSuccess)
         }
     }
 }

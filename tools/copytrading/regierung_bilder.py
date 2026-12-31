@@ -1,13 +1,13 @@
-# Freie Profilbilder und Partei fuer die weiteren Mitglieder der US-Regierung (Copytrading, Liste der OGE und des
-# Weissen Hauses). Sucht je Person den Eintrag bei Wikidata und nimmt ihn nur, wenn er sicher passt: Mensch, US-Buerger
-# oder „American“ in der Beschreibung, lebend, Nachname in der Bezeichnung, ein Amt (P39) oder eine passende
-# Beschreibung (Politik, Verwaltung, Recht, Wirtschaft) und ein Bild (P18). Dann die Lizenz der Datei bei Wikimedia
-# Commons pruefen (gemeinfrei, CC0, CC BY, CC BY-SA) und eine verkleinerte Fassung unter assets/copytrading/bilder
-# ablegen, so wie bei Investoren und Praesident.
-# Aufruf: python -I regierung_bilder.py <namen.json> <bilder.json> <bilderordner> <personen.json> [hand.json]
-#   namen.json: {kennung: [Anzeigename, Amt, Behoerde]} (Kennung wie RegierungOge.kennung, etwa „bessent-scott“)
-#   hand.json:  {kennung: Suchbegriff oder ""} fuer Namen, unter denen die Person bekannter ist ("" = kein Bild)
-# Ergebnis: bilder.json bekommt personen[kennung], personen.json bekommt x[kennung] = {"pa": "R"|"D"} (Partei P102).
+# Free profile pictures and party for the other members of the US government (copytrading, list of the OGE and the
+# White House). Looks up the Wikidata entry for each person and takes it only if it fits reliably: human, US citizen
+# or „American“ in the description, living, surname in the label, an office (P39) or a fitting
+# description (politics, administration, law, business) and an image (P18). Then check the license of the file at Wikimedia
+# Commons (public domain, CC0, CC BY, CC BY-SA) and store a scaled-down version under assets/copytrading/bilder,
+# the same way as for investors and president.
+# Invocation: python -I regierung_bilder.py <namen.json> <bilder.json> <image folder> <personen.json> [hand.json]
+#   namen.json: {kennung: [display name, office, agency]} (kennung as in RegierungOge.kennung, for example „bessent-scott“)
+#   hand.json:  {kennung: search term or ""} for names under which the person is better known ("" = no image)
+# Result: bilder.json gets personen[kennung], personen.json gets x[kennung] = {"pa": "R"|"D"} (party P102).
 
 import io
 import json
@@ -25,7 +25,7 @@ NAMEN, BILDER, ORDNER, PERSONEN = sys.argv[1:5]
 HAND = json.load(open(sys.argv[5], encoding="utf-8")) if len(sys.argv) > 5 else {}
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
-# Allgemeine Kennung ohne Angaben zum Nutzer
+# Generic user agent without information about the user
 UA = "TryfolioBuild/1.0 (Bildnachweise fuer Copytrading)"
 FREI = re.compile(r"^(Public domain|PD.*|CC0.*|CC BY(-SA)? \d\.\d.*)$", re.I)
 PARTEI = {"Q29468": "R", "Q29552": "D"}
@@ -42,7 +42,7 @@ def holen(url):
                 time.sleep(1.2)
                 return r.read()
         except urllib.error.HTTPError as e:
-            # Zu viele Anfragen: so lange warten, wie der Server sagt (mindestens 30 Sekunden)
+            # Too many requests: wait as long as the server says (at least 30 seconds)
             warte = int(e.headers.get("Retry-After", "30") or 30) if e.code == 429 else 5
             print("  Fehler", e.code, "warte", warte)
             time.sleep(max(warte, 30 if e.code == 429 else 5))
@@ -59,7 +59,7 @@ def api(basis, **p):
         if not b:
             return {}
         r = json.loads(b)
-        # Wikidata meldet Drosselung auch als Fehler im Inhalt
+        # Wikidata also reports throttling as an error in the content
         if "error" not in r:
             return r
         print("  API-Fehler", r["error"].get("code"), "warte 30")
@@ -118,7 +118,7 @@ def ohne_html(t):
 
 
 def verkleinern(roh):
-    """Hoehe 256 Pixel, hoechstens 4:5 breit (Mitte), wie die mitgelieferten Bilder."""
+    """Height 256 pixels, at most 4:5 wide (center), like the bundled images."""
     im = Image.open(io.BytesIO(roh)).convert("RGB")
     w, h = im.size
     if w > h * 0.8:
@@ -133,7 +133,7 @@ def verkleinern(roh):
 
 
 def sichern():
-    """Zwischenstand sichern, falls die Abfragen spaeter abbrechen."""
+    """Save the intermediate state in case the queries abort later."""
     with open(BILDER, "w", encoding="utf-8", newline="\n") as f:
         json.dump(bilder, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     with open(PERSONEN, "w", encoding="utf-8", newline="\n") as f:
@@ -153,7 +153,7 @@ for kennung, (name, amt, behoerde) in namen.items():
         print("--", kennung, suche, "kein passender Eintrag mit Bild")
         continue
     c = e["claims"]
-    # Partei nur aus Angaben ohne Enddatum (P582) und nur, wenn sie eindeutig ist; Parteiwechsel bleiben so aussen vor
+    # Party only from statements without an end date (P582) and only if it is unambiguous; party switches thus stay excluded
     partei = {PARTEI.get(v["mainsnak"].get("datavalue", {}).get("value", {}).get("id")) for v in c.get("P102", []) if "P582" not in v.get("qualifiers", {})}
     partei.discard(None)
     if len(partei) == 1:

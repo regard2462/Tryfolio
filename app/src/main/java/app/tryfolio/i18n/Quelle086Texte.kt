@@ -4,9 +4,9 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.FaktQuelle
 import app.tryfolio.engine.Rechnungslegung
 
-// Texte zu Quelle und Fassung der Berichtswerte (0.86): Formular, Periode und Einreichung eines Werts aus den SEC-Daten, die Art
-// (verwaessert, GAAP oder IFRS), die gueltige Fassung (zuerst oder zuletzt berichtet), das Kennzeichen der Rechnungslegung im
-// Vergleich und die Bedienung des Bewertungsverlaufs. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts on source and version of the report values (0.86): form, period and filing of a value from the SEC data, the type
+// (diluted, GAAP or IFRS), the applicable version (first or last reported), the marker of the accounting standard in the
+// comparison and the operation of the valuation history. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Quelle086Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -17,21 +17,21 @@ internal object Quelle086Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    fun standard(deutsch: Boolean, s: Rechnungslegung.Standard): String = text(deutsch, "rl." + s.name)
+    fun standardSelection(deutsch: Boolean, s: Rechnungslegung.Standard): String = text(deutsch, "rl." + s.name)
 
     // "Quartal bis 30.09.2026", "Jahr bis 31.12.2025", "Stand 31.12.2025"
-    fun periode(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String = text(deutsch, "q.p." + q.periode.name, datum(q.ende))
+    fun periodLabel(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String = text(deutsch, "q.p." + q.periode.name, datum(q.ende))
 
     // "Formular 10-Q, Quartal bis 30.09.2026, eingereicht 31.10.2026"
-    fun einreichung(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String =
-        text(deutsch, "q.einreichung", q.form.ifBlank { "–" }, periode(deutsch, q, datum), datum(q.eingereicht))
+    fun filingSourceText(deutsch: Boolean, q: FaktQuelle, datum: (Long) -> String): String =
+        text(deutsch, "q.einreichung", q.form.ifBlank { "–" }, periodLabel(deutsch, q, datum), datum(q.eingereicht))
 
-    // "Gewinn je Aktie, verwässert, US-GAAP" ohne Art: nur die Bezeichnung und die Rechnungslegung
-    fun kopf(deutsch: Boolean, rolle: String, art: String?, s: Rechnungslegung.Standard): String {
+    // "Gewinn je Aktie, verwässert, US-GAAP" without type: only the label and the accounting standard
+    fun headerOf(deutsch: Boolean, rolle: String, art: String?, s: Rechnungslegung.Standard): String {
         val r = text(deutsch, "q.rolle.$rolle")
-        val st = if (s == Rechnungslegung.Standard.UNBEKANNT) null else standard(deutsch, s)
+        val st = if (s == Rechnungslegung.Standard.UNBEKANNT) null else standardSelection(deutsch, s)
         return listOfNotNull(r, art?.let { text(deutsch, "q.art.$it") }, st).joinToString(", ")
     }
 

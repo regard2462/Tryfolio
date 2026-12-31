@@ -1,12 +1,12 @@
-"""Baut die Transkript-Dateien aus dem Datensatz defeatbeta/yahoo-finance-data (Hugging Face, ODC-By).
+"""Builds the transcript files from the dataset defeatbeta/yahoo-finance-data (Hugging Face, ODC-By).
 
-Aufruf: python -I hf_bauen.py <parquet> <ordner mit app/src/main/assets> <ausgabeordner> <zwischenspeicher.json> [quartale] [heute JJJJ-MM-TT]
+Invocation: python -I hf_bauen.py <parquet> <folder with app/src/main/assets> <ausgabeordner> <zwischenspeicher.json> [quartale] [today JJJJ-MM-TT]
 
-Bezugsstueck zum Import in der App (engine/ImportTranskriptHf.kt): gleiche Auswahl und Bereinigung, mit pyarrow statt mit dem
-eigenen Leser. Die Parquet-Datei (data/US/stock_earning_call_transcripts.parquet) und die Ausgabe gehoeren nicht ins Repo; die Tests
-vergleichen die Ausgabe der App mit der dieses Werkzeugs (quartale 2 ist der Wert der App). Gewaehlt werden alle Werte, die die App kennt
-(S&P 500 und Nasdaq 100 heute, dazu die US-Aktien des Katalogs), je Wert die juengsten Quartale mit Konferenztag bis heute.
-Ausgabe: <ausgabeordner>/<KUERZEL ohne Satzzeichen>.json.gz und stand.txt, Format siehe market/TranskripteHf.kt.
+Reference counterpart to the import in the app (engine/ImportTranskriptHf.kt): same selection and cleanup, with pyarrow instead of the
+own reader. The parquet file (data/US/stock_earning_call_transcripts.parquet) and the output do not belong in the repo; the tests
+compare the app's output with that of this tool (quartale 2 is the app's value). Selected are all securities the app knows
+(S&P 500 and Nasdaq 100 today, plus the US stocks of the catalog), per security the latest quarters with conference day up to today.
+Output: <ausgabeordner>/<KUERZEL without punctuation>.json.gz and stand.txt, format see market/TranskripteHf.kt.
 """
 import gzip
 import json
@@ -54,7 +54,7 @@ def absaetze(tr):
         if not text:
             continue
         if p['paragraph_number'] == 1 and '(' in sp and ')' not in sp:
-            continue  # Titelzeile des Datensatzes ("Firma (NYSE", Rest steht im Text)
+            continue  # Title line of the dataset ("company (NYSE", rest is in the text)
         rolle = ''
         if ',' in sp:
             a, b = sp.split(',', 1)

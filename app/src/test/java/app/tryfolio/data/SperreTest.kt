@@ -14,26 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// App-Sperre: Depot verschluesselt speichern, nur mit der richtigen PIN wieder lesen.
+// App lock: save the portfolio encrypted, read it again only with the correct PIN.
 class SperreTest {
-    private fun ordner() = File.createTempFile("sperre", "").also { it.delete(); it.mkdirs() }
+    private fun folderOf() = File.createTempFile("sperre", "").also { it.delete(); it.mkdirs() }
 
-    @Test fun verschluesseltSpeichernUndEntsperren() = runBlocking {
-        val dir = ordner()
+    @Test fun saveEncryptedAndUnlock() = runBlocking {
+        val dir = folderOf()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = Store(dir, scope)
         store.replace(Account(cash = 1234.5, ersteListe = listOf("SAP.DE", "AAPL")))
         delay(200)
-        val k = app.tryfolio.plattform.Krypto.zufall(32)
-        store.sperre.setzen("482913", Sperre.PIN, k)
-        store.schuetzen(k)
-        // Auf der Platte steht nichts mehr im Klartext
+        val k = app.tryfolio.plattform.Krypto.randomValue(32)
+        store.sperre.setTo("482913", Sperre.PIN, k)
+        store.protect(k)
+        // Nothing is left in plaintext on disk
         val roh = File(dir, "account.json").readBytes().toString(Charsets.ISO_8859_1)
         assertFalse(roh.contains("SAP.DE"))
         assertFalse(roh.contains("1234.5"))
         scope.cancel()
 
-        // Neuer Start: gesperrt, leeres Konto, nichts wird geschrieben
+        // New start: locked, empty account, nothing is written
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val neu = Store(dir, scope2)
         assertTrue(neu.gesperrt.value)
@@ -44,22 +44,22 @@ class SperreTest {
         delay(100)
         assertEquals(roh, File(dir, "account.json").readBytes().toString(Charsets.ISO_8859_1))
 
-        assertNull(neu.sperre.oeffnen("000000"))
-        val dek = neu.sperre.oeffnen("482913")
+        assertNull(neu.sperre.openResource("000000"))
+        val dek = neu.sperre.openResource("482913")
         assertNotNull(dek)
-        assertTrue(neu.entsperren(dek!!))
+        assertTrue(neu.unlockApp(dek!!))
         assertFalse(neu.gesperrt.value)
         assertEquals(1234.5, neu.account.value.cash, 1e-9)
         assertEquals(listOf("SAP.DE", "AAPL"), neu.account.value.watchlist)
 
-        // PIN aendern: derselbe Datenschluessel, neu verpackt
-        neu.sperre.setzen("Langes Passwort 1", Sperre.PASSWORT, dek)
-        assertNull(neu.sperre.oeffnen("482913"))
-        assertTrue(neu.sperre.oeffnen("Langes Passwort 1")!!.contentEquals(dek))
+        // Change PIN: the same data key, wrapped anew
+        neu.sperre.setTo("Langes Passwort 1", Sperre.PASSWORT, dek)
+        assertNull(neu.sperre.openResource("482913"))
+        assertTrue(neu.sperre.openResource("Langes Passwort 1")!!.contentEquals(dek))
 
-        // Ausschalten: erst Klartext schreiben, dann die Sperre loeschen
-        neu.freigeben()
-        neu.sperre.entfernen()
+        // Switch off: first write plaintext, then delete the lock
+        neu.removeProtection()
+        neu.sperre.removeEntry()
         assertTrue(File(dir, "account.json").readText().contains("SAP.DE"))
         assertFalse(File(dir, "sperre.json").exists())
         scope2.cancel()
@@ -67,18 +67,18 @@ class SperreTest {
         Unit
     }
 
-    @Test fun vergessenePinBeginntNeu() = runBlocking {
-        val dir = ordner()
+    @Test fun forgottenPinStartsOver() = runBlocking {
+        val dir = folderOf()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = Store(dir, scope)
         store.replace(Account(cash = 99.0))
-        val k = app.tryfolio.plattform.Krypto.zufall(32)
-        store.sperre.setzen("1111", Sperre.PIN, k)
-        store.schuetzen(k)
+        val k = app.tryfolio.plattform.Krypto.randomValue(32)
+        store.sperre.setTo("1111", Sperre.PIN, k)
+        store.protect(k)
         val neu = Store(dir, scope)
         assertTrue(neu.gesperrt.value)
-        neu.verwerfen()
-        neu.sperre.entfernen()
+        neu.discardStore()
+        neu.sperre.removeEntry()
         assertFalse(neu.gesperrt.value)
         assertFalse(neu.sperre.aktiv)
         assertTrue(File(dir, "account.json").readText().startsWith("{"))

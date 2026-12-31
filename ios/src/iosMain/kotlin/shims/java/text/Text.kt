@@ -9,19 +9,19 @@ import platform.Foundation.precomposedStringWithCanonicalMapping
 import platform.Foundation.precomposedStringWithCompatibilityMapping
 import java.util.Locale
 
-/* Ersatz fuer java.text: Normalizer und Collator ueber NSString, SimpleDateFormat fuer RSS-Zeiten. */
+/* Substitute for java.text: Normalizer and Collator via NSString, SimpleDateFormat for RSS times. */
 
 open class ParseException(message: String?, val errorOffset: Int) : Exception(message)
 
 object Normalizer {
     enum class Form { NFD, NFC, NFKD, NFKC }
 
-    fun normalize(src: CharSequence, form: Form): String = jsNormalisieren(src.toString(), form.name)
+    fun normalize(src: CharSequence, form: Form): String = jsNormalize(src.toString(), form.name)
 
     fun isNormalized(src: CharSequence, form: Form): Boolean = normalize(src, form) == src.toString()
 }
 
-private fun jsNormalisieren(s: String, form: String): String {
+private fun jsNormalize(s: String, form: String): String {
     val ns = platform.Foundation.NSString.create(string = s)
     return when (form) {
         "NFD" -> ns.decomposedStringWithCanonicalMapping
@@ -32,8 +32,8 @@ private fun jsNormalisieren(s: String, form: String): String {
 }
 
 /**
- * Ersatz fuer java.text.Collator ueber den Textvergleich von iOS (NSString.compare mit Sprache). Staerken wie in Java: PRIMARY (nur Grundbuchstaben),
- * SECONDARY (mit Akzenten), TERTIARY (mit Gross/Klein, Vorgabe), IDENTICAL.
+ * Substitute for java.text.Collator via the iOS text comparison (NSString.compare with language). Strengths as in Java: PRIMARY (base letters only),
+ * SECONDARY (with accents), TERTIARY (with upper/lower case, default), IDENTICAL.
  */
 abstract class Collator protected constructor() : Comparator<Any?> {
 
@@ -62,13 +62,13 @@ abstract class Collator protected constructor() : Comparator<Any?> {
 
         fun getInstance(): Collator = getInstance(Locale.getDefault())
 
-        fun getInstance(desiredLocale: Locale): Collator = IntlCollator(desiredLocale.sprachKennungFuerIntl())
+        fun getInstance(desiredLocale: Locale): Collator = IntlCollator(desiredLocale.intlLanguageTag())
 
         fun getAvailableLocales(): Array<Locale> = Locale.getAvailableLocales()
     }
 }
 
-private fun Locale.sprachKennungFuerIntl(): String = if (language.isEmpty()) "en" else toLanguageTag()
+private fun Locale.intlLanguageTag(): String = if (language.isEmpty()) "en" else toLanguageTag()
 
 private class IntlCollator(private val sprache: String) : Collator() {
     override fun compare(source: String?, target: String?): Int {
@@ -78,13 +78,13 @@ private class IntlCollator(private val sprache: String) : Collator() {
             SECONDARY -> "accent"
             else -> "variant"
         }
-        val c = jsVergleichen(sprache, empfindlich, source, target)
+        val c = jsCompareStrings(sprache, empfindlich, source, target)
         if (c == 0 && strength == IDENTICAL && source != target) return if (source < target) -1 else 1
         return c
     }
 }
 
-private fun jsVergleichen(sprache: String, empfindlich: String, a: String, b: String): Int {
+private fun jsCompareStrings(sprache: String, empfindlich: String, a: String, b: String): Int {
     val optionen: ULong = when (empfindlich) {
         "base" -> platform.Foundation.NSCaseInsensitiveSearch or platform.Foundation.NSDiacriticInsensitiveSearch
         "accent" -> platform.Foundation.NSCaseInsensitiveSearch
@@ -96,9 +96,9 @@ private fun jsVergleichen(sprache: String, empfindlich: String, a: String, b: St
 }
 
 /**
- * Ersatz fuer java.text.SimpleDateFormat: Lesen nachsichtig wie in Java (Namen ohne Ruecksicht auf Gross/Klein,
- * kurz oder lang; Zahlen beliebig lang; Zonen als +hhmm, GMT+hh:mm, UTC oder US-Kuerzel). Ohne Zone im Text gilt
- * die Standardzone. Musterbuchstaben: G y M d E a H k K h m s S z Z X und Literale.
+ * Substitute for java.text.SimpleDateFormat: lenient parsing as in Java (names regardless of upper/lower case,
+ * short or long; numbers of any length; zones as +hhmm, GMT+hh:mm, UTC or US abbreviations). Without a zone in the text
+ * the default zone applies. Pattern letters: G y M d E a H k K h m s S z Z X and literals.
  */
 open class SimpleDateFormat(private val muster: String, private val locale: Locale) {
 
@@ -110,9 +110,9 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
 
     private class Stueck(val zeichen: Char, val anzahl: Int, val text: String?)
 
-    private val stuecke: List<Stueck> = zerlegen(muster)
+    private val stuecke: List<Stueck> = splitApart(muster)
 
-    private fun zerlegen(m: String): List<Stueck> {
+    private fun splitApart(m: String): List<Stueck> {
         val out = ArrayList<Stueck>()
         var i = 0
         while (i < m.length) {
@@ -145,7 +145,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         return out
     }
 
-    private fun namen(feld: Char): List<Pair<String, Int>> {
+    private fun namesOf(feld: Char): List<Pair<String, Int>> {
         return when (feld) {
             'M', 'L' -> (1..12).flatMap { m -> listOf(java.time.format.TextStyle.FULL, java.time.format.TextStyle.SHORT, java.time.format.TextStyle.SHORT_STANDALONE).map { java.time.Month.of(m).getDisplayName(it, locale) to m } }
             'E' -> (1..7).flatMap { d -> listOf(java.time.format.TextStyle.FULL, java.time.format.TextStyle.SHORT, java.time.format.TextStyle.SHORT_STANDALONE).map { java.time.DayOfWeek.of(d).getDisplayName(it, locale) to d } }
@@ -179,7 +179,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         for ((index, s) in stuecke.withIndex()) {
             if (s.text != null) {
                 if (s.text.isBlank()) {
-                    // Leerraum im Muster: beliebig viel Leerraum im Text
+                    // Whitespace in the pattern: any amount of whitespace in the text
                     if (p < source.length && !source[p].isWhitespace()) fehler()
                     while (p < source.length && source[p].isWhitespace()) p++
                 } else {
@@ -191,7 +191,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
             val naechste = stuecke.getOrNull(index + 1)
             val naechsteIstZahl = naechste != null && naechste.text == null &&
                 (naechste.zeichen in "yYudHkKhmsS" || (naechste.zeichen in "ML" && naechste.anzahl <= 2))
-            fun zahl(): Long {
+            fun numberFrom(): Long {
                 val start = p
                 if (p < source.length && (source[p] == '-' || source[p] == '+') && s.zeichen == 'y') p++
                 val maxStellen = if (naechsteIstZahl) s.anzahl else Int.MAX_VALUE
@@ -201,7 +201,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
                 return source.substring(start, p).toLong()
             }
             fun text(): Int {
-                for ((n, w) in namen(s.zeichen)) {
+                for ((n, w) in namesOf(s.zeichen)) {
                     if (n.isNotEmpty() && source.regionMatches(p, n, 0, n.length, ignoreCase = true)) { p += n.length; return w }
                 }
                 fehler()
@@ -209,9 +209,9 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
             when (s.zeichen) {
                 'y', 'Y', 'u' -> {
                     val start = p
-                    val w = zahl()
+                    val w = numberFrom()
                     jahr = if (s.anzahl <= 2 && p - start == 2 && w >= 0) {
-                        // zweistellig: innerhalb von 80 Jahren vor und 20 nach heute
+                        // two-digit: within 80 years before and 20 after today
                         val heute = java.time.Year.now().value
                         val basis = heute - 80
                         var j = (basis / 100) * 100 + w
@@ -219,18 +219,18 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
                         j.toLong()
                     } else w
                 }
-                'M', 'L' -> monat = if (s.anzahl >= 3) text().toLong() else zahl()
-                'd' -> tag = zahl()
+                'M', 'L' -> monat = if (s.anzahl >= 3) text().toLong() else numberFrom()
+                'd' -> tag = numberFrom()
                 'E' -> text()
                 'a' -> ampm = text()
                 'G' -> bc = text() == 0
-                'H' -> stunde = zahl()
-                'k' -> stunde = zahl().let { if (it == 24L) 0L else it }
-                'K' -> { stunde = zahl(); halbtag = true }
-                'h' -> { stunde = zahl().let { if (it == 12L) 0L else it }; halbtag = true }
-                'm' -> minute = zahl()
-                's' -> sekunde = zahl()
-                'S' -> milli = zahl()
+                'H' -> stunde = numberFrom()
+                'k' -> stunde = numberFrom().let { if (it == 24L) 0L else it }
+                'K' -> { stunde = numberFrom(); halbtag = true }
+                'h' -> { stunde = numberFrom().let { if (it == 12L) 0L else it }; halbtag = true }
+                'm' -> minute = numberFrom()
+                's' -> sekunde = numberFrom()
+                'S' -> milli = numberFrom()
                 'z', 'Z', 'X' -> versatz = zone(source, p).also { p = it.second }.first ?: fehler()
                 else -> fehler()
             }
@@ -238,7 +238,7 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         if (halbtag && ampm == 1) stunde += 12
         val j = jahr ?: 1970L
         val jahrIso = if (bc) 1 - j else j
-        // nachsichtig wie Calendar: Ueberlaeufe wandern in die naechste Einheit
+        // lenient like Calendar: overflows roll into the next unit
         val datum = java.time.LocalDate.of(jahrIso.toInt(), 1, 1).plusMonths(monat - 1).plusDays(tag - 1)
         val ortszeit = datum.atStartOfDay().plusSeconds(stunde * 3600 + minute * 60 + sekunde).plusNanos(milli * 1_000_000)
         val ms = if (versatz != null) ortszeit.toInstant(java.time.ZoneOffset.ofTotalSeconds(versatz!!)).toEpochMilli()
@@ -246,10 +246,10 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         return Date(ms)
     }
 
-    /** Zone ab [start]: Versatz in Sekunden (oder null) und neue Position. */
+    /** Zone from [start]: offset in seconds (or null) and new position. */
     private fun zone(s: String, start: Int): Pair<Int?, Int> {
         var p = start
-        fun versatzZahl(): Int? {
+        fun parseOffsetNumber(): Int? {
             if (p >= s.length || (s[p] != '+' && s[p] != '-')) return null
             val vz = if (s[p] == '-') -1 else 1
             p++
@@ -274,14 +274,14 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
             if (h > 23 || m > 59) return null
             return vz * (h * 3600 + m * 60)
         }
-        versatzZahl()?.let { return it to p }
+        parseOffsetNumber()?.let { return it to p }
         p = start
         for ((name, wert) in ZONEN.entries.sortedByDescending { it.key.length }) {
             if (s.regionMatches(p, name, 0, name.length, ignoreCase = false)) {
                 p += name.length
                 if (name == "GMT" || name == "UTC" || name == "UT") {
                     val vor = p
-                    versatzZahl()?.let { return it to p }
+                    parseOffsetNumber()?.let { return it to p }
                     p = vor
                 }
                 return wert to p
@@ -290,32 +290,32 @@ open class SimpleDateFormat(private val muster: String, private val locale: Loca
         return null to start
     }
 
-    /** Formatieren in der Standardzone; Muster wie bei DateTimeFormatter (gaengige Buchstaben). */
+    /** Formatting in the default zone; patterns as with DateTimeFormatter (common letters). */
     fun format(date: Date): String {
         val z = java.time.Instant.ofEpochMilli(date.time).atZone(java.time.ZoneId.systemDefault())
         val sb = StringBuilder()
         for (s in stuecke) {
             if (s.text != null) { sb.append(s.text); continue }
             val n = s.anzahl
-            fun zahl(v: Int) = sb.append(v.toString().padStart(n, '0'))
+            fun numberFrom(v: Int) = sb.append(v.toString().padStart(n, '0'))
             when (s.zeichen) {
-                'y', 'Y', 'u' -> if (n == 2) sb.append((z.year % 100).toString().padStart(2, '0')) else zahl(z.year)
+                'y', 'Y', 'u' -> if (n == 2) sb.append((z.year % 100).toString().padStart(2, '0')) else numberFrom(z.year)
                 'M', 'L' -> when {
                     n >= 4 -> sb.append(z.month.getDisplayName(java.time.format.TextStyle.FULL, locale))
                     n == 3 -> sb.append(z.month.getDisplayName(java.time.format.TextStyle.SHORT, locale))
-                    else -> zahl(z.monthValue)
+                    else -> numberFrom(z.monthValue)
                 }
-                'd' -> zahl(z.dayOfMonth)
+                'd' -> numberFrom(z.dayOfMonth)
                 'E' -> sb.append(z.dayOfWeek.getDisplayName(if (n >= 4) java.time.format.TextStyle.FULL else java.time.format.TextStyle.SHORT, locale))
                 'a' -> sb.append(if (z.hour < 12) "AM" else "PM")
                 'G' -> sb.append(if (z.year >= 1) "AD" else "BC")
-                'H' -> zahl(z.hour)
-                'k' -> zahl(if (z.hour == 0) 24 else z.hour)
-                'K' -> zahl(z.hour % 12)
-                'h' -> zahl(if (z.hour % 12 == 0) 12 else z.hour % 12)
-                'm' -> zahl(z.minute)
-                's' -> zahl(z.second)
-                'S' -> zahl(z.nano / 1_000_000)
+                'H' -> numberFrom(z.hour)
+                'k' -> numberFrom(if (z.hour == 0) 24 else z.hour)
+                'K' -> numberFrom(z.hour % 12)
+                'h' -> numberFrom(if (z.hour % 12 == 0) 12 else z.hour % 12)
+                'm' -> numberFrom(z.minute)
+                's' -> numberFrom(z.second)
+                'S' -> numberFrom(z.nano / 1_000_000)
                 'Z', 'X', 'z' -> {
                     val o = z.offset.totalSeconds
                     if (s.zeichen == 'X' && o == 0) sb.append('Z')

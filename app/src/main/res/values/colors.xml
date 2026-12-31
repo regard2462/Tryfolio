@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#000000</color>
-    <!-- Grund des App-Symbols (Monogramm T mit Kerzen) -->
+    <!-- Background of the app icon (monogram T with candles) -->
     <color name="symbol_grund">#FFFFFF</color>
 </resources>

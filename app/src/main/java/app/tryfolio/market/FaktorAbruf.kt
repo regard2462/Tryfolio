@@ -7,11 +7,11 @@ import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 
-// Faktorrenditen fuer die Faktorzerlegung des Depots (0.78), zur Laufzeit von den Herausgebern geladen und nur im
-// Speicher gehalten; nichts davon liegt der App bei.
-// - Kenneth R. French Data Library (Fama/French fuenf Faktoren und Momentum, USA, monatlich): Dateien mit dem Vermerk
-//   „Copyright Eugene F. Fama and Kenneth R. French“, ohne weitere Bedingungen auf der Seite.
-// - Global Factor Data (Jensen, Kelly, Pedersen): Markt und Themen je Region, monatlich, CC BY-NC 4.0.
+// Factor returns for the factor decomposition of the portfolio (0.78), loaded at runtime from the publishers and kept only in
+// memory; none of it ships with the app.
+// - Kenneth R. French Data Library (Fama/French five factors and momentum, USA, monthly): files with the note
+//   „Copyright Eugene F. Fama and Kenneth R. French“, without further conditions on the page.
+// - Global Factor Data (Jensen, Kelly, Pedersen): market and themes per region, monthly, CC BY-NC 4.0.
 object FaktorAbruf {
 
     const val FRENCH_SEITE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html"
@@ -24,7 +24,7 @@ object FaktorAbruf {
     const val JKP_LIZENZ = "https://creativecommons.org/licenses/by-nc/4.0/"
     private const val JKP = "https://jkpfactors-data.s3.amazonaws.com/public/"
 
-    // Regionen der weltweiten Faktoren
+    // Regions of the worldwide factors
     const val WELT = "world"
     const val WELT_OHNE_USA = "world_ex_us"
 
@@ -36,17 +36,17 @@ object FaktorAbruf {
     private val speicher = ConcurrentHashMap<String, Pair<Long, Faktorzerlegung.Faktordaten>>()
     private val sperre = Mutex()
 
-    // [0.81] Welche Quelle zuletzt nicht antwortete ("french" oder "jkp"), null nach einem Erfolg; die Anzeige nennt sie im Hinweis
+    // [0.81] Which source did not answer last ("french" or "jkp"), null after a success; the display names it in the note
     @Volatile var ausfall: String? = null
         private set
 
-    private fun frisch(k: String): Faktorzerlegung.Faktordaten? = speicher[k]?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.second
+    private fun freshOne(k: String): Faktorzerlegung.Faktordaten? = speicher[k]?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.second
 
-    // Datei eines Themas je Region: [region]_[thema]_[monthly]_[vw_cap].zip
-    fun jkpAdresse(region: String, thema: String): String = "$JKP%5B$region%5D_%5B$thema%5D_%5Bmonthly%5D_%5Bvw_cap%5D.zip"
+    // File of a theme per region: [region]_[thema]_[monthly]_[vw_cap].zip
+    fun jkpUrl(region: String, thema: String): String = "$JKP%5B$region%5D_%5B$thema%5D_%5Bmonthly%5D_%5Bvw_cap%5D.zip"
 
-    // Erste CSV-Datei eines ZIP-Archivs als Text; null, wenn sie fehlt oder groesser als die Grenze ist.
-    fun csvAusZip(zip: ByteArray): String? = runCatching {
+    // First CSV file of a ZIP archive as text; null if it is missing or larger than the limit.
+    fun csvFromZip(zip: ByteArray): String? = runCatching {
         ZipInputStream(ByteArrayInputStream(zip)).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
@@ -65,43 +65,43 @@ object FaktorAbruf {
         }
     }.getOrNull()
 
-    private suspend fun csv(url: String): String? = api.datei(url, 4_000_000, kopf)?.let { csvAusZip(it) }
+    private suspend fun csv(url: String): String? = api.fileOf(url, 4_000_000, kopf)?.let { csvFromZip(it) }
 
-    // Fuenf Faktoren und Momentum fuer die USA mit dem Monatszins; null ohne Antwort.
+    // Five factors and momentum for the USA with the monthly interest rate; null without an answer.
     suspend fun french(): Faktorzerlegung.Faktordaten? {
-        frisch("french")?.let { return it }
+        freshOne("french")?.let { return it }
         return sperre.withLock {
-            frisch("french")?.let { return@withLock it }
+            freshOne("french")?.let { return@withLock it }
             val fuenf = csv(FRENCH_FUENF) ?: run { ausfall = "french"; return@withLock null }
             val mom = csv(FRENCH_MOMENTUM) ?: run { ausfall = "french"; return@withLock null }
-            Faktorzerlegung.ausFrench(fuenf, mom)?.also { speicher["french"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "french"; null }
+            Faktorzerlegung.factorsFromFrench(fuenf, mom)?.also { speicher["french"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "french"; null }
         }
     }
 
     private var kleinWert: Pair<Long, Map<Int, Double>>? = null
 
-    // Jahresrenditen der Small-Cap-Value-Aktien der USA (Portfolio SMALL HiBM aus sechs Portfolios nach Groesse und
-    // Buchwert/Kurs, wertgewichtet, nominal, in Anteilen) fuer die Boersengeschichte; null ohne Antwort.
-    suspend fun kleinWertJahre(): Map<Int, Double>? {
+    // Annual returns of US small-cap value stocks (portfolio SMALL HiBM from six portfolios by size and
+    // book-to-market, value-weighted, nominal, as fractions) for the market history; null without an answer.
+    suspend fun smallValueYears(): Map<Int, Double>? {
         kleinWert?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.let { return it.second }
         return sperre.withLock {
             kleinWert?.takeIf { System.currentTimeMillis() - it.first < HALTBAR }?.let { return@withLock it.second }
             val text = csv(FRENCH_SECHS) ?: return@withLock null
-            app.tryfolio.engine.LangeReihen.kleinWertLesen(text).takeIf { it.size >= 30 }
+            app.tryfolio.engine.LangeReihen.parseSmallValue(text).takeIf { it.size >= 30 }
                 ?.also { kleinWert = System.currentTimeMillis() to it }
         }
     }
 
-    // Markt und Themen einer Region; der Zins (US-Schatzwechsel, die Renditen sind Ueberrenditen in Dollar) kommt aus
-    // den Fama/French-Dateien. null ohne Antwort.
+    // Market and themes of a region; the interest rate (US Treasury bills, the returns are excess returns in dollars) comes from
+    // the Fama/French files. null without an answer.
     suspend fun jkp(region: String): Faktorzerlegung.Faktordaten? {
-        frisch("jkp|$region")?.let { return it }
+        freshOne("jkp|$region")?.let { return it }
         val zins = french()?.zins ?: return null
         return sperre.withLock {
-            frisch("jkp|$region")?.let { return@withLock it }
-            val markt = csv(jkpAdresse(region, "mkt")) ?: run { ausfall = "jkp"; return@withLock null }
-            val themen = csv(jkpAdresse(region, "all_themes")) ?: run { ausfall = "jkp"; return@withLock null }
-            Faktorzerlegung.ausJkp(markt, themen, zins)?.also { speicher["jkp|$region"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "jkp"; null }
+            freshOne("jkp|$region")?.let { return@withLock it }
+            val markt = csv(jkpUrl(region, "mkt")) ?: run { ausfall = "jkp"; return@withLock null }
+            val themen = csv(jkpUrl(region, "all_themes")) ?: run { ausfall = "jkp"; return@withLock null }
+            Faktorzerlegung.factorsFromJkp(markt, themen, zins)?.also { speicher["jkp|$region"] = System.currentTimeMillis() to it; ausfall = null } ?: run { ausfall = "jkp"; null }
         }
     }
 }

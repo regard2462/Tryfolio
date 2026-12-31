@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte vom 09.12.2026: neue Punkte der Waage (BullBearLuecken), die Zeilen zu Verwaesserung durch Vertraege (ATM, variable Wandlung,
-// genehmigte gegen ausstehende Aktien) und der Clawback-Hinweis. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of 09.12.2026: new points of the scale (BullBearLuecken), the lines on dilution through contracts (ATM, variable conversion,
+// authorized against outstanding shares) and the clawback note. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object BullBear0912Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String? {
@@ -14,35 +14,35 @@ internal object BullBear0912Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w).orEmpty()
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
-    // Gruende der Bilanzampel (Bitmaske BullBearLuecken.G_...), mit Komma getrennt
-    fun bilanzGruende(deutsch: Boolean, maske: Int): String =
+    // Reasons of the balance sheet traffic light (bit mask BullBearLuecken.G_...), separated by commas
+    fun balanceSheetReasons(deutsch: Boolean, maske: Int): String =
         listOf(1, 2, 4, 8, 16, 32).filter { maske and it != 0 }.mapNotNull { text(deutsch, "g.$it") }.joinToString(", ")
 
-    // Funde der Vertraege als Aufzaehlung (Maske VerwaesserungText.ATM, WANDEL, GENEHMIGT, ERHOEHUNG); betrag und anteil als fertige Texte, leer ohne Angabe
-    fun vertragsTeile(deutsch: Boolean, maske: Int, betrag: String, anteil: String): String = buildList {
+    // Findings of the contracts as an enumeration (mask VerwaesserungText.ATM, WANDEL, GENEHMIGT, ERHOEHUNG); betrag and anteil as finished texts, empty without a value
+    fun contractParts(deutsch: Boolean, maske: Int, betrag: String, anteil: String): String = buildList {
         if (maske and 1 != 0) text(deutsch, if (betrag.isBlank()) "v.atm" else "v.atm.betrag", betrag)?.let { add(it) }
         if (maske and 2 != 0) text(deutsch, "v.wandel")?.let { add(it) }
         if (maske and 4 != 0) text(deutsch, "v.genehmigt", anteil)?.let { add(it) }
         if (maske and 8 != 0) text(deutsch, "v.erhoehung")?.let { add(it) }
     }.joinToString(", ")
 
-    // Text des Punkts in der Waage. w: Werte der Seite als fertige Texte (siehe bbPunktText)
-    fun kennzahl(deutsch: Boolean, key: String, w: List<String>): String? {
+    // Text of the point in the scale. w: values of the page as finished texts (see bullBearPointText)
+    fun metricOf(deutsch: Boolean, key: String, w: List<String>): String? {
         fun a(i: Int) = w.getOrElse(i) { "" }
         return when (key) {
             "SCHWANKUNG_EIGEN" -> text(deutsch, "kz.SCHWANKUNG_EIGEN", a(0))
             "BEWERTUNG_ROT" -> text(deutsch, "kz.BEWERTUNG_ROT." + (if (a(2).isBlank() || a(2) == "0") "ohne" else if (a(2) == "1") "bisher" else "erwartet"), a(0), a(1))
-            "BILANZ_AMPEL" -> text(deutsch, if (a(0) == "1") "kz.BILANZ_AMPEL.rot" else "kz.BILANZ_AMPEL.gelb", bilanzGruende(deutsch, a(1).toIntOrNull() ?: 0))
+            "BILANZ_AMPEL" -> text(deutsch, if (a(0) == "1") "kz.BILANZ_AMPEL.rot" else "kz.BILANZ_AMPEL.gelb", balanceSheetReasons(deutsch, a(1).toIntOrNull() ?: 0))
             "TREND_ABWAERTS" -> text(deutsch, "kz.TREND_ABWAERTS", a(0))
             "MARGE_SCHRUMPFT" -> text(deutsch, "kz.MARGE_SCHRUMPFT", a(0), a(1), a(2))
-            "VERWAESSERUNG_VERTRAG" -> text(deutsch, "kz.VERWAESSERUNG_VERTRAG", vertragsTeile(deutsch, a(0).toIntOrNull() ?: 0, a(1), a(2)))
+            "VERWAESSERUNG_VERTRAG" -> text(deutsch, "kz.VERWAESSERUNG_VERTRAG", contractParts(deutsch, a(0).toIntOrNull() ?: 0, a(1), a(2)))
             else -> null
         }
     }
 
-    fun warum(deutsch: Boolean, key: String): String? = when (key) {
+    fun reasonText(deutsch: Boolean, key: String): String? = when (key) {
         "SCHWANKUNG_EIGEN", "BEWERTUNG_ROT", "BILANZ_AMPEL", "TREND_ABWAERTS", "MARGE_SCHRUMPFT", "VERWAESSERUNG_VERTRAG" -> text(deutsch, "warum.$key")
         else -> null
     }
@@ -67,7 +67,7 @@ internal object BullBear0912Texte {
         "warum.BILANZ_AMPEL" to "Die Bilanzampel fasst Piotroski (neun Prüfungen zu Gewinn, Schulden und Effizienz) und Altman (Pleiterisiko) zusammen, bei Banken Kapitalrendite und Eigenkapitalquote. Gelb zählt halb, Rot voll. Steht schon ein einzelner Bilanzpunkt in der Liste, entfällt dieser.",
         "warum.TREND_ABWAERTS" to "Die 200-Tage-Linie ist der Durchschnitt der letzten 200 Schlusskurse. Liegt der Kurs darunter und zeigen die Indikatoren zusammen nach unten, läuft ein Abwärtstrend. Das beschreibt die Lage, es sagt keinen Kurs voraus. Mit dem Abstand zum Jahreshoch zählt der Trend höchstens eineinhalbfach.",
         "warum.MARGE_SCHRUMPFT" to "Bei dünner Marge bleibt wenig Puffer, schon kleine Kostensteigerungen drücken den Gewinn stark. Gezählt werden die Jahresgewinne der Seite. Die Nettomarge liegt höchstens bei 5 %, der Gewinn sinkt im Schnitt um mindestens 5 % im Jahr und fiel in mindestens zwei Jahren. Ein einzelnes starkes Quartal ändert das nicht.",
-        // Verwässerung durch Verträge (SEC-Texte, siehe VerwaesserungText)
+        // Dilution through contracts (SEC texts, see VerwaesserungText)
         "kz.VERWAESSERUNG_VERTRAG" to "Neue Aktien über laufende Verträge möglich: {0}",
         "v.atm" to "ATM-Programm (laufender Verkauf neuer Aktien zum Börsenkurs)",
         "v.atm.betrag" to "ATM-Programm über bis zu {0} (laufender Verkauf neuer Aktien zum Börsenkurs)",

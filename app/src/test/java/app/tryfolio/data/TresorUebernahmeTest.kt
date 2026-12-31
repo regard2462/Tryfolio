@@ -19,7 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Ersatz-Tresor mit Schaltern fuer Lese- und Schreibfehler und Zaehlern fuer die Zugriffe.
+// Replacement vault with switches for read and write errors and counters for the accesses.
 private class FakeTresor : TresorSpeicher {
     override var verfuegbar = true
     val daten = mutableMapOf<String, String>()
@@ -27,19 +27,19 @@ private class FakeTresor : TresorSpeicher {
     var schreibenFehlt = false
     val geschrieben = mutableListOf<Pair<String, String?>>()
 
-    override fun lesen(name: String): TresorLesen = when {
+    override fun readFrom(name: String): TresorLesen = when {
         lesenFehlt -> TresorLesen.Fehler
         else -> daten[name]?.let { TresorLesen.Wert(it) } ?: TresorLesen.Leer
     }
 
-    override fun schreiben(name: String, wert: String?) {
+    override fun writeOut(name: String, wert: String?) {
         if (schreibenFehlt) throw IllegalStateException("write failed")
         geschrieben += name to wert
         if (wert == null) daten.remove(name) else daten[name] = wert
     }
 }
 
-// DataStore im Speicher, damit die Tests nicht von Dateisperren des Betriebssystems abhaengen.
+// DataStore in memory, so that the tests do not depend on file locks of the operating system.
 private class SpeicherStore : DataStore<Preferences> {
     private val stand = MutableStateFlow<Preferences>(emptyPreferences())
     private val sperre = Mutex()
@@ -57,15 +57,15 @@ class TresorUebernahmeTest {
 
     private fun datastore(): DataStore<Preferences> = SpeicherStore()
 
-    private suspend fun alterKlartext(ds: DataStore<Preferences>) = ds.edit {
+    private suspend fun legacyPlaintext(ds: DataStore<Preferences>) = ds.edit {
         it[guardianDatei] = "g-alt"
         it[finnhubDatei] = "f-alt"
         it[steuerDatei] = "12345678901"
     }
 
-    @Test fun uebernahmeLoeschtKlartextUndBehaeltWerte() = runBlocking {
+    @Test fun migrationDeletesPlaintextAndKeepsValues() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it }
         val p = ds.data.first()
@@ -74,12 +74,12 @@ class TresorUebernahmeTest {
         assertEquals("12345678901", t.daten["schluessel_steuer_id"])
         val e = s.flow.first()
         assertEquals("g-alt", e.keyGuardian); assertEquals("f-alt", e.keyFinnhub); assertEquals("12345678901", e.taxId)
-        // Zweite Instanz des Stores liest nur noch aus dem Tresor
+        // The second instance of the store now only reads from the vault
         assertEquals("g-alt", SettingsStore(ds, t).flow.first().keyGuardian)
     }
 
-    // Ein neuer Schluessel landet nur im Tresor, die Datei bleibt gleich; die Einstellungen muessen trotzdem neu kommen
-    @Test fun neuerSchluesselErscheintOhneNeustart() = runBlocking {
+    // A new key only ends up in the vault, the file stays the same; the settings must still arrive anew
+    @Test fun newKeyAppearsWithoutRestart() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
         val s = SettingsStore(ds, t)
         s.update { it }
@@ -90,32 +90,32 @@ class TresorUebernahmeTest {
         assertEquals("f-neu", t.daten["schluessel_finnhub"])
     }
 
-    @Test fun uebernahmeIstWiederholbar() = runBlocking {
+    @Test fun migrationIsRepeatable() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         repeat(3) { s.update { it } }
         assertEquals(3, t.geschrieben.size)
     }
 
-    @Test fun schreibfehlerLaesstKlartextStehenUndWertBleibtNutzbar() = runBlocking {
+    @Test fun writeErrorKeepsPlaintextAndValueUsable() = runBlocking {
         val ds = datastore(); val t = FakeTresor().apply { schreibenFehlt = true }
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it }
         val p = ds.data.first()
         assertEquals("g-alt", p[guardianDatei]); assertEquals("12345678901", p[steuerDatei])
         assertEquals("g-alt", s.flow.first().keyGuardian)
-        // Spaeter geht es: die Uebernahme holt es nach
+        // Later it works: the migration catches up
         t.schreibenFehlt = false
         s.update { it }
         assertNull(ds.data.first()[guardianDatei])
         assertEquals("g-alt", t.daten["schluessel_guardian"])
     }
 
-    @Test fun lesefehlerGefolgtVonUpdateLaesstTresorUnberuehrt() = runBlocking {
+    @Test fun readErrorThenUpdateLeavesVaultUntouched() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         SettingsStore(ds, t).update { it }
         t.geschrieben.clear()
         t.lesenFehlt = true
@@ -126,16 +126,16 @@ class TresorUebernahmeTest {
         assertTrue(t.geschrieben.isEmpty())
         assertEquals("g-alt", t.daten["schluessel_guardian"])
         assertEquals("f-alt", t.daten["schluessel_finnhub"])
-        // Beim naechsten Lesen ohne Fehler ist alles da
+        // On the next read without error everything is there
         t.lesenFehlt = false
-        s.tresorNeuLesen()
+        s.reloadVault()
         assertEquals("g-alt", s.flow.first().keyGuardian)
         assertEquals("Alex", s.flow.first().ownerName)
     }
 
-    @Test fun lesefehlerMitKlartextInDateiNutztKlartext() = runBlocking {
+    @Test fun readErrorWithPlaintextInFileUsesPlaintext() = runBlocking {
         val ds = datastore(); val t = FakeTresor().apply { lesenFehlt = true }
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it.copy(ownerName = "Alex") }
         assertEquals("g-alt", s.flow.first().keyGuardian)
@@ -143,9 +143,9 @@ class TresorUebernahmeTest {
         assertTrue(t.geschrieben.isEmpty())
     }
 
-    @Test fun ausdruecklichesLeerenLoeschtDenEintrag() = runBlocking {
+    @Test fun explicitClearingDeletesEntry() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it }
         s.update { it.copy(keyGuardian = "") }
@@ -154,9 +154,9 @@ class TresorUebernahmeTest {
         assertEquals("", s.flow.first().keyGuardian)
     }
 
-    @Test fun aendernSchreibtNurDiesesFeld() = runBlocking {
+    @Test fun changeWritesOnlyThatField() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it }
         t.geschrieben.clear()
@@ -166,9 +166,9 @@ class TresorUebernahmeTest {
         assertNull(ds.data.first()[finnhubDatei])
     }
 
-    @Test fun unveraendertesSpeichernSchreibtNichts() = runBlocking {
+    @Test fun unchangedSaveWritesNothing() = runBlocking {
         val ds = datastore(); val t = FakeTresor()
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it }
         t.geschrieben.clear()
@@ -177,9 +177,9 @@ class TresorUebernahmeTest {
         assertTrue(t.geschrieben.isEmpty())
     }
 
-    @Test fun ohneTresorBleibtAllesImKlartext() = runBlocking {
+    @Test fun withoutVaultEverythingStaysPlaintext() = runBlocking {
         val ds = datastore(); val t = FakeTresor().apply { verfuegbar = false }
-        alterKlartext(ds)
+        legacyPlaintext(ds)
         val s = SettingsStore(ds, t)
         s.update { it.copy(keyDeepl = "d") }
         val p = ds.data.first()

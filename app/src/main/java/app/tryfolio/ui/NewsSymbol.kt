@@ -13,8 +13,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.tryfolio.AppState
 
-// Symbol in der Kopfzeile der Nachrichten: ein Tipp fuehrt aus, langes Druecken nennt die Funktion als Meldung (ersetzt den
-// Tooltip, den es auf Touchgeraeten nicht gibt).
+// Icon in the news header: a tap executes, a long press names the function as a message (replaces the
+// tooltip that does not exist on touch devices).
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NewsSymbol(beschriftung: String, state: AppState, onClick: () -> Unit, inhalt: @Composable () -> Unit) {

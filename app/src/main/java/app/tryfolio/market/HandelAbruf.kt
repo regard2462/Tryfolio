@@ -25,41 +25,41 @@ import java.io.File
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-// Warenexporte je Land aus UN Comtrade (Vorschau-Schnittstelle der Vereinten Nationen, ohne Schluessel und Anmeldung), je Land
-// beim Oeffnen des Laenderblatts geholt und im Ordner der App gespeichert. Zwei Abrufe je Land: die Exporte nach Abnehmerland
-// (alle Waren) und die Exporte weltweit nach Zolltarifkapiteln (2-Steller, die Waren werden zu den Gruppen von
-// LaenderZusatz.Warengruppe zusammengefasst). Dazu einmal die Referenzlisten der Laender (Berichter und Partner, M49-Nummern mit
-// ISO-Kennung). Meldet ein Land nichts, wird der Handel aus den Importen der meldenden Laender gespiegelt: ein Abruf mit dem Land
-// als Partner und den Importen aller Berichter, dazu die Importe der acht groessten Abnehmer nach Zolltarifkapiteln.
+// Goods exports per country from UN Comtrade (preview interface of the United Nations, without a key and registration), fetched per country
+// when the country sheet is opened and stored in the app's folder. Two fetches per country: exports by buyer country
+// (all goods) and exports worldwide by customs tariff chapter (2-digit, the goods are combined into the groups of
+// LaenderZusatz.Warengruppe). Plus once the reference lists of the countries (reporters and partners, M49 numbers with
+// ISO code). If a country reports nothing, its trade is mirrored from the imports of the reporting countries: one fetch with the country
+// as partner and the imports of all reporters, plus the imports of the eight largest buyers by customs tariff chapter.
 object HandelAbruf {
 
     const val SEITE = "https://comtradeplus.un.org/"
     private const val API = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
     private const val BERICHTER = "https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"
     private const val PARTNER = "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
-    // [0.90] Drei Sekunden: bei zwei Sekunden Abstand antwortete die Vorschau nach etwa fuenf Abrufen mit 429 und die Handelsabschnitte
-    // der naechsten Laender blieben aus
+    // [0.90] Three seconds: with a two-second interval the preview answered after about five fetches with 429 and the trade sections
+    // of the next countries were missing
     private const val PAUSE_MS = 3_000L
 
-    // Jahr der Daten: Die Meldungen der Laender erscheinen mit etwa einem Jahr Verzug, darum zuerst vorletztes Jahr, dann zwei Jahre davor
+    // Year of the data: the countries' reports appear with about one year's delay, therefore first the year before last, then two years before that
     private const val JAHRE_ZURUECK = 2
     private const val VERSUCHE = 2
 
-    // Wie lange gespeicherte Werte gelten (Tage): Jahreswerte; Laender ohne Meldung seltener neu fragen
+    // How long stored values are valid (days): annual values; ask countries without a report again less often
     const val FRISCH_TAGE = 180
     const val LEER_TAGE = 60
 
-    // Pause nach 403 oder 429 (Stunden), nach einem Netzfehler (Minuten)
+    // Pause after 403 or 429 (hours), after a network error (minutes)
     const val SPERRE_STUNDEN = 12
-    // 429 heisst nur zu schnell, nicht gesperrt: nach einer halben Stunde darf es weitergehen
+    // 429 only means too fast, not blocked: after half an hour it may continue
     const val SPERRE_429_MINUTEN = 30
     const val FEHLER_MINUTEN = 20
 
-    // Wie viele Gueter und Abnehmer je Land gespeichert werden
+    // How many goods and buyers are stored per country
     private const val ANZAHL = 6
 
-    // Zolltarifkapitel (HS 2-Steller) zu den Warengruppen
-    fun gruppe(kapitel: Int): Warengruppe? = when (kapitel) {
+    // Customs tariff chapters (HS 2-digit) for the goods groups
+    fun groupFor(kapitel: Int): Warengruppe? = when (kapitel) {
         in 1..24 -> Warengruppe.AGRAR
         27 -> Warengruppe.BRENNSTOFF
         26, in 72..83 -> Warengruppe.ERZ
@@ -77,36 +77,36 @@ object HandelAbruf {
         else -> null
     }
 
-    fun partnerAdresse(berichter: Int, jahr: Int): String =
+    fun tradePartnersUrl(berichter: Int, jahr: Int): String =
         "$API?reporterCode=$berichter&period=$jahr&cmdCode=TOTAL&flowCode=X&partnerCode=&partner2Code=0&customsCode=C00&motCode=0&maxRecords=500"
 
-    fun gueterAdresse(berichter: Int, jahr: Int): String =
+    fun tradeGoodsUrl(berichter: Int, jahr: Int): String =
         "$API?reporterCode=$berichter&period=$jahr&cmdCode=AG2&flowCode=X&partnerCode=0&partner2Code=0&customsCode=C00&motCode=0&maxRecords=500"
 
-    // Spiegelung: Importe (flowCode=M) aller meldenden Laender, deren Partner das gesuchte Land ist
-    fun spiegelPartnerAdresse(partnerNr: Int, jahr: Int): String =
+    // Mirroring: imports (flowCode=M) of all reporting countries whose partner is the searched country
+    fun mirrorPartnersUrl(partnerNr: Int, jahr: Int): String =
         "$API?reporterCode=&period=$jahr&cmdCode=TOTAL&flowCode=M&partnerCode=$partnerNr&partner2Code=0&customsCode=C00&motCode=0&maxRecords=500"
 
-    // Importe einiger Berichter aus dem gesuchten Land nach Zolltarifkapiteln (vier Berichter bleiben unter den 500 Zeilen je Antwort)
-    fun spiegelGueterAdresse(partnerNr: Int, jahr: Int, berichter: List<Int>): String =
+    // Imports of some reporters from the searched country by customs tariff chapter (four reporters stay under the 500 rows per answer)
+    fun mirrorGoodsUrl(partnerNr: Int, jahr: Int, berichter: List<Int>): String =
         "$API?reporterCode=${berichter.joinToString(",")}&period=$jahr&cmdCode=AG2&flowCode=M&partnerCode=$partnerNr&partner2Code=0&customsCode=C00&motCode=0&maxRecords=500"
 
     private const val SPIEGEL_ABNEHMER = 8
     private const val SPIEGEL_STAPEL = 4
 
-    // Die groessten Abnehmer (M49-Nummer des Berichters) aus der Antwort der Gesamtimporte; das Land selbst zaehlt nicht.
-    fun spiegelAbnehmer(totalJson: String, a3: String, k: Kennungen): List<Int> =
-        zeilen(totalJson, "reporterCode").orEmpty()
+    // The largest buyers (M49 number of the reporter) from the answer of the total imports; the country itself does not count.
+    fun mirrorBuyers(totalJson: String, a3: String, k: Kennungen): List<Int> =
+        linesFor(totalJson, "reporterCode").orEmpty()
             .mapNotNull { (nr, w) -> nr.toIntOrNull()?.takeIf { w > 0.0 && k.partner[it] != null && k.partner[it] != a3 }?.let { it to w } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
             .entries.sortedByDescending { it.value }.take(SPIEGEL_ABNEHMER).map { it.key }
 
-    // Gespiegelter Handel: Abnehmer als Anteil an den Importen aller meldenden Laender aus dem Land, Waren aus den Importen der
-    // groessten Abnehmer (gueterJsons, eine Antwort je Stapel). Der Gesamtwert bleibt 0, weil er nur einen Teil der Abnehmer deckt.
-    // null, wenn keine Importe vorliegen.
-    fun spiegeln(totalJson: String, gueterJsons: List<String>, jahr: Int, a3: String, k: Kennungen): LaenderZusatz.Handel? {
+    // Mirrored trade: buyers as share of the imports of all reporting countries from the country, goods from the imports of the
+    // largest buyers (gueterJsons, one answer per batch). The total value stays 0 because it covers only part of the buyers.
+    // null if there are no imports.
+    fun mirrorTradeData(totalJson: String, gueterJsons: List<String>, jahr: Int, a3: String, k: Kennungen): LaenderZusatz.Handel? {
         val je = HashMap<String, Double>()
-        for ((nr, w) in zeilen(totalJson, "reporterCode").orEmpty()) {
+        for ((nr, w) in linesFor(totalJson, "reporterCode").orEmpty()) {
             val l = k.partner[nr.toIntOrNull() ?: continue] ?: continue
             if (l != a3 && w > 0.0) je[l] = (je[l] ?: 0.0) + w
         }
@@ -114,9 +114,9 @@ object HandelAbruf {
         val partner = if (gesamt <= 0.0) emptyList() else je.entries.sortedByDescending { it.value }.take(ANZAHL)
             .map { it.key to (it.value / gesamt * 1000.0).roundToInt() }.filter { it.second > 0 }
         val kapitel = HashMap<Warengruppe, Double>()
-        for (json in gueterJsons) for ((nr, w) in zeilen(json, "cmdCode").orEmpty()) {
+        for (json in gueterJsons) for ((nr, w) in linesFor(json, "cmdCode").orEmpty()) {
             if (w <= 0.0) continue
-            gruppe(nr.toIntOrNull() ?: continue)?.let { kapitel[it] = (kapitel[it] ?: 0.0) + w }
+            groupFor(nr.toIntOrNull() ?: continue)?.let { kapitel[it] = (kapitel[it] ?: 0.0) + w }
         }
         val summe = kapitel.values.sum()
         val gueter = if (summe <= 0.0) emptyList() else kapitel.entries.sortedByDescending { it.value }.take(ANZAHL)
@@ -125,10 +125,10 @@ object HandelAbruf {
         return LaenderZusatz.Handel(jahr, 0.0, gueter, partner, spiegel = true)
     }
 
-    // M49-Nummern: Berichter (ISO3 -> Nummer) und Partner (Nummer -> ISO3, nur einzelne Laender)
+    // M49 numbers: reporters (ISO3 -> number) and partners (number -> ISO3, single countries only)
     class Kennungen(val berichter: Map<String, Int>, val partner: Map<Int, String>)
 
-    fun kennungenLesen(berichter: String, partner: String): Kennungen? = runCatching {
+    fun parseCountryCodes(berichter: String, partner: String): Kennungen? = runCatching {
         val b = HashMap<String, Int>()
         for (e in Json.parseToJsonElement(berichter).jsonObject["results"]?.jsonArray.orEmpty()) {
             val o = e.jsonObject
@@ -148,8 +148,8 @@ object HandelAbruf {
         if (b.size < 100 || p.size < 100) null else Kennungen(b, p)
     }.getOrNull()
 
-    // Zeilen einer Antwort: (partnerCode oder Kapitel, Wert); null bei Fehlerantwort. Eine leere Liste heisst: keine Meldung.
-    private fun zeilen(json: String, schluessel: String): List<Pair<String, Double>>? = runCatching {
+    // Rows of an answer: (partnerCode or chapter, value); null on an error answer. An empty list means: no report.
+    private fun linesFor(json: String, schluessel: String): List<Pair<String, Double>>? = runCatching {
         val o = Json.parseToJsonElement(json).jsonObject
         if (!o["error"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()) return null
         (o["data"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -160,13 +160,13 @@ object HandelAbruf {
         }
     }.getOrNull()
 
-    // Zahl der Zeilen der Antwort (null bei Fehlerantwort), um "keine Meldung" von einem Fehler zu trennen
-    fun anzahl(json: String): Int? = zeilen(json, "partnerCode")?.size
+    // Number of rows of the answer (null on an error answer), to separate "no report" from an error
+    fun countOf(json: String): Int? = linesFor(json, "partnerCode")?.size
 
-    // Handel aus beiden Antworten: Gesamtwert und Abnehmer aus der ersten, Warengruppen aus der zweiten. Anteile in Promille.
-    // null, wenn die Antworten weder Abnehmer noch Waren ergeben.
-    fun auswerten(partnerJson: String, gueterJson: String, jahr: Int, k: Kennungen): LaenderZusatz.Handel? {
-        val teilnehmer = zeilen(partnerJson, "partnerCode").orEmpty().associate { it.first.toInt() to it.second }
+    // Trade from both answers: total value and buyers from the first, goods groups from the second. Shares in per mille.
+    // null if the answers yield neither buyers nor goods.
+    fun evaluate(partnerJson: String, gueterJson: String, jahr: Int, k: Kennungen): LaenderZusatz.Handel? {
+        val teilnehmer = linesFor(partnerJson, "partnerCode").orEmpty().associate { it.first.toInt() to it.second }
         val gesamt = teilnehmer[0] ?: 0.0
         val partner = if (gesamt <= 0.0) emptyList() else teilnehmer.entries
             .filter { it.key != 0 && k.partner.containsKey(it.key) && it.value > 0.0 }
@@ -174,9 +174,9 @@ object HandelAbruf {
             .map { k.partner.getValue(it.key) to (it.value / gesamt * 1000.0).roundToInt() }
             .filter { it.second > 0 }
         val kapitel = HashMap<Warengruppe, Double>()
-        for ((nr, w) in zeilen(gueterJson, "cmdCode").orEmpty()) {
+        for ((nr, w) in linesFor(gueterJson, "cmdCode").orEmpty()) {
             if (w <= 0.0) continue
-            gruppe(nr.toIntOrNull() ?: continue)?.let { kapitel[it] = (kapitel[it] ?: 0.0) + w }
+            groupFor(nr.toIntOrNull() ?: continue)?.let { kapitel[it] = (kapitel[it] ?: 0.0) + w }
         }
         val summe = kapitel.values.sum()
         val gueter = if (summe <= 0.0) emptyList() else kapitel.entries.sortedByDescending { it.value }.take(ANZAHL)
@@ -185,9 +185,9 @@ object HandelAbruf {
         return LaenderZusatz.Handel(jahr, gesamt, gueter, partner)
     }
 
-    // Im Schema von LaenderZusatz.handelLesen: {"l":{A3:{"j","w","g":[[Kuerzel,Promille]],"p":[[A3,Promille]]}}}
-    // "m":1 steht bei gespiegelten Werten.
-    fun schreiben(a3: String, h: LaenderZusatz.Handel, abgerufen: Long): String = buildJsonObject {
+    // In the schema of LaenderZusatz.parseTrade: {"l":{A3:{"j","w","g":[[Kuerzel,Promille]],"p":[[A3,Promille]]}}}
+    // "m":1 appears for mirrored values.
+    fun writeOut(a3: String, h: LaenderZusatz.Handel, abgerufen: Long): String = buildJsonObject {
         put("abgerufen", abgerufen)
         put("l", buildJsonObject {
             put(a3, buildJsonObject {
@@ -200,33 +200,33 @@ object HandelAbruf {
         })
     }.toString()
 
-    private fun leer(abgerufen: Long): String = buildJsonObject { put("abgerufen", abgerufen); put("leer", 1) }.toString()
+    private fun emptyOne(abgerufen: Long): String = buildJsonObject { put("abgerufen", abgerufen); put("leer", 1) }.toString()
 
-    // Gespeicherter Stand eines Landes: Zeitpunkt des Abrufs und der Handel (null: Land hat nichts gemeldet)
+    // Stored state of a country: time of the fetch and the trade (null: country reported nothing)
     class Stand(val abgerufen: Long, val handel: LaenderZusatz.Handel?)
 
-    fun standLesen(text: String, a3: String): Stand? = runCatching {
+    fun parseTradeStats(text: String, a3: String): Stand? = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val t = o["abgerufen"]?.jsonPrimitive?.doubleOrNull?.toLong() ?: return null
-        if (o["leer"] != null) Stand(t, null) else LaenderZusatz.handelLesen(text)[a3]?.let { Stand(t, it) }
+        if (o["leer"] != null) Stand(t, null) else LaenderZusatz.parseTrade(text)[a3]?.let { Stand(t, it) }
     }.getOrNull()
 
-    // Je Land eine Datei im Ordner der App; hoechstens ein Abruf nach dem anderen, mit zwei Sekunden Abstand
+    // One file per country in the app's folder; at most one fetch after another, with a two-second interval
     class Lader(private val ordner: File, private val api: MarketApi) {
         private val sperre = Mutex()
         @Volatile private var kennungen: Kennungen? = null
         @Volatile private var pauseBis = 0L
         private var letzterAbruf = 0L
 
-        private fun datei(name: String) = SichereDatei(File(ordner, name))
+        private fun fileOf(name: String) = SichereDatei(File(ordner, name))
 
-        private fun gespeichert(a3: String): Stand? =
-            runCatching { standLesen(datei("$a3.json").lesen().toString(Charsets.UTF_8), a3) }.getOrNull()
+        private fun storedValue(a3: String): Stand? =
+            runCatching { parseTradeStats(fileOf("$a3.json").readFrom().toString(Charsets.UTF_8), a3) }.getOrNull()
 
-        private suspend fun abrufen(url: String): MarketApi.Antwort {
+        private suspend fun fetchData(url: String): MarketApi.Antwort {
             val warte = letzterAbruf + PAUSE_MS - System.currentTimeMillis()
             if (warte > 0) delay(warte)
-            val a = api.anfrage(url, mapOf("User-Agent" to MarketApi.BROWSER_UA), max = 4_000_000)
+            val a = api.buildRequest(url, mapOf("User-Agent" to MarketApi.BROWSER_UA), max = 4_000_000)
             letzterAbruf = System.currentTimeMillis()
             if (a.code == 403) pauseBis = letzterAbruf + SPERRE_STUNDEN * 3_600_000L
             else if (a.code == 429) pauseBis = letzterAbruf + SPERRE_429_MINUTEN * 60_000L
@@ -234,12 +234,12 @@ object HandelAbruf {
             return a
         }
 
-        // Berichter- und Partnerliste: gespeichert (ein Jahr gueltig) oder neu geholt
-        private suspend fun kennungenLaden(jetzt: Long): Kennungen? {
+        // Reporter and partner list: stored (valid for one year) or fetched anew
+        private suspend fun loadCountryCodes(jetzt: Long): Kennungen? {
             kennungen?.let { return it }
-            val d = datei("kennungen.json")
+            val d = fileOf("kennungen.json")
             runCatching {
-                val o = Json.parseToJsonElement(d.lesen().toString(Charsets.UTF_8)).jsonObject
+                val o = Json.parseToJsonElement(d.readFrom().toString(Charsets.UTF_8)).jsonObject
                 val t = o["abgerufen"]?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L
                 if (jetzt - t < 365L * 86_400_000L) {
                     val b = o["b"]!!.jsonObject.mapValues { it.value.jsonPrimitive.int }
@@ -247,13 +247,13 @@ object HandelAbruf {
                     if (b.size >= 100 && p.size >= 100) return Kennungen(b, p).also { kennungen = it }
                 }
             }
-            val b = abrufen(BERICHTER).takeIf { it.ok }?.text ?: return null
-            val p = abrufen(PARTNER).takeIf { it.ok }?.text ?: return null
-            val k = kennungenLesen(b, p) ?: return null
+            val b = fetchData(BERICHTER).takeIf { it.ok }?.text ?: return null
+            val p = fetchData(PARTNER).takeIf { it.ok }?.text ?: return null
+            val k = parseCountryCodes(b, p) ?: return null
             kennungen = k
             runCatching {
                 ordner.mkdirs()
-                d.schreiben(buildJsonObject {
+                d.writeOut(buildJsonObject {
                     put("abgerufen", jetzt)
                     put("b", buildJsonObject { for ((a3, nr) in k.berichter) put(a3, nr) })
                     put("p", buildJsonObject { for ((nr, a3) in k.partner) put(nr.toString(), a3) })
@@ -262,54 +262,54 @@ object HandelAbruf {
             return k
         }
 
-        // Handel eines Landes (ISO3). netz = false: nur der gespeicherte Stand. null, wenn nichts bekannt ist oder das Land nichts
-        // meldet; ein Fehler wird nicht gespeichert.
-        suspend fun laden(a3: String, netz: Boolean = true): LaenderZusatz.Handel? = sperre.withLock {
-            val alt = gespeichert(a3)
+        // Trade of a country (ISO3). netz = false: only the stored state. null if nothing is known or the country reports
+        // nothing; an error is not stored.
+        suspend fun loadFrom(a3: String, netz: Boolean = true): LaenderZusatz.Handel? = sperre.withLock {
+            val alt = storedValue(a3)
             val jetzt = System.currentTimeMillis()
             val gueltigTage = if (alt?.handel == null) LEER_TAGE else FRISCH_TAGE
             val frisch = alt != null && jetzt - alt.abgerufen < gueltigTage * 86_400_000L
             if (!netz || frisch || jetzt < pauseBis) return@withLock alt?.handel
-            val k = kennungenLaden(jetzt) ?: return@withLock alt?.handel
+            val k = loadCountryCodes(jetzt) ?: return@withLock alt?.handel
             val nr = k.berichter[a3]
             val heute = LocalDate.now(java.time.ZoneOffset.UTC)
             for (v in 0 until VERSUCHE) {
                 if (nr == null) break
                 val jahr = heute.year - JAHRE_ZURUECK - v
-                val teilnehmer = abrufen(partnerAdresse(nr, jahr))
+                val teilnehmer = fetchData(tradePartnersUrl(nr, jahr))
                 if (!teilnehmer.ok) return@withLock alt?.handel
-                val n = anzahl(teilnehmer.text.orEmpty()) ?: return@withLock alt?.handel
+                val n = countOf(teilnehmer.text.orEmpty()) ?: return@withLock alt?.handel
                 if (n == 0) continue
-                val gueter = abrufen(gueterAdresse(nr, jahr))
+                val gueter = fetchData(tradeGoodsUrl(nr, jahr))
                 if (!gueter.ok) return@withLock alt?.handel
-                val h = auswerten(teilnehmer.text.orEmpty(), gueter.text.orEmpty(), jahr, k)
+                val h = evaluate(teilnehmer.text.orEmpty(), gueter.text.orEmpty(), jahr, k)
                 runCatching {
                     ordner.mkdirs()
-                    datei("$a3.json").schreiben((if (h != null) schreiben(a3, h, jetzt) else leer(jetzt)).toByteArray(Charsets.UTF_8))
+                    fileOf("$a3.json").writeOut((if (h != null) writeOut(a3, h, jetzt) else emptyOne(jetzt)).toByteArray(Charsets.UTF_8))
                 }
                 return@withLock h
             }
-            // Das Land meldet nichts: Spiegelung ueber die Importe der meldenden Laender
+            // The country reports nothing: mirroring via the imports of the reporting countries
             val partnerNr = k.partner.entries.firstOrNull { it.value == a3 }?.key
             if (partnerNr != null) for (v in 0 until VERSUCHE) {
                 val jahr = heute.year - JAHRE_ZURUECK - v
-                val gesamt = abrufen(spiegelPartnerAdresse(partnerNr, jahr))
+                val gesamt = fetchData(mirrorPartnersUrl(partnerNr, jahr))
                 if (!gesamt.ok) return@withLock alt?.handel
                 val total = gesamt.text.orEmpty()
-                val abnehmer = spiegelAbnehmer(total, a3, k)
+                val abnehmer = mirrorBuyers(total, a3, k)
                 if (abnehmer.isEmpty()) continue
                 val gueter = ArrayList<String>()
                 for (stapel in abnehmer.chunked(SPIEGEL_STAPEL)) {
-                    val a = abrufen(spiegelGueterAdresse(partnerNr, jahr, stapel))
+                    val a = fetchData(mirrorGoodsUrl(partnerNr, jahr, stapel))
                     if (!a.ok) return@withLock alt?.handel
                     gueter += a.text.orEmpty()
                 }
-                val h = spiegeln(total, gueter, jahr, a3, k) ?: continue
-                runCatching { ordner.mkdirs(); datei("$a3.json").schreiben(schreiben(a3, h, jetzt).toByteArray(Charsets.UTF_8)) }
+                val h = mirrorTradeData(total, gueter, jahr, a3, k) ?: continue
+                runCatching { ordner.mkdirs(); fileOf("$a3.json").writeOut(writeOut(a3, h, jetzt).toByteArray(Charsets.UTF_8)) }
                 return@withLock h
             }
-            // Auch die Partner melden nichts (Jahre ohne Zeilen): gespeichert, damit es nicht bei jedem Oeffnen neu gefragt wird
-            runCatching { ordner.mkdirs(); datei("$a3.json").schreiben(leer(jetzt).toByteArray(Charsets.UTF_8)) }
+            // The partners report nothing either (years without rows): stored, so that it is not asked again on every opening
+            runCatching { ordner.mkdirs(); fileOf("$a3.json").writeOut(emptyOne(jetzt).toByteArray(Charsets.UTF_8)) }
             null
         }
     }

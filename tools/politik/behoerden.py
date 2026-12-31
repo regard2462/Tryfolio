@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-# Baut tools/politik/behoerden.json: Behoerden je Land aus offenen Mitgliederlisten internationaler Verbaende, ohne Wikidata.
-# bauen.py bindet die Datei in politik.json ein (auch mit --ohne-wikidata).
+# Builds tools/politik/behoerden.json: agencies per country from open member lists of international associations, without Wikidata.
+# bauen.py includes the file in politik.json (also with --ohne-wikidata).
 #
-# Quellen (je eine Liste, bei Einzelseiten 3 Sekunden Pause, alles im Zwischenspeicher --roh):
-#   zb  Zentralbanken      BIS, Mitglieder (bis.org/about/organisation/members) und NGFS, Mitglieder (ngfs.net)
-#   wa  Wertpapieraufsicht IOSCO, Ordinary Members (iosco.org); Finanzaufsichten mit weitem Auftrag stehen als fa
-#   fa  Finanzaufsicht     IOSCO, siehe oben
-#   bo  Boersen            ISO 10383 MIC-Liste (iso20022.org), aktive Betreiber mit Boersencharakter
-#   sa  Statistikaemter    UN Statistics Division, National Statistical Offices (unstats.un.org/home/nso_sites)
-#   st  Steuerbehoerden    IOTA (iota-tax.org, Europa) und CIAT (ciat.org, Amerika und weitere)
-# Nicht abrufbar (HTTP 403): ICN (Wettbewerb) und INTOSAI (Rechnungshoefe). Finanzministerien: keine offene Liste
-# mit Webseiten gefunden. Bei 403, 429 oder Pruefseite bricht der Abruf der Quelle ab, ohne Wiederholung.
+# Sources (one list each, 3 seconds pause for single pages, everything in the cache --roh):
+#   zb  central banks         BIS, members (bis.org/about/organisation/members) and NGFS, members (ngfs.net)
+#   wa  securities supervision IOSCO, Ordinary Members (iosco.org); financial supervisors with a broad mandate are listed as fa
+#   fa  financial supervision IOSCO, see above
+#   bo  exchanges             ISO 10383 MIC list (iso20022.org), active operators with exchange character
+#   sa  statistics offices    UN Statistics Division, National Statistical Offices (unstats.un.org/home/nso_sites)
+#   st  tax authorities       IOTA (iota-tax.org, Europe) and CIAT (ciat.org, Americas and others)
+# Not retrievable (HTTP 403): ICN (competition) and INTOSAI (courts of audit). Finance ministries: no open list
+# with websites found. On 403, 429 or a challenge page the fetch of the source aborts, without retry.
 #
-#   python tools/politik/behoerden.py --roh ORDNER   abrufen (oder aus ORDNER lesen), Datei schreiben
-#   python tools/politik/behoerden.py --selbsttest   Auswertung an kleinen Beispielen pruefen, kein Abruf
+#   python tools/politik/behoerden.py --roh ORDNER   fetch (or read from ORDNER), write the file
+#   python tools/politik/behoerden.py --selbsttest   check the evaluation on small examples, no fetch
 #
-# Zuordnung zu ISO alpha-3 nur ueber den Ländernamen der Karte (laender.json) mit Tabelle ALIAS; Mehrdeutiges (Provinzen,
-# Teilstaaten, Staatenbuende) bleibt weg. Leitung und Unabhaengigkeit liefern die Quellen nicht und bleiben leer.
+# Assignment to ISO alpha-3 only via the country name of the map (laender.json) with table ALIAS; ambiguous ones (provinces,
+# constituent states, unions of states) are left out. The sources do not provide head and independence, these stay empty.
 
 import argparse
 import csv
@@ -53,7 +53,7 @@ class Gesperrt(Exception):
     pass
 
 
-# ------------------------------------------------------------ Abruf mit Zwischenspeicher
+# ------------------------------------------------------------ Fetch with cache
 
 class Holer:
     def __init__(self, ordner):
@@ -77,7 +77,7 @@ class Holer:
                     raise Gesperrt("%s: HTTP %d, Quelle ausgelassen" % (name, e.code))
                 raise
             except urllib.error.URLError:
-                # Namensaufloesung oder Verbindung (kein HTTP-Status): kurz warten und erneut
+                # Name resolution or connection (no HTTP status): wait briefly and retry
                 if versuch == 3:
                     raise
                 time.sleep(8)
@@ -93,7 +93,7 @@ class Holer:
         return text
 
 
-# ------------------------------------------------------------ Laender
+# ------------------------------------------------------------ Countries
 
 def norm(s):
     s = unicodedata.normalize("NFKD", html.unescape(s or "")).encode("ascii", "ignore").decode().lower()
@@ -105,7 +105,7 @@ def norm(s):
     return " ".join(s.split())
 
 
-# Namen der Quellen, die von denen der Karte abweichen (normalisiert)
+# Names of the sources that deviate from those of the map (normalized)
 ALIAS = {
     "korea": "KOR", "republic of korea": "KOR", "korea republic": "KOR", "south korea": "KOR", "korea rep": "KOR",
     "korea democratic people s republic of": "PRK", "democratic people s republic of korea": "PRK",
@@ -125,7 +125,7 @@ ALIAS = {
     "saint kitts and nevis": "KNA", "saint vincent and the grenadines": "VCT", "east timor": "TLS", "swiss": "CHE",
     "holland": "NLD", "netherlands": "NLD", "vatican": "VAT", "holy see": "VAT", "republic of north macedonia": "MKD", "republic of uzbekistan": "UZB", "kosovo": "KOS", "eswatini": "SWZ",
 }
-# Teile hinter dem Komma, die nur die Staatsform nennen
+# Parts after the comma that only name the form of government
 KOMMA_ZUSATZ = re.compile(
     r"^(republic of|kingdom of|principality of|sultanate of|state of|federation of|islamic republic of|"
     r"plurinational state of|bolivarian republic of|the)$"
@@ -136,7 +136,7 @@ NICHT_LAND = re.compile(r"federation of bosnia|bosnia and herzegovina federation
 
 class Karte:
     def __init__(self, laender):
-        # laender: Liste (a2, a3, name_de, name_en)
+        # laender: list (a2, a3, name_de, name_en)
         self.a3 = {}
         self.a2 = {}
         mehrdeutig = set()
@@ -152,12 +152,12 @@ class Karte:
             self.a3[k] = a3
         self.a2["uk"] = "GBR"
         self.a2.pop("eu", None)
-        # .gov gehoert der US-Regierung (federalreserve.gov, sec.gov)
+        # .gov belongs to the US government (federalreserve.gov, sec.gov)
         self.a2["gov"] = "USA"
         self.woerter = sorted(self.a3, key=lambda k: -len(k))
 
     def land(self, name):
-        # Name eines Landes, so wie ihn eine Mitgliederliste schreibt; None bei Mehrdeutigem
+        # Name of a country as a member list writes it; None for ambiguous ones
         if NICHT_LAND.search(norm(name)):
             return None
         k = norm(name)
@@ -175,7 +175,7 @@ class Karte:
         return None
 
     def im_text(self, text):
-        # Laendername innerhalb eines Behoerdennamens ("Central Bank of Brazil"); laengster Name zuerst, ein Treffer
+        # Country name within an agency name ("Central Bank of Brazil"); longest name first, one match
         k = " " + norm(text) + " "
         funde = set()
         for w in self.woerter:
@@ -192,7 +192,7 @@ class Karte:
         return self.a2.get(teile[-1]) if len(teile) >= 2 else None
 
 
-# ------------------------------------------------------------ Hilfen
+# ------------------------------------------------------------ Helpers
 
 def sauber(s):
     s = re.sub(r"<[^>]+>", " ", s or "")
@@ -201,7 +201,7 @@ def sauber(s):
 
 
 def adresse(u):
-    # https mit Host; fehlendes oder http-Schema wird zu https, Hosts klein
+    # https with host; missing or http scheme becomes https, hosts lowercase
     u = html.unescape((u or "").strip())
     if not u:
         return None
@@ -212,10 +212,10 @@ def adresse(u):
     if not m or "." not in m.group(1) or " " in u:
         return None
     pfad = m.group(2)
-    # Endungen wie /index.html oder ein verirrter Schraegstrich nach .html bleiben, nichts wird geraten
+    # Endings such as /index.html or a stray slash after .html remain, nothing is guessed
     if re.search(r"\.[a-z]{3,5}/$", pfad, re.I):
         pfad = pfad[:-1]
-    # Tippfehler der Quellen: ".htmlp" statt ".html"
+    # Typos of the sources: ".htmlp" instead of ".html"
     pfad = re.sub(r"\.htmlp$", ".html", pfad)
     return "https://" + m.group(1).lower() + pfad
 
@@ -237,21 +237,21 @@ def eintrag(art, name, url=None, landessprache=None, kuerzel=None):
 
 
 def klammer_englisch(name):
-    # "Comision para el Mercado Financiero (Financial Market Commission)" -> (englisch, landessprache); sonst (name, None)
+    # "Comision para el Mercado Financiero (Financial Market Commission)" -> (English, local language); otherwise (name, None)
     m = re.match(r"^(.*?)\s*\(([^()]{8,})\)\s*$", name)
     if m and " " in m.group(2) and not re.match(r"^[A-Z0-9 &.-]{2,12}$", m.group(2)):
         return m.group(2).strip(), m.group(1).strip()
     return name, None
 
 
-# ------------------------------------------------------------ Zentralbanken (BIS, NGFS)
+# ------------------------------------------------------------ Central banks (BIS, NGFS)
 
 BANK = re.compile(r"bank|banco|banque|banca|monetary|reserve|nationalbank|riksbank|bundesbank|banka|banki", re.I)
 UEBERSTAATLICH = re.compile(r"european central|west african|central african|eastern caribbean|bank for international|union|eurosystem", re.I)
 
 
 def zb_zeile(karte, name, url):
-    # Land aus Namen und Domain; widersprechen sie sich, entfaellt der Eintrag
+    # Country from name and domain; if they contradict each other, the entry is dropped
     if UEBERSTAATLICH.search(name) or not BANK.search(name):
         return None
     n = klammer_englisch(sauber(name))
@@ -267,7 +267,7 @@ def zb_zeile(karte, name, url):
 
 def bis_lesen(karte, text):
     aus = []
-    # Mitgliederliste: externe Links mit dem Namen der Zentralbank
+    # Member list: external links with the name of the central bank
     i = text.find("Algeria")
     for m in re.finditer(r'<a [^>]*href="(https?://[^"]+)"[^>]*>([^<]{4,90})</a>', text[max(i, 0):]):
         z = zb_zeile(karte, m.group(2), m.group(1))
@@ -285,13 +285,13 @@ def ngfs_lesen(karte, text):
     return aus
 
 
-# ------------------------------------------------------------ Aufsicht (IOSCO)
+# ------------------------------------------------------------ Supervision (IOSCO)
 
 WERTPAPIER = re.compile(
     r"securit|exchange commission|capital market|valore|valori|bourse|titres|borsa|b[oö]rse|financial markets|"
     r"march[eé]s? financier|mercado de capitais|stock|securities", re.I)
 KEIN_AUFSICHT = re.compile(r"ministry|ministerium|commodity futures|agriculture|trade and industry", re.I)
-# Kuerzel bekannter Aufsichten und Zentralbanken (Schluessel: Land, Art)
+# Codes of known supervisors and central banks (key: country, type)
 KUERZEL = {
     ("DEU", "fa"): "BaFin", ("USA", "wa"): "SEC", ("FRA", "wa"): "AMF", ("GBR", "fa"): "FCA", ("CHE", "fa"): "FINMA",
     ("JPN", "fa"): "FSA", ("CHN", "wa"): "CSRC", ("IND", "wa"): "SEBI", ("BRA", "wa"): "CVM", ("ZAF", "fa"): "FSCA",
@@ -316,7 +316,7 @@ def iosco_art(name):
 
 
 def iosco_lesen(karte, seiten):
-    # seiten: Texte der Listenseiten; ein Eintrag je Land und Art (die erste mit Webseite, Wertpapieraufsicht vor Rest)
+    # seiten: texts of the list pages; one entry per country and type (the first with a website, securities supervision before the rest)
     gesehen = set()
     aus = []
     for text in seiten:
@@ -341,7 +341,7 @@ def iosco_lesen(karte, seiten):
     return aus
 
 
-# ------------------------------------------------------------ Boersen (ISO 10383)
+# ------------------------------------------------------------ Exchanges (ISO 10383)
 
 BOERSE = re.compile(r"exchange|boerse|b[oö]rse|bourse|bolsa|borsa|bursa|stock market|securities market|nasdaq|\bb3\b|bvmf|euronext|xetra", re.I)
 KEINE_BOERSE = re.compile(
@@ -349,7 +349,7 @@ KEINE_BOERSE = re.compile(
     r"matching|clearing|depositor|derivativ|futures|commodit|energy|carbon|gold|metal|freight|insurance|bond market|"
     r"agricultur|mercantile|options|grain|cotton|power|emission|electricity|token|nft|private|venture|sme market|growth market|"
     r"steel|cereal|baltic|bond|gmex|financial exchange|international securities exchange|mercadorias|treasury|money market|\bgas\b|property|social|green|impact|digital|\bosl\b", re.I)
-# Leitboersen zuerst (Rangfolge, kein Auswahlkriterium): Betreiber-MIC der wichtigsten Handelsplaetze
+# Leading exchanges first (ranking, not a selection criterion): operator MICs of the most important trading venues
 FLAGGSCHIFF = (
     "XNYS XNAS XLON XFRA XETR XPAR XAMS XBRU XLIS XMIL XMAD XSWX XJPX XSHG XSHE XHKG XNSE XBOM BVMF XJSE XTAE XSAU XTSE XASX "
     "XKRX XSES XTAI XIST XMOS XWAR XWBO XSTO XCSE XHEL XOSL XDUB XATH XPRA XBUD XBSE XSGO XBOG XMEX XBUE XLIM XCAI XNZE XKLS "
@@ -386,7 +386,7 @@ def schoen(name, kuerzel):
         elif w in ("PLC",):
             teile.append("Plc")
         else:
-            # erster Buchstabe gross, auch hinter einer Klammer
+            # first letter uppercase, also after a parenthesis
             teile.append(re.sub(r"[a-z]", lambda m: m.group(0).upper(), w.lower(), count=1))
     s = "".join(teile)
     s = re.sub(r"boerse", "börse", s, flags=re.I).replace("Duesseldorf", "Düsseldorf").replace("Zurcher", "Zürcher")
@@ -404,7 +404,7 @@ def mic_lesen(karte, text):
         if r["OPRT/SGMT"] != "OPRT" or r["STATUS"] != "ACTIVE" or r["MARKET CATEGORY CODE"] not in ("RMKT", "NSPD"):
             continue
         beschr = " ".join(r["MARKET NAME-INSTITUTION DESCRIPTION"].split())
-        # Leitboersen gelten ohne weitere Pruefung des Namens; alle anderen nur mit deutlichem Boersenwort
+        # Leading exchanges count without further check of the name; all others only with a clear exchange word
         if r["OPERATING MIC"] not in FLAGGSCHIFF and (not STARK.search(beschr) or KEINE_BOERSE.search(beschr)):
             continue
         a2 = r["ISO COUNTRY CODE (ISO 3166)"].strip().lower()
@@ -415,7 +415,7 @@ def mic_lesen(karte, text):
         host = re.sub(r"^https?://", "", web, flags=re.I).split("/")[0].split("?")[0]
         if not host or "." not in host:
             continue
-        # Schluessel: Land der Boerse; das Land der Karte (a2 der Karte) ist hier gleich dem ISO-Code
+        # Key: country of the exchange; the country of the map (a2 of the map) is here the same as the ISO code
         kurz = r["ACRONYM"].strip()
         b = eintrag("bo", schoen(re.sub(" - ALL MARKETS$", "", beschr), kurz), "https://" + host.lower() + "/", None, kurz[:12] if kurz else None)
         if b:
@@ -428,7 +428,7 @@ def mic_lesen(karte, text):
         gesehen = set()
         n = 0
         for *_, b in liste:
-            # gleiche Webseite und gleicher Name nur einmal
+            # same website and same name only once
             if (b["n"].lower(), b.get("u")) in gesehen:
                 continue
             gesehen.add((b["n"].lower(), b.get("u")))
@@ -439,7 +439,7 @@ def mic_lesen(karte, text):
     return aus
 
 
-# ------------------------------------------------------------ Statistikaemter (UNSD)
+# ------------------------------------------------------------ Statistics offices (UNSD)
 
 def unsd_lesen(karte, text):
     aus = []
@@ -455,7 +455,7 @@ def unsd_lesen(karte, text):
     return aus
 
 
-# ------------------------------------------------------------ Steuerbehoerden (IOTA, CIAT)
+# ------------------------------------------------------------ Tax authorities (IOTA, CIAT)
 
 def iota_laender(text):
     return sorted(set(re.findall(r'href="/about-us/member-countries/([a-z0-9-]+)"', text)))
@@ -484,7 +484,7 @@ CIAT_FREMD = re.compile(r"ciat|twitter|facebook|gmpg|fonts\.|linkedin|youtube|in
 
 
 def ciat_lesen(karte, text):
-    # Kopf der Seite: "Land - Behoerde" oder nur "Behoerde", darunter "Land is a CIAT's member since ..."
+    # Head of the page: "Land - Behoerde" or only "Behoerde", below it "Land is a CIAT's member since ..."
     t = re.sub(r"<script.*?</script>|<style.*?</style>", "", text, flags=re.S)
     zeilen = [sauber(z) for z in re.sub(r"<[^>]+>", "\n", t).split("\n")]
     zeilen = [z for z in zeilen if z]
@@ -504,7 +504,7 @@ def ciat_lesen(karte, text):
     url = next((h for h, a in anker if norm(a) == norm(org)), None)
     if url is None and len({h for h, _ in anker}) == 1:
         url = anker[0][0]
-    # Ein Ministerium ist keine Steuerbehoerde; eine Adresse aus einem anderen Land (Mutterland) oder mit Downloadseite gilt nicht
+    # A ministry is not a tax authority; an address from another country (mother country) or with a download page does not count
     if re.match(r"^ministry", org, re.I):
         return None
     t3 = karte.tld(url)
@@ -514,9 +514,9 @@ def ciat_lesen(karte, text):
     return (a3, b) if b else None
 
 
-# ------------------------------------------------------------ Zusammenbau
+# ------------------------------------------------------------ Assembly
 
-# Rangfolge der Quellen je Art: fuer eine Stelle gewinnt die erste Quelle, die sie kennt
+# Ranking of the sources per type: for a body the first source that knows it wins
 RANG = {"zb": ["bis", "ngfs"], "wa": ["iosco"], "fa": ["iosco"], "bo": ["mic"], "sa": ["unsd"], "st": ["iota", "ciat"]}
 KATEGORIEN = ("zb", "fm", "wm", "fa", "wa", "bo", "wb", "st", "sa", "rh")
 
@@ -530,7 +530,7 @@ def host(u):
     return m.group(1) if m else None
 
 
-# Von Hand berichtigte Fehler der Quellen (Stichprobe gegen eigenes Wissen). Schluessel: (Land, Art)
+# Errors of the sources corrected by hand (spot check against own knowledge). Key: (country, type)
 KORREKTUR = {
     ("GBR", "st"): {"u": "https://www.gov.uk/government/organisations/hm-revenue-customs"},
     ("JPN", "sa"): {"n": "Statistics Bureau of Japan", "u": "https://www.stat.go.jp/english/"},
@@ -542,14 +542,14 @@ KORREKTUR = {
 
 
 def zusammen(je_quelle):
-    # je_quelle: {quelle: [(a3, eintrag)]} -> {a3: [eintrag]}; je Land und Art eine Behoerde, Boersen bis MAX_BOERSEN
+    # je_quelle: {quelle: [(a3, eintrag)]} -> {a3: [eintrag]}; one agency per country and type, exchanges up to MAX_BOERSEN
     aus = {}
     for art, quellen in RANG.items():
         for a3 in sorted({a for q in quellen for a, b in je_quelle.get(q, []) if b["k"] == art}):
             for q in quellen:
                 liste = [b for a, b in je_quelle.get(q, []) if a == a3 and b["k"] == art]
                 if liste:
-                    # Einheitlich: mit Webseite zuerst, sonst Reihenfolge der Quelle
+                    # Uniform: with website first, otherwise order of the source
                     liste.sort(key=lambda b: "u" not in b)
                     aus.setdefault(a3, []).extend(liste if art == "bo" else liste[:1])
                     break
@@ -560,7 +560,7 @@ def zusammen(je_quelle):
                 if b["k"] == art and "n" in fix:
                     b.pop("x", None)
     for a3 in aus:
-        # Dieselbe Stelle als Zentralbank und als Aufsicht (gleiche Webseite) nur als Zentralbank
+        # The same body as central bank and as supervisor (same website) only as central bank
         zb_host = {host(b.get("u")) for b in aus[a3] if b["k"] == "zb" and b.get("u")}
         aus[a3] = [b for b in aus[a3] if b["k"] not in ("fa", "wa") or not gleicher_host(host(b.get("u")), zb_host)]
         aus[a3].sort(key=lambda b: KATEGORIEN.index(b["k"]))
@@ -607,7 +607,7 @@ def abrufen(holer, karte, log):
             t = holer.text(url, "iosco-p%d.html" % p)
             n = t.count('<h2 class="fw-bold">')
             seiten.append(t)
-            # Die Seite hinter der letzten wiederholt die erste: dann Schluss
+            # The page after the last one repeats the first: then stop
             if n < 20 or (p > 1 and t.split('<h2 class="fw-bold">')[1][:80] == seiten[0].split('<h2 class="fw-bold">')[1][:80]):
                 break
         return iosco_lesen(karte, seiten[:-1] if len(seiten) > 1 and seiten[-1].split('<h2 class="fw-bold">')[1][:80] == seiten[0].split('<h2 class="fw-bold">')[1][:80] else seiten)
@@ -660,13 +660,13 @@ def selbsttest():
     assert karte.im_text("Bank of England") == "GBR" and karte.im_text("Deutsche Bundesbank") is None
     assert karte.tld("https://www.bundesbank.de/") == "DEU" and karte.tld("https://www.bankofengland.co.uk/x") == "GBR"
     assert karte.tld("https://www.ecb.europa.eu/") is None
-    # Zentralbank: Widerspruch von Name und Domain entfaellt
+    # Central bank: contradiction between name and domain is dropped
     assert zb_zeile(karte, "Central Bank of Brazil", "https://www.bcb.gov.br/?english")[0] == "BRA"
     assert zb_zeile(karte, "Bank of Niger", "https://www.bank.ng/") is None
     assert zb_zeile(karte, "European Central Bank", "https://www.ecb.europa.eu/") is None
     assert zb_zeile(karte, "Deutsche Bundesbank", "https://www.bundesbank.de/")[1] == {"k": "zb", "n": "Deutsche Bundesbank", "u": "https://www.bundesbank.de/"}
     assert zb_zeile(karte, "Banque de France (Bank of France)", "http://www.banque-france.fr/en")[1]["n"] == "Bank of France"
-    # Adresse
+    # Address
     assert adresse("http://WWW.BaFin.de/") == "https://www.bafin.de/" and adresse("www.sec.gov") == "https://www.sec.gov"
     assert adresse("") is None and adresse("keinhost") is None
     assert adresse("http://www.cnb.cz/en/index.html/") == "https://www.cnb.cz/en/index.html"
@@ -683,7 +683,7 @@ def selbsttest():
         ("USA", "wa", "Securities and Exchange Commission", "SEC", "https://www.sec.gov/")], io
     assert iosco_art("Autorité des marchés financiers") == "wa" and iosco_art("Financial Conduct Authority") == "fa"
     assert iosco_art("Comisión Nacional del Mercado de Valores") == "wa" and iosco_art("Swiss Financial Market Supervisory Authority") == "fa"
-    # Boersen
+    # Exchanges
     kopf = '"MIC","OPERATING MIC","OPRT/SGMT","MARKET NAME-INSTITUTION DESCRIPTION","LEGAL ENTITY NAME","LEI","MARKET CATEGORY CODE","ACRONYM","ISO COUNTRY CODE (ISO 3166)","CITY","WEBSITE","STATUS"\n'
     zeilen = (
         '"XFRA","XFRA","OPRT","DEUTSCHE BOERSE AG","","","NSPD","","DE","FRANKFURT","WWW.DEUTSCHE-BOERSE.COM","ACTIVE"\n'
@@ -697,11 +697,11 @@ def selbsttest():
     m.sort(key=lambda x: (x[0], x[1]["n"]))
     assert [(a, b["n"]) for a, b in m] == [("DEU", "Deutsche Börse AG"), ("DEU", "Xetra"), ("USA", "New York Stock Exchange, Inc")], m
     assert m[2][1]["c"] == "NYSE" and m[2][1]["u"] == "https://www.nyse.com/"
-    # Statistik
+    # Statistics
     st = unsd_lesen(karte, '<li class="leaf"><strong>Germany </strong><span>&dash;</span> <a target="_blank" href="https://www.destatis.de/">Federal Statistical Office</a></li>'
                            '<!-- <li class="leaf"><strong>France </strong><a href="http://x.fr">Alt</a></li> -->')
     assert [(a, b["n"]) for a, b in st] == [("DEU", "Federal Statistical Office")], st
-    # Zusammenbau: BIS vor NGFS, Boersen mehrfach
+    # Assembly: BIS before NGFS, exchanges multiple
     je = {"bis": [("DEU", {"k": "zb", "n": "Bundesbank", "u": "https://a.de/"})], "ngfs": [("DEU", {"k": "zb", "n": "Andere", "u": "https://b.de/"})],
           "mic": [("DEU", {"k": "bo", "n": "A", "u": "https://x.de/"}), ("DEU", {"k": "bo", "n": "B", "u": "https://y.de/"})]}
     z = zusammen(je)

@@ -19,8 +19,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import app.tryfolio.engine.HeatmapZoomLage
 
-// [0.78] Zoom und Versatz einer Heatmap, gemeinsam fuer die Heatmap der Maerkte und die Unternehmens-Heatmap im
-// Laenderblatt. Bildschirm = Flaeche mal zoom plus versatz; vergroessert wird nur die Lage der Kacheln, nie die Schrift.
+// [0.78] Zoom and offset of a heatmap, shared by the markets heatmap and the company heatmap in the
+// country sheet. Screen = area times zoom plus offset; only the position of the tiles is magnified, never the text.
 @Stable
 class KartenZoom {
     var zoom by mutableFloatStateOf(1f)
@@ -28,27 +28,27 @@ class KartenZoom {
 
     val vergroessert: Boolean get() = zoom > 1.01f
 
-    fun zurueck() { zoom = 1f; versatz = Offset.Zero }
+    fun navigateBack() { zoom = 1f; versatz = Offset.Zero }
 
-    internal fun ausschnitt() = HeatmapZoomLage.Ausschnitt(zoom, versatz.x, versatz.y)
+    internal fun candleWindow() = HeatmapZoomLage.Ausschnitt(zoom, versatz.x, versatz.y)
 
-    internal fun setzen(a: HeatmapZoomLage.Ausschnitt) { zoom = a.zoom; versatz = Offset(a.vx, a.vy) }
+    internal fun setTo(a: HeatmapZoomLage.Ausschnitt) { zoom = a.zoom; versatz = Offset(a.vx, a.vy) }
 }
 
-// Zwei Finger vergroessern und verschieben; ist schon vergroessert, verschiebt auch ein Finger. Ein Finger bei Zoom 1
-// bleibt unberuehrt und gehoert dem Rollen der Seite, dem Wischen und dem Tippen. Am Rechner zoomt das Mausrad mit Strg.
-fun Modifier.kartenZoom(z: KartenZoom, max: Float): Modifier = this
+// Two fingers zoom and pan; once zoomed, one finger also pans. One finger at zoom 1
+// is left alone and belongs to page scrolling, swiping and tapping. On a computer the mouse wheel zooms with Ctrl (Strg).
+fun Modifier.mapZoom(z: KartenZoom, max: Float): Modifier = this
     .pointerInput(z, max) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             do {
                 val ev = awaitPointerEvent()
                 val finger = ev.changes.count { it.pressed }
-                // Beim Loslassen hat das Ereignis keinen gedrueckten Finger mehr; die Mitte ist dann unbestimmt
+                // On release the event no longer has a pressed finger; the centre is then undefined
                 val mitte = ev.calculateCentroid(useCurrent = true)
-                if (HeatmapZoomLage.gehoertKarte(finger, z.ausschnitt()) && mitte.isSpecified) {
+                if (HeatmapZoomLage.belongsToMap(finger, z.candleWindow()) && mitte.isSpecified) {
                     val pan = ev.calculatePan()
-                    z.setzen(HeatmapZoomLage.zoomen(z.ausschnitt(), mitte.x, mitte.y, ev.calculateZoom(), pan.x, pan.y, size.width.toFloat(), size.height.toFloat(), max))
+                    z.setTo(HeatmapZoomLage.zoomViewport(z.candleWindow(), mitte.x, mitte.y, ev.calculateZoom(), pan.x, pan.y, size.width.toFloat(), size.height.toFloat(), max))
                     ev.changes.forEach { if (it.positionChanged()) it.consume() }
                 }
             } while (ev.changes.any { it.pressed })
@@ -58,10 +58,10 @@ fun Modifier.kartenZoom(z: KartenZoom, max: Float): Modifier = this
         awaitPointerEventScope {
             while (true) {
                 val ev = awaitPointerEvent()
-                // Mit Strg immer; ohne Strg nur, solange hineingezoomt ist (sonst rollt das Rad die Seite), so geht es per Rad wieder heraus
-                if (ev.type != PointerEventType.Scroll || !(ev.keyboardModifiers.isCtrlPressed || z.ausschnitt().zoom > 1f)) continue
+                // Always with Ctrl; without Ctrl only while zoomed in (otherwise the wheel scrolls the page), so you can get back out with the wheel
+                if (ev.type != PointerEventType.Scroll || !(ev.keyboardModifiers.isCtrlPressed || z.candleWindow().zoom > 1f)) continue
                 val c = ev.changes.firstOrNull() ?: continue
-                z.setzen(HeatmapZoomLage.rad(z.ausschnitt(), c.position.x, c.position.y, c.scrollDelta.y, size.width.toFloat(), size.height.toFloat(), max))
+                z.setTo(HeatmapZoomLage.wheelZoom(z.candleWindow(), c.position.x, c.position.y, c.scrollDelta.y, size.width.toFloat(), size.height.toFloat(), max))
                 ev.changes.forEach { it.consume() }
             }
         }

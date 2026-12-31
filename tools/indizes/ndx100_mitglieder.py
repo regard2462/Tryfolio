@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Baut assets/indizes/ndx100_mitglieder.json: Mitglieder des Nasdaq-100 seit 2007 je Kuerzel mit Aufnahme- und
-Austrittstag, im selben Aufbau wie sp500_mitglieder.json.
+"""Builds assets/indizes/ndx100_mitglieder.json: members of the Nasdaq-100 since 2007 per ticker with entry and
+exit day, in the same structure as sp500_mitglieder.json.
 
-Quelle: https://github.com/jmccarrell/n100tickers (MIT License, Copyright (c) 2021 - 2025 Jeff McCarrell)
+Source: https://github.com/jmccarrell/n100tickers (MIT License, Copyright (c) 2021 - 2025 Jeff McCarrell)
   src/nasdaq_100_ticker_history/n100-ticker-changes-<Jahr>.yaml
-      tickers_on_Jan_1   Mitglieder am 1. Januar (Kuerzel wie am jeweiligen Tag)
-      changes            je Wirksamkeitstag difference (scheidet aus) und union (kommt hinzu)
-  LICENSE                wird geprueft und der Hinweis in die Datei uebernommen
-Die Tage folgen laut Quelle den Mitteilungen der Nasdaq zu Indexaenderungen. Der Januar 2007 ist aus der ersten
-Aenderung am 1. Februar 2007 zurueckgerechnet.
+      tickers_on_Jan_1   members on 1 January (tickers as on the respective day)
+      changes            per effective date difference (drops out) and union (is added)
+  LICENSE                is checked and the notice taken into the file
+According to the source, the days follow Nasdaq's announcements of index changes. January 2007 is calculated back from the first
+change on 1 February 2007.
 
-Ausgabe (Tage seit 1970-01-01):
-  stand       juengster Aenderungstag in der Liste
-  a           [Kuerzel, ab] oder [Kuerzel, ab, bis]; im Index ab <= Tag < bis
-  seit        leer (die Quelle nennt keinen Aufnahmetag vor 2007)
-Aufruf: python -I ndx100_mitglieder.py <ziel.json> [<Ordner mit den Dateien der Quelle>]
-Ohne Ordner laedt das Werkzeug die Dateien. Antwortet die Quelle mit 403 oder 429, bricht es ohne Wiederholung ab.
+Output (days since 1970-01-01):
+  stand       latest change day in the list
+  a           [ticker, from] or [ticker, from, until]; in the index from <= day < until
+  seit        empty (the source names no entry day before 2007)
+Invocation: python -I ndx100_mitglieder.py <ziel.json> [<folder with the source files>]
+Without a folder the tool downloads the files. If the source responds with 403 or 429, it aborts without retry.
 """
 import datetime
 import json
@@ -58,7 +58,7 @@ def tag(s):
 
 
 def lesen(text):
-    """Liest eine Jahresdatei: (Mitglieder am 1. Januar, {Tag: (weg, hinzu)})."""
+    """Reads a year file: (members on 1 January, {day: (removed, added)})."""
     anfang = []
     aenderungen = {}
     teil = None

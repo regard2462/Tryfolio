@@ -15,7 +15,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Position importieren und Werkzeuge der Wertpapierseite.
+// Importing a position and tools of the security page.
 class Features16Test {
 
     private val zone: ZoneId = ZoneId.of("Europe/Berlin")
@@ -33,8 +33,8 @@ class Features16Test {
         val r = Trading.importPosition(acc, "AAPL", "Apple", 10.0, 150.0, bought, now)
         assertTrue(r.ok)
         val a = r.account
-        assertEquals(1_000.0, a.cash, 1e-9)                 // Guthaben unveraendert
-        assertEquals(1_500.0, a.transferredIn, 1e-9)        // Einstandswert
+        assertEquals(1_000.0, a.cash, 1e-9)                 // Balance unchanged
+        assertEquals(1_500.0, a.transferredIn, 1e-9)        // Cost value
         val p = a.positions.single()
         assertEquals(10.0, p.qty, 1e-9)
         assertEquals(150.0, p.avgPrice, 1e-9)
@@ -45,14 +45,14 @@ class Features16Test {
         assertEquals("TRANSFER_IN", tx.tag)
         assertEquals("IMPORT", tx.via)
         assertEquals(0.0, tx.amount, 1e-9)
-        assertEquals(bought, tx.ts)                         // Buchung traegt das Kaufdatum
+        assertEquals(bought, tx.ts)                         // Booking carries the purchase date
     }
 
     @Test fun importResultIsMeasuredAgainstCostBasis() {
         val a = Trading.importPosition(Account(cash = 1_000.0, deposited = 1_000.0), "AAPL", "Apple", 10.0, 150.0, bought, now).account
         val v = Trading.value(a, mapOf("AAPL" to quote(200.0)), now)
-        assertEquals(3_000.0, v.total, 1e-6)                 // 1.000 Guthaben + 10 x 200
-        assertEquals(500.0, v.profit, 1e-6)                  // Gewinn nur aus dem Kursanstieg
+        assertEquals(3_000.0, v.total, 1e-6)                 // 1,000 balance + 10 x 200
+        assertEquals(500.0, v.profit, 1e-6)                  // Gain only from the price rise
         assertEquals(2_500.0, v.deposited, 1e-6)
     }
 
@@ -83,8 +83,8 @@ class Features16Test {
 
     @Test fun onlyDividendsAfterImportAreBooked() {
         val a = Trading.importPosition(Account(cash = 0.0), "AAPL", "Apple", 10.0, 150.0, bought, now).account
-        val before = Trading.Dividend("AAPL", at("2025-05-12"), 0.25)       // nach Kauf, aber vor dem Import
-        val after = Trading.Dividend("AAPL", now + 2 * 86_400_000L, 0.25)   // nach dem Import
+        val before = Trading.Dividend("AAPL", at("2025-05-12"), 0.25)       // after purchase, but before the import
+        val after = Trading.Dividend("AAPL", now + 2 * 86_400_000L, 0.25)   // after the import
         val booked = Trading.bookDividends(a, listOf(before, after), now + 10 * 86_400_000L)
         val divs = booked.transactions.filter { it.type == TxType.DIVIDEND }
         assertEquals(1, divs.size)
@@ -99,7 +99,7 @@ class Features16Test {
         assertNotNull(a.transactions.single().posKey)
     }
 
-    // ------------------------------------------------------------ Werkzeuge auf der Wertpapierseite
+    // ------------------------------------------------------------ tools on the security page
 
     private fun c(date: String, close: Double) = at(date).let { Candle(it, close, close, close, close) }
 
@@ -116,7 +116,7 @@ class Features16Test {
     @Test fun savingsPlanBuysOncePerMonth() {
         val daily = listOf(c("2026-06-01", 100.0), c("2026-06-15", 90.0), c("2026-07-01", 50.0), c("2026-08-03", 100.0), c("2026-09-01", 100.0))
         val r = Analysis.savingsPlan(daily, 100.0, at("2026-06-01", 0), priceNow = 100.0, now = at("2026-09-10"), zone = zone)!!
-        assertEquals(4, r.executions)                   // Juni, Juli, August, September
+        assertEquals(4, r.executions)                   // June, July, August, September
         assertEquals(400.0, r.invested, 1e-9)
         assertEquals(5.0, r.units, 1e-9)                // 1 + 2 + 1 + 1
         assertEquals(500.0, r.value, 1e-9)
@@ -146,10 +146,10 @@ class Features16Test {
             MarketApi.DividendEvent(at("2025-11-10"), 0.55), MarketApi.DividendEvent(at("2026-05-10"), 0.60),
         )
         val d = Analysis.dividends(ev, now, zone)
-        assertEquals(1.15, d.trailing, 1e-9)            // 11/2025 und 05/2026
+        assertEquals(1.15, d.trailing, 1e-9)            // 11/2025 and 05/2026
         assertEquals(2, d.payments)
         assertEquals(listOf(2024 to 0.50, 2025 to 1.10, 2026 to 0.60), d.byYear)
-        assertEquals(120.0, d.growth!!, 1e-6)           // 0,50 -> 1,10 in einem Jahr
+        assertEquals(120.0, d.growth!!, 1e-6)           // 0.50 -> 1.10 in one year
         assertEquals(26.375, Analysis.taxOn(200.0, 100.0), 1e-9)
     }
 
@@ -158,7 +158,7 @@ class Features16Test {
         assertEquals(15.0, f.peNow, 1e-9)
         assertEquals(16.1051, f.epsFuture, 1e-4)
         assertEquals(164.41, f.fair, 0.05)
-        assertTrue(f.premium < 0)                        // Kurs liegt unter dem fairen Wert
+        assertTrue(f.premium < 0)                        // Price is below the fair value
         val p = Analysis.positionSize(depot = 10_000.0, price = 100.0, riskPct = 1.0, stopPct = 10.0, wholeUnits = true)!!
         assertEquals(90.0, p.stopPrice, 1e-9)
         assertEquals(100.0, p.maxLoss, 1e-9)
@@ -169,7 +169,7 @@ class Features16Test {
     @Test fun freshAccountHoldsOnlyTheStartingBalance() {
         val a = Trading.fresh(now = now, capital = 10_000.0)
         assertTrue(a.positions.isEmpty())
-        assertTrue(a.watchlist.isEmpty())                 // neue Installation: keine vorbelegte Watchlist
+        assertTrue(a.watchlist.isEmpty())                 // new installation: no prefilled watchlist
         assertTrue(a.plans.isEmpty() && a.orders.isEmpty() && a.alerts.isEmpty())
         assertEquals(10_000.0, a.cash, 1e-9)
         assertEquals(10_000.0, a.deposited, 1e-9)

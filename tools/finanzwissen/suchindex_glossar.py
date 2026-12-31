@@ -1,11 +1,11 @@
-"""Ergaenzt data/suchindex.json und data/en/suchindex.json um das Feld "g".
+"""Adds the field "g" to data/suchindex.json and data/en/suchindex.json.
 
-"g" nennt je Lektion die Positionen (Index im jeweiligen glossar.json) aller Glossarbegriffe, die im vollen
-Lektionstext vorkommen (auch in der Fassung fuer eine Region). Die Suche und das Glossarfenster finden damit
-jede Lektion zu einem Begriff, nicht nur die, in deren ersten 1400 Zeichen er steht.
+"g" names per lesson the positions (index in the respective glossar.json) of all glossary terms that occur in the full
+lesson text (also in the version for a region). The search and the glossary window thus find
+every lesson for a term, not only those in whose first 1400 characters it appears.
 
-Aufruf (aus dem Wurzelordner des Projekts): python tools/finanzwissen/suchindex_glossar.py
-Nach jeder Aenderung an glossar.json oder an Lektionen erneut ausfuehren.
+Invocation (from the project root folder): python tools/finanzwissen/suchindex_glossar.py
+Run again after every change to glossar.json or to lessons.
 """
 import glob
 import json

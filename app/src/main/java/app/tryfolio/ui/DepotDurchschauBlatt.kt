@@ -29,15 +29,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tryfolio.AppState
-import app.tryfolio.depotDurchschau085
+import app.tryfolio.portfolioLookThrough085
 import app.tryfolio.engine.DepotDurchschau085
-import app.tryfolio.grosserAbrufErlaubt
+import app.tryfolio.isLargeFetchAllowed
 import app.tryfolio.i18n.Ausbau085Texte
 import kotlinx.coroutines.CancellationException
 
-// Gesamt-Depot-Durchschau (X-Ray) ueber alle Einzelaktien und alle ETFs mit Vollbestand.
+// Whole-portfolio look-through (X-ray) over all individual stocks and all ETFs with full holdings.
 @Composable
-internal fun DepotDurchschauAnsicht(
+internal fun PortfolioLookThroughView(
     state: AppState,
     onOpen: ((String) -> Unit)? = null,
 ) {
@@ -45,11 +45,11 @@ internal fun DepotDurchschauAnsicht(
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val verdeckt = settings.hideBalances || settings.prozentModus
     val depotVerz by state.store.depotVerzeichnis.collectAsStateWithLifecycle()
-    // Nur Symbol und Stueckzahl: Kurs-Ticks aendern den Schluessel nicht und stossen keine neue Rechnung an
+    // Only symbol and share count: price ticks do not change the key and trigger no new calculation
     val posKey = remember(valuation.positions) {
         valuation.positions.joinToString("|") { "${it.position.symbol}:${it.position.qty}" }
     }
-    // Das alte Ergebnis bleibt stehen, bis das neue fertig ist (nur ein Depotwechsel leert es)
+    // The old result stays until the new one is finished (only a portfolio switch clears it)
     var ergebnis by remember(depotVerz.aktiv) { mutableStateOf<DepotDurchschau085.Ergebnis?>(null) }
     var laedt by remember(depotVerz.aktiv) { mutableStateOf(true) }
     var fehler by remember(depotVerz.aktiv) { mutableStateOf(false) }
@@ -58,7 +58,7 @@ internal fun DepotDurchschauAnsicht(
     LaunchedEffect(posKey, settings.nurWlan, depotVerz.aktiv) {
         laedt = true
         try {
-            ergebnis = state.depotDurchschau085(valuation.positions)
+            ergebnis = state.portfolioLookThrough085(valuation.positions)
             fehler = false
         } catch (e: CancellationException) {
             throw e
@@ -91,12 +91,12 @@ internal fun DepotDurchschauAnsicht(
     }
 
     val signal = LocalSignal.current
-    val direktFarbe = AnteilsFarben.folge(0)
-    val etfFarbe = AnteilsFarben.folge(1)
+    val direktFarbe = AnteilsFarben.sequenceOf(0)
+    val etfFarbe = AnteilsFarben.sequenceOf(1)
     val spur = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        if (!state.grosserAbrufErlaubt() && erg.etfGesamt > erg.etfAufgeloest) {
+        if (!state.isLargeFetchAllowed() && erg.etfGesamt > erg.etfAufgeloest) {
             Text(
                 Ausbau085Texte.t("speicher.wlanAktiv"),
                 style = MaterialTheme.typography.bodySmall,
@@ -105,7 +105,7 @@ internal fun DepotDurchschauAnsicht(
             )
         }
 
-        // Kennzahlen-Kopf
+        // Metrics header
         Column(
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(Radius.card))
@@ -120,13 +120,13 @@ internal fun DepotDurchschauAnsicht(
             )
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                KennzahlKlein(Ausbau085Texte.t("xray.top5"), Fmt.pct(erg.top5Pct, 1))
-                KennzahlKlein(Ausbau085Texte.t("xray.top10"), Fmt.pct(erg.top10Pct, 1))
-                KennzahlKlein(Ausbau085Texte.t("xray.effektiv"), if (erg.effektiveTitelzahl > 0.0) Fmt.num(erg.effektiveTitelzahl, 1) else "–")
+                SmallMetric(Ausbau085Texte.t("xray.top5"), Fmt.pct(erg.top5Pct, 1))
+                SmallMetric(Ausbau085Texte.t("xray.top10"), Fmt.pct(erg.top10Pct, 1))
+                SmallMetric(Ausbau085Texte.t("xray.effektiv"), if (erg.effektiveTitelzahl > 0.0) Fmt.num(erg.effektiveTitelzahl, 1) else "–")
             }
         }
 
-        // Klumpenrisiko-Warnung
+        // Concentration risk warning
         erg.klumpenWarnung?.let { w ->
             Text(
                 Ausbau085Texte.t("xray.warnung", w.name, Fmt.pct(w.gesamtPct, 1)),
@@ -136,7 +136,7 @@ internal fun DepotDurchschauAnsicht(
             )
         }
 
-        // Groesste Einzelpositionen (direkt + ETF kombiniert)
+        // Largest individual positions (direct + ETF combined)
         SectionHeader(Ausbau085Texte.t("xray.aktien"))
         val top = erg.positionen.take(15)
         val sonstigeText = Ausbau085Texte.t("xray.sonstige")
@@ -193,7 +193,7 @@ internal fun DepotDurchschauAnsicht(
             }
         }
 
-        // Laender gesamt
+        // Countries in total
         if (erg.laender.isNotEmpty()) {
             SectionHeader(Ausbau085Texte.t("xray.laender"))
             for (g in erg.laender.take(8)) {
@@ -202,7 +202,7 @@ internal fun DepotDurchschauAnsicht(
             erg.laender.drop(8).firstOrNull { it.istSonstige }?.let { KeyValueRow(sonstigeText, Fmt.pct(it.anteilPct, 1)) }
         }
 
-        // Branchen gesamt
+        // Industries in total
         if (erg.branchen.isNotEmpty()) {
             SectionHeader(Ausbau085Texte.t("xray.branchen"))
             for (g in erg.branchen.take(8)) {
@@ -229,7 +229,7 @@ internal fun DepotDurchschauAnsicht(
 }
 
 @Composable
-private fun KennzahlKlein(titel: String, wert: String) {
+private fun SmallMetric(titel: String, wert: String) {
     Column {
         Text(titel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(wert, style = MaterialTheme.typography.titleSmall)

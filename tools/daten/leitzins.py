@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-# Baut globus/leitzins.json (app/src/main/assets/): Leitzins der Zentralbanken je Land, Monatsreihe und letzte Zinsschritte.
+# Builds globus/leitzins.json (app/src/main/assets/): central bank policy rate per country, monthly series and latest rate moves.
 #
-# Quelle: Bank fuer Internationalen Zahlungsausgleich (BIS), Central bank policy rates (Datensatz WS_CBPOL),
+# Source: Bank for International Settlements (BIS), Central bank policy rates (dataset WS_CBPOL),
 #   https://data.bis.org/topics/CBPOL
-# Nutzung laut https://data.bis.org/help/legal: frei, wenn die BIS als Quelle genannt wird.
+# Use according to https://data.bis.org/help/legal: free if the BIS is named as the source.
 #
-# Gelesen werden zwei CSV-Dateien der BIS-Schnittstelle (Spalten FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE):
-#   Monatswerte  https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M?detail=dataonly&format=csv
-#   Tageswerte   https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D?detail=dataonly&format=csv
-# Die Monatsreihe steht je Land ab dem ersten Monat als Laufliste [Wert, Monate, Wert, Monate, ...] in Tausendstel
-# Prozent (null: kein Wert). Die letzten Zinsschritte kommen aus den Tageswerten: Tag, Satz davor, Satz danach.
+# Two CSV files of the BIS interface are read (columns FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE):
+#   monthly values  https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M?detail=dataonly&format=csv
+#   daily values    https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D?detail=dataonly&format=csv
+# The monthly series is per country from the first month as a run list [value, months, value, months, ...] in thousandths of a
+# percent (null: no value). The latest rate moves come from the daily values: day, rate before, rate after.
 #
-# Aufruf:
-#   python tools/daten/leitzins.py holen <Ordner>            beide Dateien laden (cbpol_m.csv, cbpol_d.csv)
-#   python tools/daten/leitzins.py bauen <Ordner> [Stand]    Datei aus dem Ordner bauen
-# Danach: python tools/daten/manifest.py bauen --signieren
-# Pflege: einmal im Jahr genuegt; neuere Werte holt die App je Land selbst nach.
+# Invocation:
+#   python tools/daten/leitzins.py holen <Ordner>            load both files (cbpol_m.csv, cbpol_d.csv)
+#   python tools/daten/leitzins.py bauen <Ordner> [Stand]    build the file from the folder
+# Then: python tools/daten/manifest.py bauen --signieren
+# Maintenance: once a year is enough; the app fetches newer values per country itself.
 
 import csv
 import datetime
@@ -46,7 +46,7 @@ def holen(ordner):
 
 
 def reihen(pfad):
-    """Land -> sortierte Liste (Zeitraum, Wert); NaN und Leeres fehlen"""
+    """Country -> sorted list (period, value); NaN and empty values are missing"""
     aus = {}
     with open(pfad, encoding="utf-8") as f:
         for r in csv.DictReader(f):
@@ -67,13 +67,13 @@ def monat_nr(s):
 def tausendstel(v):
     return int(round(v * 1000))
 
-# [0.90] Korrekturen an der BIS-Reihe, die eine Neuerzeugung sonst zurueckdrehen wuerde (Globus Teil A, 15.12.2026).
-# Ohne sie liefert die BIS Daten, die die App falsch beschriften wuerden:
-#  - ENTFERNT: Argentinien (AR). Die BIS-Reihe endet 07/2025, die Zentralbank hat den Leitzins abgeschafft, es gibt keinen gueltigen Satz.
-#  - BESCHLUSSTAGE: Die BIS nennt den Tag, ab dem ein Satz gilt. Die App zeigt Zinsschritte mit dem Beschlusstag der Zentralbank
-#    (Fed, Bank of Japan, TCMB, Copom). Je Land: BIS-Tag -> Beschlusstag. Schritte, die hier fehlen (neuere), behalten den BIS-Tag.
-#  - NACHTRAEGE: Beschluesse, die die BIS noch nicht fuehrt (Indien, RBI-Pressemitteilung vom 04.12.2026: 6,00 %). Gilt nur, solange
-#    die BIS den Schritt nicht selbst hat (letzter Tag der BIS-Tageswerte vor dem Beschlusstag).
+# [0.90] Corrections to the BIS series that a regeneration would otherwise undo (Globe part A, 15.12.2026).
+# Without them the BIS delivers data that the app would label wrongly:
+#  - ENTFERNT (removed): Argentina (AR). The BIS series ends 07/2025, the central bank has abolished the policy rate, there is no valid rate.
+#  - BESCHLUSSTAGE (decision days): the BIS gives the day from which a rate applies. The app shows rate moves with the central bank's decision day
+#    (Fed, Bank of Japan, TCMB, Copom). Per country: BIS day -> decision day. Moves missing here (newer ones) keep the BIS day.
+#  - NACHTRAEGE (addenda): decisions that the BIS does not carry yet (India, RBI press release of 04.12.2026: 6.00 %). Applies only as long as
+#    the BIS does not have the move itself (last day of the BIS daily values before the decision day).
 ENTFERNT = {"AR"}
 BESCHLUSSTAGE = {
     "BR": {
@@ -99,14 +99,14 @@ BESCHLUSSTAGE = {
         "2025-10-30": "2025-10-29", "2025-12-11": "2025-12-10", "2026-09-17": "2026-09-16",
     },
 }
-# Land -> Schritte (Tag, Satz davor, Satz danach in Tausendstel Prozent), aufsteigend
+# Country -> moves (day, rate before, rate after in thousandths of a percent), ascending
 NACHTRAEGE = {
     "IN": [("2026-10-07", 5250, 5500), ("2026-12-04", 5500, 6000)],
 }
 
 
 def nachtragen(land, monate_liste, tage_liste):
-    """Haengt Beschluesse an, die die BIS noch nicht hat (nur wenn der Satz davor zur BIS-Reihe passt); Monatswerte und Tageswerte in Prozent."""
+    """Appends decisions that the BIS does not have yet (only if the rate before matches the BIS series); monthly and daily values in percent."""
     for tag, davor, danach in NACHTRAEGE.get(land, []):
         if not tage_liste or tage_liste[-1][0] >= tag or tausendstel(tage_liste[-1][1]) != davor:
             continue

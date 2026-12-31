@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Stichwortsuche in den SEC-Meldungen einer Firma (0.86). Ein Schluessel je Text, Platzhalter {0}, {1}.
+// Texts of the keyword search in a company's SEC filings (0.86). One key per text, placeholders {0}, {1}.
 internal object PrimaerTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,7 +13,7 @@ internal object PrimaerTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "pq.zeile" to "Stichwortsuche in SEC-Meldungen",

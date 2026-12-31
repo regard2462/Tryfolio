@@ -22,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
 
-// Bereits geladene Logos (und Adressen, die nichts lieferten), damit Listen nicht neu laden.
+// Logos already loaded (and addresses that delivered nothing) so that lists do not reload.
 private object LogoSpeicher {
     val bilder: MutableMap<String, ImageBitmap> = Collections.synchronizedMap(object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 400
@@ -30,9 +30,9 @@ private object LogoSpeicher {
     val fehler: MutableSet<String> = Collections.synchronizedSet(HashSet())
 }
 
-// Logo aus dem Netz: laden (mit Zwischenspeicher auf der Platte), mit Skia lesen, anzeigen.
+// Logo from the network: load (with cache on disk), read with Skia, display.
 @Composable
-fun LogoBild(
+fun LogoImage(
     url: String,
     contentDescription: String?,
     modifier: Modifier,
@@ -45,12 +45,12 @@ fun LogoBild(
     val fehler by rememberUpdatedState(onError)
     LaunchedEffect(url) {
         val geladen = bild ?: if (url in LogoSpeicher.fehler) null else withContext(Dispatchers.IO) {
-            // asset: mitgelieferte Bilder
+            // asset: bundled images
             (if (url.startsWith("asset:")) runCatching { Plattform.asset(url.removePrefix("asset:")) }.getOrNull()
             else logoBytes(url))?.let { bytes ->
-                // Nur PNG und JPEG bis 2048 Pixel je Seite: Bildformate wie WebP waren schon Einfallstor fuer
-                // Schadcode (libwebp 2023), riesige Abmessungen fuellen den Speicher. Alle Logo-Quellen liefern PNG oder JPEG.
-                if (!sicheresBild(bytes)) return@let null
+                // Only PNG and JPEG up to 2048 pixels per side: image formats such as WebP have already been a gateway for
+                // malicious code (libwebp 2023), huge dimensions fill the memory. All logo sources deliver PNG or JPEG.
+                if (!isSafeImage(bytes)) return@let null
                 runCatching {
                     val codec = org.jetbrains.skia.Codec.makeFromData(org.jetbrains.skia.Data.makeFromBytes(bytes))
                     if (codec.width !in 1..2048 || codec.height !in 1..2048) null
@@ -67,30 +67,30 @@ fun LogoBild(
             ok(BildPixel(geladen))
         }
     }
-    // Beim Verkleinern glatt statt treppig
+    // Smooth instead of jagged when downscaling
     bild?.let { Image(it, contentDescription, modifier, contentScale = contentScale, filterQuality = FilterQuality.High) }
 }
 
-// Bytes eines Logos: erst die Platte (LogoAblage, auch ohne Netz), sonst das Netz und danach auf die Platte. Ein altes
-// Logo wird gezeigt und im Hintergrund erneuert.
+// Bytes of a logo: first the disk (LogoAblage, also without network), otherwise the network and then onto disk. An old
+// logo is shown and renewed in the background.
 private fun logoBytes(url: String): ByteArray? {
     val platte = app.tryfolio.ui.LogoAblage.platte
-    platte?.holen(url)?.let { t ->
-        if (t.nachpruefen) Thread { Netz.bytes(url, max = 2 * 1024 * 1024)?.takeIf { sicheresBild(it) }?.let { platte.speichern(url, it) } }.apply { isDaemon = true; start() }
+    platte?.fetchOrGet(url)?.let { t ->
+        if (t.nachpruefen) Thread { Netz.bytes(url, max = 2 * 1024 * 1024)?.takeIf { isSafeImage(it) }?.let { platte.persist(url, it) } }.apply { isDaemon = true; start() }
         return t.bytes
     }
-    if (platte?.gesperrt(url) == true) return null
-    return Netz.bytes(url, max = 2 * 1024 * 1024)?.also { if (sicheresBild(it)) platte?.speichern(url, it) }
+    if (platte?.isBlocked(url) == true) return null
+    return Netz.bytes(url, max = 2 * 1024 * 1024)?.also { if (isSafeImage(it)) platte?.persist(url, it) }
 }
 
-// Logos der Liste im Voraus holen: nur die Platte fuellen. Wahr, wenn ein Bild da ist.
-suspend fun logoVorladen(url: String): Boolean = withContext(Dispatchers.IO) { logoBytes(url)?.let { sicheresBild(it) } == true }
+// Fetch the list's logos in advance: only fill the disk. True if an image is there.
+suspend fun preloadLogo(url: String): Boolean = withContext(Dispatchers.IO) { logoBytes(url)?.let { isSafeImage(it) } == true }
 
 private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
     override val breite: Int get() = bild.width
     override val hoehe: Int get() = bild.height
 
-    override fun feld(maxKante: Int): LogoFeld? = runCatching {
+    override fun fieldOf(maxKante: Int): LogoFeld? = runCatching {
         val f = maxOf(bild.width, bild.height).toDouble() / maxKante
         val b = (bild.width / maxOf(f, 1.0)).toInt().coerceAtLeast(1)
         val h = (bild.height / maxOf(f, 1.0)).toInt().coerceAtLeast(1)
@@ -103,7 +103,7 @@ private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
         LogoFeld(b, h, IntArray(b * h).also { quelle.readPixels(it) })
     }.getOrNull()
 
-    override fun verkleinert(n: Int): IntArray? = runCatching {
+    override fun downscaledPixels(n: Int): IntArray? = runCatching {
         val ziel = ImageBitmap(n, n)
         Canvas(ziel).drawImageRect(
             bild, srcSize = IntSize(bild.width, bild.height), dstSize = IntSize(n, n),
@@ -113,14 +113,14 @@ private class BildPixel(private val bild: ImageBitmap) : LogoPixel {
     }.getOrNull()
 }
 
-// PNG oder JPEG an den ersten Bytes erkannt.
-internal fun sicheresBild(b: ByteArray): Boolean = b.size > 8 && (
+// PNG or JPEG recognised by the first bytes.
+internal fun isSafeImage(b: ByteArray): Boolean = b.size > 8 && (
     (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()) ||
         (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte())
     )
 
-// ARGB-Pixel eines Logos als Bild, zum Anzeigen des freigestellten Logos.
-fun logoBildErzeugen(feld: LogoFeld): ImageBitmap? = runCatching {
+// ARGB pixels of a logo as an image, for showing the cut-out logo.
+fun createLogoImage(feld: LogoFeld): ImageBitmap? = runCatching {
     val bytes = ByteArray(feld.breite * feld.hoehe * 4)
     for (i in feld.px.indices) {
         val p = feld.px[i]

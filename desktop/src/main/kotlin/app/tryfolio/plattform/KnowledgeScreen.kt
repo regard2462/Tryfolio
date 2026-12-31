@@ -34,38 +34,38 @@ import app.tryfolio.i18n.S
 import app.tryfolio.ui.ActionLine
 import app.tryfolio.ui.LocalSignal
 import app.tryfolio.ui.ScreenHeader
-import app.tryfolio.ui.WissenQuelleBlatt
+import app.tryfolio.ui.KnowledgeSourceSheet
 import app.tryfolio.ui.rememberSwipeDownDismiss
 import app.tryfolio.ui.sheetDismiss
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
-// Finanzwissen auf dem Desktop: Die Lern-Bibliothek ist eine Web-App (assets/finanzwissen), die ein Webserver nur auf
-// 127.0.0.1 aus der App liefert. Seit 5.93 waehlbar: im Standardbrowser oder in einem eigenen Fenster der App mit dem
-// eingebetteten Browser (Chromium, einmal zu laden). Die Wahl bleibt gespeichert.
-// Im Fenster angetippte Quellen zeigt die App im Hauptfenster im NewsSheet (WissenQuelleBlatt).
+// Financial knowledge on the desktop: the learning library is a web app (assets/finanzwissen) that a web server serves from the app
+// only on 127.0.0.1. Selectable since 5.93: in the default browser or in a window of the app with the
+// embedded browser (Chromium, to be downloaded once). The choice stays saved.
+// Sources tapped in the window are shown by the app in the main window in the NewsSheet (KnowledgeSourceSheet).
 @Composable
 fun KnowledgeScreen(onBack: () -> Unit) {
     val dark = LocalSignal.current.dark
     val sepia = LocalSignal.current.sepia
     val adresse = remember(dark, sepia, I18n.lang) {
-        Finanzwissen.adresse(theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell", lang = I18n.lang.code)
+        Finanzwissen.addressFrom(theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell", lang = I18n.lang.code)
     }
     var inApp by remember { mutableStateOf(Finanzwissen.inApp) }
-    // null: noch nicht geoeffnet
+    // null: not opened yet
     var geoeffnet by remember { mutableStateOf<Boolean?>(null) }
     var bausteinDa by remember { mutableStateOf(WebBaustein.installiert) }
     var fortschritt by remember { mutableStateOf<Float?>(null) }
     var ladeFehler by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    suspend fun oeffnen() {
+    suspend fun openResource() {
         val a = adresse ?: run { geoeffnet = false; return }
-        geoeffnet = if (inApp) WebBaustein.fenster("$a&fenster=1", S.knowledge) else withContext(Dispatchers.IO) { Browser.oeffnen(a) }
+        geoeffnet = if (inApp) WebBaustein.windowOf("$a&fenster=1", S.knowledge) else withContext(Dispatchers.IO) { Browser.openResource(a) }
     }
-    // Beim Betreten wie zuletzt gewaehlt; in der App nur, wenn der eingebettete Browser schon da ist
-    LaunchedEffect(Unit) { if (!inApp || bausteinDa) oeffnen() }
+    // On entering, as last chosen; inside the app only if the embedded browser is already there
+    LaunchedEffect(Unit) { if (!inApp || bausteinDa) openResource() }
     val down = rememberSwipeDownDismiss(onBack)
-    // Angetippte Quelle aus dem Fenster: Link und Titel; das Hauptfenster kommt dafuer nach vorn.
+    // Source tapped in the window: link and title; the main window comes to the front for it.
     var quelle by remember { mutableStateOf<Pair<String, String>?>(null) }
     DisposableEffect(Unit) {
         WebBaustein.wissenQuelle = { link, titel -> quelle = link to titel; hauptfenster?.toFront() }
@@ -80,16 +80,16 @@ fun KnowledgeScreen(onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(S.knowledgeImBrowser, !inApp) {
                     inApp = false; Finanzwissen.inApp = false; geoeffnet = null
-                    scope.launch { oeffnen() }
+                    scope.launch { openResource() }
                 }
                 Chip(S.knowledgeInApp, inApp) {
                     inApp = true; Finanzwissen.inApp = true; geoeffnet = null
-                    if (bausteinDa) scope.launch { oeffnen() }
+                    if (bausteinDa) scope.launch { openResource() }
                 }
             }
             Spacer(Modifier.height(16.dp))
             if (inApp && !bausteinDa) {
-                // Eingebetteter Browser fehlt: erst nach Tipp laden
+                // Embedded browser missing: download only after a tap
                 Text(if (ladeFehler) S.webBausteinFehler else S.knowledgeBausteinAngebot(WebBaustein.groesseMb),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val f = fortschritt
@@ -100,9 +100,9 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                             fortschritt = 0f
                             ladeFehler = false
                             scope.launch {
-                                val ok = WebBaustein.installieren { fortschritt = it }
+                                val ok = WebBaustein.installIt { fortschritt = it }
                                 fortschritt = null
-                                if (ok) { bausteinDa = true; oeffnen() } else ladeFehler = true
+                                if (ok) { bausteinDa = true; openResource() } else ladeFehler = true
                             }
                         }.padding(vertical = 10.dp),
                     )
@@ -110,7 +110,7 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                    Text(S.webBausteinLaedt(Fmt.pct(f * 100.0, 0)), style = MaterialTheme.typography.labelSmall,
+                    Text(S.webModuleLoading(Fmt.pct(f * 100.0, 0)), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             } else when (geoeffnet) {
@@ -119,20 +119,20 @@ fun KnowledgeScreen(onBack: () -> Unit) {
                 null -> {}
             }
         }
-        if (adresse != null && (!inApp || bausteinDa)) ActionLine(if (inApp) S.knowledgeInAppNochmal else S.knowledgeOpenAgain) { scope.launch { oeffnen() } }
+        if (adresse != null && (!inApp || bausteinDa)) ActionLine(if (inApp) S.knowledgeInAppNochmal else S.knowledgeOpenAgain) { scope.launch { openResource() } }
     }
 
-    quelle?.let { (link, titel) -> WissenQuelleBlatt(link, titel) { quelle = null } }
+    quelle?.let { (link, titel) -> KnowledgeSourceSheet(link, titel) { quelle = null } }
 }
 
-// Webserver fuer die Lern-Bibliothek, gestartet beim ersten Oeffnen.
+// Web server for the learning library, started on first opening.
 internal object Finanzwissen {
     private var server: HttpServer? = null
 
-    // Port des laufenden Webservers, null ohne Server.
+    // Port of the running web server, null without a server.
     val port: Int? get() = server?.address?.port
 
-    // Gespeicherte Wahl: in einem Fenster der App statt im Standardbrowser.
+    // Saved choice: in a window of the app instead of the default browser.
     private val wahlDatei get() = java.io.File(Plattform.daten, "finanzwissen-ansicht.txt")
     var inApp: Boolean
         get() = runCatching { wahlDatei.readText().trim() == "app" }.getOrDefault(false)
@@ -145,21 +145,21 @@ internal object Finanzwissen {
     )
 
     @Synchronized
-    fun adresse(theme: String, lang: String): String? {
-        val s = server ?: runCatching { starten() }.getOrNull() ?: return null
-        val region = app.tryfolio.engine.Regionen.wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
+    fun addressFrom(theme: String, lang: String): String? {
+        val s = server ?: runCatching { startUp() }.getOrNull() ?: return null
+        val region = app.tryfolio.engine.Regionen.knowledgeParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
         return "http://127.0.0.1:${s.address.port}/finanzwissen/index.html?theme=$theme&lang=$lang&$region&umgebung=browser"
     }
 
-    private fun starten(): HttpServer {
+    private fun startUp(): HttpServer {
         val s = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         s.createContext("/finanzwissen/") { ex ->
             try {
                 val pfad = ex.requestURI.path.removePrefix("/")
                 val bytes = if (ex.requestMethod != "GET" || pfad.contains("..") || pfad.contains('\\')) null
-                    // Steuerwerte aus dem Datenbuendel (geprueft vom Geraet, sonst eingebaut)
-                    else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.fuerWebansicht()
-                    else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.fuerWebansicht()
+                    // Tax values from the data bundle (checked by the device, otherwise built in)
+                    else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.bytesForWebView()
+                    else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.bytesForWebView()
                     else javaClass.classLoader.getResourceAsStream(pfad)?.use { it.readBytes() }
                 if (bytes == null) {
                     ex.sendResponseHeaders(404, -1)
@@ -179,7 +179,7 @@ internal object Finanzwissen {
         return s
     }
 
-    fun stoppen() {
+    fun stopSpeaking() {
         server?.stop(0)
         server = null
     }

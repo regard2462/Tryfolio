@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests fuer tools/sec/sic_zuordnung.py ohne Netz (python -I -m unittest tools/sec/test_sic_zuordnung.py)."""
+"""Tests for tools/sec/sic_zuordnung.py without network (python -I -m unittest tools/sec/test_sic_zuordnung.py)."""
 import json
 import os
 import sys
@@ -27,9 +27,9 @@ class SicZuordnungTest(unittest.TestCase):
         firmen = [
             {"cik": 2, "sic": "6022", "t": ["B"], "e": []},
             {"cik": 1, "sic": "3571", "t": ["A"], "e": []},
-            {"cik": 3, "sic": "3571", "t": [], "e": []},       # ohne Kuerzel
-            {"cik": 4, "sic": "", "t": ["D"], "e": []},          # ohne SIC
-            {"cik": 1, "sic": "3571", "t": ["A"], "e": []},     # doppelt
+            {"cik": 3, "sic": "3571", "t": [], "e": []},       # without ticker
+            {"cik": 4, "sic": "", "t": ["D"], "e": []},          # without SIC
+            {"cik": 1, "sic": "3571", "t": ["A"], "e": []},     # duplicate
         ]
         text = sz.zuordnung_text(firmen, "2026-12-08")
         zeilen = [z for z in text.splitlines() if not z.startswith("#")]

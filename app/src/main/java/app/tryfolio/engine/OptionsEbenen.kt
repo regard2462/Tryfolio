@@ -2,13 +2,13 @@ package app.tryfolio.engine
 
 import app.tryfolio.engine.Optionsanalyse.Kontrakt
 
-// Optionsebenen aus der Optionskette (0.76): offene Kontrakte je Basispreis, Put- und Call-Wand und eine Naeherung
-// des Gamma-Exposures. Gamma aus Black-Scholes mit der impliziten Volatilitaet des Kontrakts, Exposure je Kontrakt
-// = offene Kontrakte x Gamma x Kurs^2 x 0,01; Calls zaehlen positiv, Puts negativ. Ohne Kenntnis, wer gekauft und
-// wer verkauft hat, bleibt es eine Naeherung.
+// Option levels from the option chain (0.76): open interest per strike, put and call wall and an approximation
+// of the gamma exposure. Gamma from Black-Scholes with the implied volatility of the contract, exposure per contract
+// = open interest x gamma x price^2 x 0.01; calls count positive, puts negative. Without knowing who bought and
+// who sold, it remains an approximation.
 object OptionsEbenen {
 
-    // echt und schaetz: Kontrakte mit offenem Interesse, deren Gamma vom Nasdaq stammt bzw. aus Black-Scholes genaehert ist
+    // echt and schaetz: contracts with open interest whose gamma comes from Nasdaq or is approximated from Black-Scholes
     data class Strike(
         val strike: Double, val calls: Long, val puts: Long, val gexCalls: Double, val gexPuts: Double,
         val echt: Int = 0, val schaetz: Int = 0,
@@ -17,7 +17,7 @@ object OptionsEbenen {
         val gexNetto: Double get() = gexCalls + gexPuts
     }
 
-    // kumuliert: Summe des Netto-Exposures von unten bis zum jeweiligen Basispreis, gleiche Reihenfolge wie strikes.
+    // kumuliert: sum of the net exposure from the bottom up to the respective strike, same order as strikes.
     data class Ergebnis(
         val strikes: List<Strike>,
         val kumuliert: List<Double>,
@@ -27,7 +27,7 @@ object OptionsEbenen {
         val nettoGex: Double,
         val nullpunkt: Double?,
     ) {
-        // Basispreise, deren Gamma ganz vom Nasdaq stammt, und Basispreise mit mindestens einem genaeherten Kontrakt
+        // Strikes whose gamma comes entirely from Nasdaq, and strikes with at least one approximated contract
         val strikesEcht: Int get() = strikes.count { it.echt > 0 && it.schaetz == 0 }
         val strikesNaeherung: Int get() = strikes.count { it.schaetz > 0 }
     }
@@ -35,9 +35,9 @@ object OptionsEbenen {
     private const val TAG_S = 86_400L
     private const val JAHR_S = 365.0 * TAG_S
 
-    // Nur Basispreise von 70 bis 130 % des Kurses; Verfaelle, die laenger als einen Tag vorbei sind, zaehlen nicht.
-    // nasdaq: Gamma je Kontrakt vom Nasdaq (NasdaqGriechen); wo es fehlt, rechnet Black-Scholes mit der impliziten Volatilitaet.
-    fun berechnen(
+    // Only strikes from 70 to 130 % of the price; expiries more than one day past do not count.
+    // nasdaq: gamma per contract from Nasdaq (NasdaqGriechen); where missing, Black-Scholes computes it with the implied volatility.
+    fun calculate(
         kurs: Double, kontrakte: List<Kontrakt>, jetztS: Long, maxPain: Double?,
         nasdaq: Map<NasdaqGriechen.Schluessel, Double> = emptyMap(),
     ): Ergebnis? {
@@ -49,7 +49,7 @@ object OptionsEbenen {
             var echt = 0
             var schaetz = 0
             fun gex(call: Boolean) = am.filter { it.call == call && it.offen > 0 }.sumOf { k ->
-                val n = nasdaq[NasdaqGriechen.schluessel(k.verfall, k.strike, k.call)]
+                val n = nasdaq[NasdaqGriechen.keyOf(k.verfall, k.strike, k.call)]
                 val g = if (n != null) { echt++; n } else if (k.iv in 0.01..5.0) {
                     schaetz++
                     val t = ((k.verfall - jetztS) / JAHR_S).coerceAtLeast(0.5 / 365.0)
@@ -66,13 +66,13 @@ object OptionsEbenen {
         strikes.forEach { summe += it.gexNetto; kum += summe }
         val callWand = (strikes.filter { it.strike >= kurs }.ifEmpty { strikes }).maxByOrNull { it.calls }?.takeIf { it.calls > 0 }?.strike
         val putWand = (strikes.filter { it.strike <= kurs }.ifEmpty { strikes }).maxByOrNull { it.puts }?.takeIf { it.puts > 0 }?.strike
-        return Ergebnis(strikes, kum, callWand, putWand, maxPain, summe, nullpunkt(strikes.map { it.strike }, kum, kurs))
+        return Ergebnis(strikes, kum, callWand, putWand, maxPain, summe, zeroCrossing(strikes.map { it.strike }, kum, kurs))
     }
 
-    // Vorzeichenwechsel der kumulierten Linie, linear zwischen zwei Basispreisen. Wechsel, bei denen die Linie kaum
-    // von null abweicht (unter 5 % ihres groessten Betrags, Rauschen an den Raendern), zaehlen nicht; von mehreren
-    // gilt der naechste am Kurs (ohne Kurs der erste).
-    fun nullpunkt(strikes: List<Double>, kum: List<Double>, kurs: Double? = null): Double? {
+    // Sign changes of the cumulative line, linear between two strikes. Changes where the line barely deviates from
+    // zero (below 5 % of its largest magnitude, noise at the edges) do not count; of several the one closest to
+    // the price applies (without a price the first).
+    fun zeroCrossing(strikes: List<Double>, kum: List<Double>, kurs: Double? = null): Double? {
         val schwelle = (kum.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0) * 0.05
         val punkte = ArrayList<Double>()
         for (i in 1 until kum.size) {
@@ -86,9 +86,9 @@ object OptionsEbenen {
         return punkte.minByOrNull { kotlin.math.abs(it - kurs) }
     }
 
-    // Die Zeilen fuers Diagramm: hoechstens maxZeilen Basispreise, die mit den meisten offenen Kontrakten, nach
-    // Basispreis geordnet. Der Basispreis am naechsten zum Kurs bleibt immer dabei.
-    fun fuerAnzeige(e: Ergebnis, kurs: Double, maxZeilen: Int = 21): List<Strike> {
+    // The rows for the chart: at most maxZeilen strikes, those with the most open interest, ordered by
+    // strike. The strike closest to the price always stays.
+    fun rowsForDisplay(e: Ergebnis, kurs: Double, maxZeilen: Int = 21): List<Strike> {
         val nah = e.strikes.filter { it.strike in kurs * 0.85..kurs * 1.15 }
         if (nah.size <= maxZeilen) return nah
         val naechster = nah.minByOrNull { kotlin.math.abs(it.strike - kurs) }

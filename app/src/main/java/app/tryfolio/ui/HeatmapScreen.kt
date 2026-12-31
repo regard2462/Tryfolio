@@ -7,7 +7,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,7 +22,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.mutableFloatStateOf
-import app.tryfolio.plattform.ZurueckTaste
+import app.tryfolio.plattform.BackButtonHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -104,88 +104,88 @@ import androidx.compose.ui.window.DialogProperties
 import app.tryfolio.data.Lang
 import app.tryfolio.i18n.I18n
 
-// Indizes in der Auswahl der Heatmap, in dieser Reihenfolge, soweit der Katalog ihre Mitglieder kennt.
+// Indices in the heatmap's selection, in this order, as far as the catalog knows their members.
 private val HEATMAP_INDIZES = listOf(
     "DAX", "MDAX", "TECDAX", "SDAX", "SP500", "NDX", "DJIA", "ESTX50", "FTSE100", "CAC40", "SMI", "AEX", "IBEX35",
     "FTSEMIB", "ATX", "OMXS30", "OMXC25", "OMXH25", "OBX", "NIKKEI225",
 )
 
-// Indizes der Heatmap, die der Katalog kennt, die des gewaehlten Landes zuerst (auch fuer die Einstellung des Widgets).
-fun heatmapIndizes(): List<String> {
+// Indices of the heatmap that the catalog knows, those of the chosen country first (also for the widget's setting).
+fun heatmapIndexList(): List<String> {
     val vorhanden = Catalog.get().aktien.flatMapTo(HashSet()) { it.x }
-    return app.tryfolio.engine.HeatmapLand.ordnen(HEATMAP_INDIZES.filter { it in vorhanden }, app.tryfolio.engine.Regionen.aktuell)
+    return app.tryfolio.engine.HeatmapLand.putInOrder(HEATMAP_INDIZES.filter { it in vorhanden }, app.tryfolio.engine.Regionen.aktuell)
 }
 
-// Zeitraeume der Heatmap (seit 5.92) wie beim Depotchart, in Kalendertagen wie Branchentrends.ZEITRAEUME; auch fuer das Widget.
+// Periods of the heatmap (since 5.92) as for the portfolio chart, in calendar days like Branchentrends.ZEITRAEUME; also for the widget.
 val HEATMAP_ZEITRAEUME = listOf(Range.D1, Range.W1, Range.M1, Range.M3, Range.M6, Range.Y1)
 
-// Heatmap: Flaeche nach Boersenwert (Depot nach Positionswert, Watchlist gleich gross), Farbe nach der Aenderung im
-// gewaehlten Zeitraum (1T bis 1J). Auswahl: ganzer Aktienmarkt, Depot, Watchlist und die Indizes des Katalogs, wahlweise
-// nach Branche oder nach Weltregion gruppiert. startQuelle und startZeitraum: die Auswahl, mit der ein Tipp auf das
-// Widget die Seite oeffnet.
+// Heatmap: area by market value (portfolio by position value, watchlist equal size), color by the change in the
+// chosen period (1D to 1Y). Selection: whole stock market, portfolio, watchlist and the indices of the catalog, optionally
+// grouped by sector or world region. startQuelle and startZeitraum: the selection with which a tap on the
+// widget opens the page.
 @Composable
 fun HeatmapScreen(state: AppState, onBack: () -> Unit, onOpen: (String) -> Unit, startQuelle: String? = null, startZeitraum: Int = 0, oeffnen: (String) -> Unit = {}) {
-    val quellen = heatmapQuellen(state)
-    // Depot, Watchlist und Indizes sind Seiten, zwischen denen man wischt; die Pillen zeigen, wo man ist
+    val quellen = heatmapSources(state)
+    // Portfolio, watchlist and indices are pages to swipe between; the pills show where one is
     var gemerkt by rememberSaveable { mutableStateOf(startQuelle ?: HeatmapQuelle.MARKT) }
     var startOffen by rememberSaveable { mutableStateOf(startQuelle) }
     var gruppiert by rememberSaveable { mutableStateOf(HeatmapGruppe.KEINE) }
     var zeitraum by rememberSaveable { mutableIntStateOf(startZeitraum.coerceIn(0, HEATMAP_ZEITRAEUME.size - 1)) }
     val pager = rememberPagerState(initialPage = quellen.indexOf(gemerkt).coerceAtLeast(0)) { quellen.size }
     val scope = rememberCoroutineScope()
-    // Die Quelle aus dem Widget anspringen, sobald sie in der Auswahl steht
+    // Jump to the source from the widget as soon as it is in the selection
     LaunchedEffect(quellen) {
         val z = startOffen ?: return@LaunchedEffect
         val i = quellen.indexOf(z)
         if (i >= 0) { pager.scrollToPage(i); startOffen = null }
     }
-    // Wischt man selbst, gilt die eigene Wahl
+    // If the user swipes themselves, their own choice applies
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) startOffen = null } }
     LaunchedEffect(pager, quellen) { snapshotFlow { pager.currentPage }.collect { i -> if (startOffen == null) quellen.getOrNull(i)?.let { gemerkt = it } } }
     val dismiss = rememberSwipeDownDismiss(onBack)
-    // Quellen, deren Flaeche gerade hineingezoomt ist; nur dort gehoert das Ziehen der Heatmap
+    // Sources whose area is currently zoomed in; only there does dragging belong to the heatmap
     val gezoomt = remember { mutableStateMapOf<String, Boolean>() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).sheetDismiss(dismiss)) {
         var bildOffen by remember { mutableStateOf(false) }
         var gross by rememberSaveable { mutableStateOf(false) }
-        val rueck = rememberWiederkehr()
+        val rueck = rememberReturnState()
         ScreenHeader(S.heatmap, null, onBack, trailing = {
-            // Heatmap als Bild: die gewählte Seite im gewählten Zeitraum und mit der gewählten Gruppierung
-            BildExportKnopf(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
-            HeatmapVollbildKnopf { gross = true }
+            // Heatmap as image: the chosen page in the chosen period and with the chosen grouping
+            ImageExportButton(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
+            HeatmapFullscreenButton { gross = true }
         })
-        if (gross && !rueck.wartet) HeatmapVollbild(
+        if (gross && !rueck.wartet) HeatmapFullscreen(
             state, quellen.getOrElse(pager.currentPage) { HeatmapQuelle.MARKT }, gruppiert, zeitraum,
-            onOpen = { rueck.verlassen(); onOpen(it) }, oeffnen = { rueck.verlassen(); oeffnen(it) }, onZu = { gross = false; rueck.vergessen() },
+            onOpen = { rueck.leave(); onOpen(it) }, oeffnen = { rueck.leave(); oeffnen(it) }, onZu = { gross = false; rueck.forgetAll() },
         )
-        if (bildOffen) BildExportDialog(
+        if (bildOffen) ImageExportDialog(
             schluessel = null, onZu = { bildOffen = false }, onFehler = { state.showToast(S.exportFailed) },
-            erzeugen = {
+            createExport = {
                 val q = quellen.getOrElse(pager.currentPage) { HeatmapQuelle.MARKT }
-                heatmapSeite(state, q, S.heatmap + "  " + heatmapQuelleTitel(q), zeitraum, gruppiert)
+                heatmapExportPage(state, q, S.heatmap + "  " + heatmapSourceTitle(q), zeitraum, gruppiert)
             },
         )
-        // Die weisse Pille gleitet beim Wischen mit, die Leiste rollt mit
-        val wm = rememberReiterWidgetMenue(state) { i -> quellen.getOrNull(i)?.let { app.tryfolio.data.WidgetVorgabe.heatmap(it, zeitraum) } }
-        MitlaufendeReiter(
+        // The white pill glides along when swiping, the bar scrolls along
+        val wm = rememberTabWidgetMenu(state) { i -> quellen.getOrNull(i)?.let { app.tryfolio.data.WidgetVorgabe.heatmapFor(it, zeitraum) } }
+        TrackingTabs(
             quellen.size, pager,
-            titel = { i -> heatmapQuelleTitel(quellen[i]) },
+            titel = { i -> heatmapSourceTitle(quellen[i]) },
             modifier = Modifier.padding(vertical = 6.dp),
-            langDruecken = wm.langDruecken, menue = { i -> wm.menue(i) },
+            langDruecken = wm.langDruecken, menue = { i -> wm.openTabMenu(i) },
         ) { scope.launch { pager.animateScrollToPage(it) } }
-        GruppenPillen(gruppiert) { gruppiert = it }
-        ZeitraumWahl(zeitraum) { zeitraum = it }
-        HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxWidth().weight(1f).wischSperre { gezoomt[quellen.getOrNull(pager.currentPage)] == true }.mausWischen(pager), key = { quellen.getOrElse(it) { "$it" } }) { i ->
-            HeatmapSeite(state, quellen[i], gruppiert, zeitraum, onOpen, oeffnen) { gezoomt[quellen[i]] = it }
+        GroupPills(gruppiert) { gruppiert = it }
+        PeriodChoice(zeitraum) { zeitraum = it }
+        HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxWidth().weight(1f).swipeLock { gezoomt[quellen.getOrNull(pager.currentPage)] == true }.mouseSwipe(pager), key = { quellen.getOrElse(it) { "$it" } }) { i ->
+            HeatmapPage(state, quellen[i], gruppiert, zeitraum, onOpen, oeffnen) { gezoomt[quellen[i]] = it }
         }
-        Legende(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 20.dp))
+        HeatmapLegend(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 20.dp))
     }
 }
 
-// Knopf neben dem Bild-Export: oeffnet die Heatmap im Vollbild (wie beim Quadranten des Aktienfinders).
+// Button next to the image export: opens the heatmap in full screen (as for the stock finder's quadrant).
 @Composable
-private fun HeatmapVollbildKnopf(onClick: () -> Unit) {
+private fun HeatmapFullscreenButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(
             Icons.Filled.OpenInFull, if (I18n.lang == Lang.DE) "Vollbild" else "Full screen",
@@ -194,10 +194,10 @@ private fun HeatmapVollbildKnopf(onClick: () -> Unit) {
     }
 }
 
-// Vollbild: die Heatmap der gewaehlten Quelle mit Gruppierung und Zeitraum der Seite, mit Zoom und Verschieben; ein Tipp
-// auf eine Kachel oeffnet die Aktie. Im Querformat fuellt sie die ganze Breite.
+// Full screen: the heatmap of the chosen source with grouping and period of the page, with zoom and panning; a tap
+// on a tile opens the stock. In landscape it fills the whole width.
 @Composable
-private fun HeatmapVollbild(
+private fun HeatmapFullscreen(
     state: AppState, quelle: String, gruppiert: String, zeitraum: Int,
     onOpen: (String) -> Unit, oeffnen: (String) -> Unit, onZu: () -> Unit,
 ) {
@@ -207,22 +207,22 @@ private fun HeatmapVollbild(
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onZu) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S.back) }
                     Text(
-                        S.heatmap + "  " + heatmapQuelleTitel(quelle), style = MaterialTheme.typography.titleMedium,
+                        S.heatmap + "  " + heatmapSourceTitle(quelle), style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     )
                 }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    HeatmapSeite(state, quelle, gruppiert, zeitraum, onOpen, oeffnen, mitBeitrag = false) {}
+                    HeatmapPage(state, quelle, gruppiert, zeitraum, onOpen, oeffnen, mitBeitrag = false) {}
                 }
-                Legende(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 8.dp))
+                HeatmapLegend(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 8.dp))
             }
         }
     }
 }
 
-// Zeitraum wie beim Depotchart, ohne eigene Ueberschrift.
+// Period as for the portfolio chart, without its own heading.
 @Composable
-private fun ZeitraumWahl(zeitraum: Int, onWahl: (Int) -> Unit) {
+private fun PeriodChoice(zeitraum: Int, onWahl: (Int) -> Unit) {
     RangeSelector(
         HEATMAP_ZEITRAEUME, selected = HEATMAP_ZEITRAEUME.getOrNull(zeitraum),
         onSelect = { r -> onWahl(HEATMAP_ZEITRAEUME.indexOf(r).coerceAtLeast(0)) },
@@ -231,11 +231,11 @@ private fun ZeitraumWahl(zeitraum: Int, onWahl: (Int) -> Unit) {
 }
 
 @Composable
-private fun heatmapQuellen(state: AppState): List<String> {
+private fun heatmapSources(state: AppState): List<String> {
     val account = state.account.collectAsStateWithLifecycle()
     val valuation = state.valuation.collectAsStateWithLifecycle()
-    val indizes = remember { heatmapIndizes() }
-    // Kurse aendern die Bewertung laufend; neu aufgebaut wird nur, wenn Depot oder Watchlist dazukommen oder wegfallen
+    val indizes = remember { heatmapIndexList() }
+    // Prices change the valuation continuously; it is only rebuilt when portfolio or watchlist gain or lose entries
     val hatDepot by remember { derivedStateOf { valuation.value.positions.any { !it.position.isDerivative } } }
     val hatWatchlist by remember { derivedStateOf { account.value.watchlist.isNotEmpty() } }
     return remember(hatDepot, hatWatchlist, indizes) {
@@ -248,17 +248,17 @@ private fun heatmapQuellen(state: AppState): List<String> {
     }
 }
 
-// Name einer Quelle der Heatmap, auch fuer das Widget.
-fun heatmapQuelleTitel(q: String): String = when (q) {
+// Name of a source of the heatmap, also for the widget.
+fun heatmapSourceTitle(q: String): String = when (q) {
     HeatmapQuelle.MARKT -> S.heatmapMarkt; HeatmapQuelle.DEPOT -> S.heatmapDepot; HeatmapQuelle.WATCHLIST -> S.watchlist
     else -> Catalog.indexName(q)
 }
 
-// Heatmap als Reiter der Seite Maerkte; die Nachbarquelle ist vorgeladen. Quellen wechseln nur per Tipp auf den Reiter,
-// ein Wisch geht an den Pager der Seite (zum Nachbarreiter Globus, 0.69).
+// Heatmap as a tab of the Markets page; the neighboring source is preloaded. Sources switch only by tapping the tab,
+// a swipe goes to the page's pager (to the neighboring Globe tab, 0.69).
 @Composable
-fun HeatmapReiter(state: AppState, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}, aktiv: Boolean = true) {
-    val quellen = heatmapQuellen(state)
+fun HeatmapTab(state: AppState, onOpen: (String) -> Unit, oeffnen: (String) -> Unit = {}, aktiv: Boolean = true) {
+    val quellen = heatmapSources(state)
     var gemerkt by rememberSaveable { mutableStateOf(HeatmapQuelle.MARKT) }
     var gruppiert by rememberSaveable { mutableStateOf(HeatmapGruppe.KEINE) }
     var zeitraum by rememberSaveable { mutableIntStateOf(0) }
@@ -267,49 +267,49 @@ fun HeatmapReiter(state: AppState, onOpen: (String) -> Unit, oeffnen: (String) -
     val gezoomt = remember { mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(pager, quellen) { snapshotFlow { pager.currentPage }.collect { i -> quellen.getOrNull(i)?.let { gemerkt = it } } }
     Column(Modifier.fillMaxSize()) {
-        val wm = rememberReiterWidgetMenue(state) { i -> quellen.getOrNull(i)?.let { app.tryfolio.data.WidgetVorgabe.heatmap(it, zeitraum) } }
-        MitlaufendeReiter(quellen.size, pager, titel = { i -> heatmapQuelleTitel(quellen[i]) }, modifier = Modifier.padding(vertical = 6.dp), langDruecken = wm.langDruecken, menue = { i -> wm.menue(i) }) {
+        val wm = rememberTabWidgetMenu(state) { i -> quellen.getOrNull(i)?.let { app.tryfolio.data.WidgetVorgabe.heatmapFor(it, zeitraum) } }
+        TrackingTabs(quellen.size, pager, titel = { i -> heatmapSourceTitle(quellen[i]) }, modifier = Modifier.padding(vertical = 6.dp), langDruecken = wm.langDruecken, menue = { i -> wm.openTabMenu(i) }) {
             scope.launch { pager.animateScrollToPage(it) }
         }
-        // Heatmap als Bild auch im Reiter der Seite Maerkte (Befund 1001 des ersten Nachtests)
+        // Heatmap as image also in the tab of the Markets page (finding 1001 of the first night test)
         var bildOffen by remember { mutableStateOf(false) }
-        // Vollbild: dieselbe Heatmap auf dem ganzen Bildschirm; nach einer geoeffneten Aktie kommt sie wieder (Wiederkehr)
+        // Full screen: the same heatmap on the whole screen; after an opened stock it comes back (Wiederkehr)
         var gross by rememberSaveable { mutableStateOf(false) }
-        val rueck = rememberWiederkehr()
-        GruppenPillen(gruppiert, ende = {
-            BildExportKnopf(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
-            HeatmapVollbildKnopf { gross = true }
+        val rueck = rememberReturnState()
+        GroupPills(gruppiert, ende = {
+            ImageExportButton(app.tryfolio.i18n.BildVorschauTexte.t("heat.knopf")) { bildOffen = true }
+            HeatmapFullscreenButton { gross = true }
         }) { gruppiert = it }
-        if (gross && !rueck.wartet) HeatmapVollbild(
+        if (gross && !rueck.wartet) HeatmapFullscreen(
             state, quellen.getOrElse(pager.currentPage) { HeatmapQuelle.MARKT }, gruppiert, zeitraum,
-            onOpen = { rueck.verlassen(); onOpen(it) }, oeffnen = { rueck.verlassen(); oeffnen(it) }, onZu = { gross = false; rueck.vergessen() },
+            onOpen = { rueck.leave(); onOpen(it) }, oeffnen = { rueck.leave(); oeffnen(it) }, onZu = { gross = false; rueck.forgetAll() },
         )
-        if (bildOffen) BildExportDialog(
+        if (bildOffen) ImageExportDialog(
             schluessel = null, onZu = { bildOffen = false }, onFehler = { state.showToast(S.exportFailed) },
-            erzeugen = {
+            createExport = {
                 val q = quellen.getOrElse(pager.currentPage) { HeatmapQuelle.MARKT }
-                heatmapSeite(state, q, S.heatmap + "  " + heatmapQuelleTitel(q), zeitraum, gruppiert)
+                heatmapExportPage(state, q, S.heatmap + "  " + heatmapSourceTitle(q), zeitraum, gruppiert)
             },
         )
-        ZeitraumWahl(zeitraum) { zeitraum = it }
-        HorizontalPager(state = pager, beyondViewportPageCount = 1, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().weight(1f).wischSperre { gezoomt[quellen.getOrNull(pager.currentPage)] == true }, key = { quellen.getOrElse(it) { "$it" } }) { i ->
-            HeatmapSeite(state, quellen[i], gruppiert, zeitraum, onOpen, oeffnen, aktiv = aktiv) { gezoomt[quellen[i]] = it }
+        PeriodChoice(zeitraum) { zeitraum = it }
+        HorizontalPager(state = pager, beyondViewportPageCount = 1, userScrollEnabled = false, modifier = Modifier.fillMaxWidth().weight(1f).swipeLock { gezoomt[quellen.getOrNull(pager.currentPage)] == true }, key = { quellen.getOrElse(it) { "$it" } }) { i ->
+            HeatmapPage(state, quellen[i], gruppiert, zeitraum, onOpen, oeffnen, aktiv = aktiv) { gezoomt[quellen[i]] = it }
         }
-        Legende(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 20.dp))
+        HeatmapLegend(zeitraum, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 20.dp))
     }
 }
 
-// Eine Quelle der Heatmap: Zaehler und Kacheln; alle zwei Minuten neu, solange die Seite zu sehen ist. Laengere
-// Zeitraeume rechnet AppState aus Tagesschlusskursen und merkt sie sich eine halbe Stunde.
+// A source of the heatmap: counter and tiles; anew every two minutes while the page is visible. AppState computes
+// longer periods from daily closing prices and remembers them for half an hour.
 @Composable
-private fun HeatmapSeite(state: AppState, quelle: String, gruppiert: String, zeitraum: Int, onOpen: (String) -> Unit, oeffnen: (String) -> Unit, mitBeitrag: Boolean = true, aktiv: Boolean = true, onZoom: (Boolean) -> Unit) {
+private fun HeatmapPage(state: AppState, quelle: String, gruppiert: String, zeitraum: Int, onOpen: (String) -> Unit, oeffnen: (String) -> Unit, mitBeitrag: Boolean = true, aktiv: Boolean = true, onZoom: (Boolean) -> Unit) {
     var werte by remember(quelle, zeitraum) { mutableStateOf<List<AppState.HeatmapWert>?>(null) }
     val tage = app.tryfolio.engine.Branchentrends.ZEITRAEUME.getOrElse(zeitraum) { 1 }
-    // Netz zurueck oder "Erneut versuchen": sofort neu laden, statt bis zum Wechsel des Zeitraums im Fehlerzustand zu bleiben
+    // Network back or "Erneut versuchen" (Try again): reload immediately instead of staying in the error state until the period changes
     val netzNeu by state.market.netzZaehler.collectAsStateWithLifecycle()
     var nochmal by remember(quelle, zeitraum) { mutableIntStateOf(0) }
-    // Laden und Auffrischen ruhen, solange die Seite nicht vorne ist (aktiv); beim Wiederkommen wird sofort geladen, wenn der
-    // Stand aelter als zwei Minuten ist, sonst erst zur vollen Frist.
+    // Loading and refreshing pause while the page is not in front (aktiv); on return it loads immediately if the
+    // data is older than two minutes, otherwise only at the full deadline.
     var stand by remember(quelle, zeitraum, netzNeu, nochmal) { mutableStateOf(0L) }
     LaunchedEffect(quelle, zeitraum, netzNeu, nochmal, aktiv) {
         if (!aktiv) return@LaunchedEffect
@@ -317,18 +317,18 @@ private fun HeatmapSeite(state: AppState, quelle: String, gruppiert: String, zei
             val frist = if (werte.isNullOrEmpty()) 15_000L else 120_000L
             val alter = System.currentTimeMillis() - stand
             if (werte == null || alter >= frist) {
-                werte = state.heatmap(quelle, tage)
+                werte = state.heatmapFor(quelle, tage)
                 stand = System.currentTimeMillis()
             }
-            // Leer: nach kurzer Zeit wieder fragen, nicht erst nach zwei Minuten
+            // Empty: ask again after a short time, not only after two minutes
             delay((if (werte.isNullOrEmpty()) 15_000L else 120_000L) - (System.currentTimeMillis() - stand).coerceIn(0L, 119_000L))
         }
     }
-    // Grossansicht (5.94): eine angetippte Branche oder Region allein, zurueck mit dem Knopf oder der Zuruecktaste
+    // Large view (5.94): a tapped sector or region alone, back with the button or the back button
     var fokus by remember(quelle, gruppiert) { mutableStateOf<Pair<String, String>?>(null) }
-    ZurueckTaste(enabled = fokus != null) { fokus = null }
+    BackButtonHandler(enabled = fokus != null) { fokus = null }
     val alle = werte
-    val liste = fokus?.let { (schluessel, _) -> alle?.filter { gruppenSchluessel(it, gruppiert) == schluessel } } ?: alle
+    val liste = fokus?.let { (schluessel, _) -> alle?.filter { heatmapGroupKey(it, gruppiert) == schluessel } } ?: alle
     Column(Modifier.fillMaxSize()) {
         fokus?.let { (_, titel) ->
             Row(
@@ -339,13 +339,13 @@ private fun HeatmapSeite(state: AppState, quelle: String, gruppiert: String, zei
                 Spacer(Modifier.width(4.dp))
                 Text(S.heatmapAlle, style = MaterialTheme.typography.labelLarge, color = LocalSignal.current.link, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(10.dp))
-                NamenText(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                NameText(titel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             }
         }
-        // Kacheln ohne Bezugskurs sind grau wie 0 %: ein Satz sagt, wie viele es sind und warum
+        // Tiles without a reference price are grey like 0 %: one sentence says how many there are and why
         if (liste != null && liste.isNotEmpty()) {
-            val ohne = app.tryfolio.engine.Runde12.ohneAenderung(liste.map { it.aenderung })
-            // Der gelbe Satz "Kein Kurs bei x von y Werten" entfaellt, die Kacheln ohne Kurs bleiben grau (22.11.)
+            val ohne = app.tryfolio.engine.Runde12.unchangedCount(liste.map { it.aenderung })
+            // The yellow sentence "Kein Kurs bei x von y Werten" (No price for x of y securities) is dropped, the tiles without a price stay grey (22.11.)
         }
         if (liste != null && liste.isNotEmpty()) {
             val steigen = liste.count { (it.aenderung ?: 0.0) > 0 }
@@ -355,58 +355,58 @@ private fun HeatmapSeite(state: AppState, quelle: String, gruppiert: String, zei
             Row(Modifier.padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 DirectionTriangle(1.0, color = sig.up)
                 Spacer(Modifier.width(4.dp))
-                Text(S.heatmapSteigen(steigen), style = MaterialTheme.typography.bodySmall, color = sig.up, maxLines = 1, softWrap = false)
+                Text(S.heatmapRising(steigen), style = MaterialTheme.typography.bodySmall, color = sig.up, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(14.dp))
                 DirectionTriangle(-1.0, color = sig.down)
                 Spacer(Modifier.width(4.dp))
-                Text(S.heatmapFallen(fallen), style = MaterialTheme.typography.bodySmall, color = sig.down, maxLines = 1, softWrap = false)
+                Text(S.heatmapFalling(fallen), style = MaterialTheme.typography.bodySmall, color = sig.down, maxLines = 1, softWrap = false)
             }
         } else {
-            // Platz der Zeile Steigen/Fallen von Anfang an frei, damit die Flaeche beim Laden nicht nach unten rutscht
+            // Space of the Rising/Falling line kept free from the start, so that the area does not slide down while loading
             Spacer(Modifier.height(24.dp))
         }
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             when {
                 liste == null -> CircularProgressIndicator()
-                liste.isEmpty() -> KeineKurseHinweis(state, oeffnen, S.heatmapLeer, erneut = { werte = null; nochmal++ })
-                else -> HeatmapFlaeche(
+                liste.isEmpty() -> NoPricesNote(state, oeffnen, S.heatmapLeer, erneut = { werte = null; nochmal++ })
+                else -> HeatmapSurface(
                     liste, if (fokus != null) HeatmapGruppe.KEINE else gruppiert, HeatmapBeschriftung.VOLL_PROZENT.getOrElse(zeitraum) { 3.0 }, onOpen,
                     onGruppe = { schluessel, titel -> fokus = schluessel to titel }, modifier = Modifier.fillMaxSize(), state = state, onZoom = onZoom,
                 )
             }
         }
-        if (liste != null && fokus == null && mitBeitrag) IndexBeitragKarte(state, quelle, liste, onOpen)
-        // [0812] Im angetippten Sektor: Sortierung nach Boersenwert, Gewinnern, Verlierern und Beitrag
-        if (liste != null && fokus != null) SektorSortierung(remember(liste) { liste.map { app.tryfolio.engine.HeatmapSortierung.Wert(it.symbol, it.name, it.gewicht, it.aenderung) } }, onOpen)
+        if (liste != null && fokus == null && mitBeitrag) IndexContributionCard(state, quelle, liste, onOpen)
+        // [0812] In the tapped sector: sorting by market value, winners, losers and contribution
+        if (liste != null && fokus != null) SectorSorting(remember(liste) { liste.map { app.tryfolio.engine.HeatmapSortierung.Wert(it.symbol, it.name, it.gewicht, it.aenderung) } }, onOpen)
     }
 }
 
-// Schluessel der Gruppe eines Werts: Branche oder Region.
-private fun gruppenSchluessel(w: AppState.HeatmapWert, gruppiert: String): String =
+// Key of a security's group: sector or region.
+private fun heatmapGroupKey(w: AppState.HeatmapWert, gruppiert: String): String =
     if (gruppiert == HeatmapGruppe.REGION) w.region else w.branche
 
-// Hoechster Zoom und die Stufen, fuer die die Beschriftung neu gesetzt wird (dazwischen gilt die naechstkleinere).
+// Highest zoom and the levels for which the labels are reset (in between the next smaller one applies).
 private const val MAX_ZOOM = 8f
 private val ZOOM_STUFEN = listOf(1f, 1.5f, 2f, 3f, 4f, 6f, 8f)
 
-// Gruppierung der Flaechen: keine, nach Branche oder nach Weltregion.
+// Grouping of the areas: none, by sector or by world region.
 private object HeatmapGruppe {
     const val KEINE = ""
     const val BRANCHE = "BRANCHE"
     const val REGION = "REGION"
 }
 
-// Zwei Pillen, hoechstens eine aktiv; ein zweiter Tipp hebt die Gruppierung auf.
+// Two pills, at most one active; a second tap removes the grouping.
 @Composable
-private fun GruppenPillen(gruppiert: String, ende: (@Composable () -> Unit)? = null, onWahl: (String) -> Unit) {
+private fun GroupPills(gruppiert: String, ende: (@Composable () -> Unit)? = null, onWahl: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (ende != null) 8.dp else 20.dp).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Beide Pillen nebeneinander; bei grosser Systemschrift laesst sich die Zeile seitlich schieben wie die Quellen darueber
+        // Both pills side by side; with large system font the line can be pushed sideways like the sources above
         val pillenRoll = rememberScrollState()
-        Row(Modifier.weight(1f).randVerlauf(pillenRoll).horizontalScroll(pillenRoll), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            GruppenPille(S.heatmapBranchen, gruppiert == HeatmapGruppe.BRANCHE) {
+        Row(Modifier.weight(1f).edgeFade(pillenRoll).horizontalScroll(pillenRoll), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GroupPill(S.heatmapBranchen, gruppiert == HeatmapGruppe.BRANCHE) {
                 onWahl(if (gruppiert == HeatmapGruppe.BRANCHE) HeatmapGruppe.KEINE else HeatmapGruppe.BRANCHE)
             }
-            GruppenPille(S.heatmapRegionen, gruppiert == HeatmapGruppe.REGION) {
+            GroupPill(S.heatmapRegionen, gruppiert == HeatmapGruppe.REGION) {
                 onWahl(if (gruppiert == HeatmapGruppe.REGION) HeatmapGruppe.KEINE else HeatmapGruppe.REGION)
             }
         }
@@ -414,33 +414,33 @@ private fun GruppenPillen(gruppiert: String, ende: (@Composable () -> Unit)? = n
     }
 }
 
-// Gleiche Groesse und Schrift wie die Pillen der Quellen darueber (Reiterleiste: titleSmall, 18 und 11 dp Innenabstand).
+// Same size and font as the pills of the sources above (tab bar: titleSmall, 18 and 11 dp inner padding).
 @Composable
-private fun GruppenPille(label: String, aktiv: Boolean, onClick: () -> Unit) {
+private fun GroupPill(label: String, aktiv: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(Radius.chip)).background(auswahlChipFlaeche(aktiv))
+        Modifier.clip(RoundedCornerShape(Radius.chip)).background(selectionChipBackground(aktiv))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = auswahlChipSchrift(aktiv), maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.titleSmall, color = selectionChipTextColor(aktiv), maxLines = 1, softWrap = false)
     }
 }
 
-// r liegt im Layout-Massstab der Zoomstufe (HeatmapZoomLage); g ist die Gruppe der Kachel, -1 ohne Gruppen
+// r is in the layout scale of the zoom level (HeatmapZoomLage); g is the group of the tile, -1 without groups
 private class Kachel(val wert: AppState.HeatmapWert, val r: Treemap.Rechteck, val g: Int)
-// oben: Abstand vom Gruppenanfang bis zu den Kacheln in Pixeln (Rand plus Kopfzeile)
+// oben: distance from the start of the group to the tiles in pixels (border plus header line)
 private class Gruppe(val schluessel: String, val name: String, val kurz: String, val r: Treemap.Rechteck, val kopf: TextLayoutResult?, val oben: Float)
 
-// Flaechen fuer alle Werte; gruppiert erst die Branchen oder Regionen, darin die Werte unter einer Kopfzeile. kopf
-// liefert zu Name, kurzer Form, Breite und Hoehe der Gruppe die gesetzte Kopfzeile oder null, wenn kein Name ganz
-// hineinpasst; solche Gruppen bekommen ihren Namen, sobald die Zoomstufe es erlaubt (Layout je Stufe).
-private fun anordnen(
+// Areas for all securities; grouped, first the sectors or regions, within them the securities below a header line. kopf
+// returns for name, short form, width and height of the group the set header line or null if no name fits
+// completely; such groups get their name as soon as the zoom level allows it (layout per level).
+private fun arrange(
     werte: List<AppState.HeatmapWert>, gruppiert: String, w: Float, h: Float, rand: Float,
     kopf: (String, String, Float, Float) -> TextLayoutResult?,
 ): Pair<List<Kachel>, List<Gruppe>> {
-    if (gruppiert == HeatmapGruppe.KEINE) return Treemap.anordnen(werte.map { it.gewicht }, w, h).mapIndexed { i, r -> Kachel(werte[i], r, -1) } to emptyList()
+    if (gruppiert == HeatmapGruppe.KEINE) return Treemap.arrange(werte.map { it.gewicht }, w, h).mapIndexed { i, r -> Kachel(werte[i], r, -1) } to emptyList()
     val nachRegion = gruppiert == HeatmapGruppe.REGION
     val branchen = werte.groupBy { if (nachRegion) it.region else it.branche }.entries.sortedByDescending { e -> e.value.sumOf { it.gewicht } }
-    val flaechen = Treemap.anordnen(branchen.map { e -> e.value.sumOf { it.gewicht } }, w, h)
+    val flaechen = Treemap.arrange(branchen.map { e -> e.value.sumOf { it.gewicht } }, w, h)
     val kacheln = ArrayList<Kachel>()
     val gruppen = ArrayList<Gruppe>()
     branchen.forEachIndexed { i, (branche, mitglieder) ->
@@ -457,46 +457,46 @@ private fun anordnen(
             nachRegion -> S.regionShort(branche)
             else -> S.industryShort(branche)
         }
-        // Die Kopfzeile mit dem Namen der Branche nur, wo ein Name ganz Platz hat
+        // The header line with the sector's name only where a name fits completely
         val gesetzt = kopf(titel, kurz, g.w, g.h)
         val oben = gesetzt?.let { it.size.height + 2 * rand } ?: 0f
         val innen = Treemap.Rechteck(g.x + rand, g.y + rand + oben, (g.w - 2 * rand).coerceAtLeast(0f), (g.h - 2 * rand - oben).coerceAtLeast(0f))
         gruppen += Gruppe(branche, titel, kurz, g, gesetzt, rand + oben)
-        Treemap.anordnen(mitglieder.map { it.gewicht }, innen.w, innen.h, innen.x, innen.y).forEachIndexed { k, r -> kacheln += Kachel(mitglieder[k], r, i) }
+        Treemap.arrange(mitglieder.map { it.gewicht }, innen.w, innen.h, innen.x, innen.y).forEachIndexed { k, r -> kacheln += Kachel(mitglieder[k], r, i) }
     }
     return kacheln to gruppen
 }
 
-// Heatmap-Farben: im hellen und im Sepia-Modus dieselben kraeftigen Gruen- und Rottoene wie im dunklen,
-// neutral ein mittleres Grau statt der hellen Flaeche, damit die Kacheln nicht blass werden.
+// Heatmap colors: in the light and in the sepia mode the same strong green and red tones as in the dark one,
+// neutral a medium grey instead of the light area, so that the tiles do not turn pale.
 internal class HeatFarben(val hoch: Color, val runter: Color, val neutral: Color)
 
 @Composable
-internal fun heatFarben(): HeatFarben {
+internal fun heatColors(): HeatFarben {
     val signal = LocalSignal.current
     return if (signal.dark) HeatFarben(signal.up, signal.down, MaterialTheme.colorScheme.surfaceContainerHighest)
     else HeatFarben(Color(0xFF02CA50), Color(0xFFFF3D47), if (signal.sepia) Color(0xFF7D7366) else Color(0xFF7A8088))
 }
 
-// Farbe nach Aenderung: neutral um null, dann zunehmend gruen oder rot, ab voll Prozent voll (wie im Widget).
-private fun kachelFarbe(aenderung: Double?, hoch: Color, runter: Color, neutral: Color, voll: Double = 3.0): Color =
-    Color(HeatmapBeschriftung.farbe(aenderung, voll, hoch.toArgb(), runter.toArgb(), neutral.toArgb()))
+// Color by change: neutral around zero, then increasingly green or red, full from voll percent (as in the widget).
+private fun tileColor(aenderung: Double?, hoch: Color, runter: Color, neutral: Color, voll: Double = 3.0): Color =
+    Color(HeatmapBeschriftung.colorFor(aenderung, voll, hoch.toArgb(), runter.toArgb(), neutral.toArgb()))
 
-// kgv: dritte Zeile unter der Aenderung, nur wo sie ganz hineinpasst
+// kgv: third line below the change, only where it fits completely
 private class Beschriftung(val name: TextLayoutResult?, val prozent: TextLayoutResult?, val kgv: TextLayoutResult? = null)
 
 @Composable
-private fun HeatmapFlaeche(
+private fun HeatmapSurface(
     werte: List<AppState.HeatmapWert>, gruppiert: String, voll: Double, onOpen: (String) -> Unit,
     onGruppe: (String, String) -> Unit, modifier: Modifier, state: AppState, onZoom: (Boolean) -> Unit,
 ) {
-    // Langes Druecken auf eine Kachel: Menue mit Watchlist und Widget an der Fingerstelle
+    // Long press on a tile: menu with watchlist and widget at the finger position
     var menue by remember { mutableStateOf<Pair<String, Offset>?>(null) }
     val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
     val signal = LocalSignal.current
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
-    val heat = heatFarben()
+    val heat = heatColors()
     val kopfFarbe = MaterialTheme.colorScheme.onSurfaceVariant
     BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat()
@@ -504,16 +504,16 @@ private fun HeatmapFlaeche(
         val kopf = with(dichte) { 16.dp.toPx() }
         val rand = with(dichte) { 1.5.dp.toPx() }
         val luecke = with(dichte) { 1.dp.toPx() }
-        // Kandidaten fuer den Namen einer Gruppe, bevorzugte zuerst; gemessen wird erst, wenn die Folge gelesen wird
-        fun namensKandidaten(titel: String, kurz: String, platz: Float): Sequence<HeatmapGruppenName.Kandidat<TextLayoutResult>> = sequence {
+        // Candidates for the name of a group, preferred first; measuring happens only when the sequence is read
+        fun heatmapNameCandidates(titel: String, kurz: String, platz: Float): Sequence<HeatmapGruppenName.Kandidat<TextLayoutResult>> = sequence {
             if (platz <= 0f) return@sequence
-            fun einzeilig(t: String, form: HeatmapGruppenName.Form, gr: androidx.compose.ui.unit.TextUnit) =
+            fun fitsOneLine(t: String, form: HeatmapGruppenName.Form, gr: androidx.compose.ui.unit.TextUnit) =
                 messer.measure(t, TextStyle(fontSize = gr, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false).let {
                     HeatmapGruppenName.Kandidat(form, gr.value, it.size.width.toFloat(), it.size.height.toFloat(), 1, it)
                 }
             val groessen = listOf(10.sp, 9.sp, 8.sp)
-            for (gr in groessen) yield(einzeilig(titel, HeatmapGruppenName.Form.VOLL, gr))
-            if (HeatmapGruppenName.kurzNoetig(titel, kurz)) for (gr in groessen) yield(einzeilig(kurz, HeatmapGruppenName.Form.KURZ, gr))
+            for (gr in groessen) yield(fitsOneLine(titel, HeatmapGruppenName.Form.VOLL, gr))
+            if (HeatmapGruppenName.needsShortName(titel, kurz)) for (gr in groessen) yield(fitsOneLine(kurz, HeatmapGruppenName.Form.KURZ, gr))
             val zwei = messer.measure(
                 titel, TextStyle(fontSize = 8.sp, fontWeight = FontWeight.SemiBold, lineHeight = 9.sp, hyphens = Hyphens.None),
                 maxLines = 2, constraints = Constraints(maxWidth = platz.toInt()),
@@ -522,30 +522,30 @@ private fun HeatmapFlaeche(
                 yield(HeatmapGruppenName.Kandidat(HeatmapGruppenName.Form.ZWEIZEILIG, 8f, zwei.size.width.toFloat(), zwei.size.height.toFloat(), 2, zwei))
             }
         }
-        // Zoom (5.94): mit zwei Fingern zoomen und verschieben, doppelt tippen zoomt hinein oder zurueck. Bildschirm =
-        // Flaeche mal zoom plus versatz; vergroessert wird nur die Lage der Kacheln, die Schrift bleibt gleich gross.
-        // [0.78] Der Zoom haengt an den gezeigten Werten, nicht an ihren Kursen: Ein neuer Kursstand oder die Rueckkehr von
-        // einer Aktienseite laesst den Ausschnitt stehen. Gesten und Mausrad mit Strg: kartenZoom.
+        // Zoom (5.94): zoom and pan with two fingers, double tap zooms in or back. Screen =
+        // area times zoom plus versatz; only the position of the tiles is enlarged, the font stays the same size.
+        // [0.78] The zoom depends on the securities shown, not on their prices: a new price state or returning from
+        // a stock page leaves the section in place. Gestures and mouse wheel with Ctrl: mapZoom.
         val wertSchluessel = remember(werte) { werte.map { it.symbol } }
         val kz = remember(wertSchluessel, gruppiert) { KartenZoom() }
         var zoom by kz::zoom
         var versatz by kz::versatz
-        fun begrenzt(o: Offset, s: Float) = Offset(o.x.coerceIn(w - w * s, 0f), o.y.coerceIn(h - h * s, 0f))
+        fun limited(o: Offset, s: Float) = Offset(o.x.coerceIn(w - w * s, 0f), o.y.coerceIn(h - h * s, 0f))
         val stufe = ZOOM_STUFEN.last { it <= zoom + 1e-3f }
         val (kacheln, gruppen) = remember(werte, gruppiert, w, h, stufe) {
-            // Das Layout steht im Massstab der Zoomstufe: Kopfzeile und Rand in echten Pixeln, Gruppenname: volle Bezeichnung, sonst kurze Form, sonst zweizeilig; sonst ohne Kopf
-            anordnen(werte, gruppiert, w * stufe, h * stufe, rand) { titel, kurz, gw, gh ->
-                HeatmapGruppenName.waehlen(namensKandidaten(titel, kurz, gw - 8 * dichte.density), gw, gh, 8 * dichte.density, kopf)?.inhalt
+            // The layout is at the scale of the zoom level: header line and border in real pixels, group name: full label, otherwise short form, otherwise two lines; otherwise without header
+            arrange(werte, gruppiert, w * stufe, h * stufe, rand) { titel, kurz, gw, gh ->
+                HeatmapGruppenName.pickFrom(heatmapNameCandidates(titel, kurz, gw - 8 * dichte.density), gw, gh, 8 * dichte.density, kopf)?.inhalt
             }
         }
-        // Beschriftung nach Groesse der Kachel (HeatmapBeschriftung): ungezoomt das Kuerzel mit Prozent, gezoomt der volle
-        // Name, wo er ganz hineinpasst. Nichts wird gekuerzt oder kleiner gesetzt.
+        // Labels by tile size (HeatmapBeschriftung): unzoomed the ticker with percent, zoomed the full
+        // name where it fits completely. Nothing is truncated or set smaller.
         val namensStil = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         val kleinStil = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         val prozentStil = TextStyle(fontSize = 11.sp)
         val namensBlock = namensStil.copy(textAlign = TextAlign.Center, lineHeight = 15.sp)
         val gezoomt = stufe > 1.01f
-        // Die Seite erfaehrt, ob hineingezoomt ist (Wischsperre); beim Verlassen der Flaeche gilt wieder ungezoomt
+        // The page learns whether it is zoomed in (swipe lock); on leaving the area unzoomed applies again
         val zoomMeldung by rememberUpdatedState(onZoom)
         LaunchedEffect(zoom > 1.01f) { zoomMeldung(zoom > 1.01f) }
         DisposableEffect(Unit) { onDispose { zoomMeldung(false) } }
@@ -554,17 +554,17 @@ private fun HeatmapFlaeche(
             val prozentMin = with(dichte) { 28.dp.toPx() } to with(dichte) { 24.dp.toPx() }
             val nameMin = with(dichte) { 52.dp.toPx() } to with(dichte) { 36.dp.toPx() }
             fun zeile(stil: TextStyle, t: String) = messer.measure(t, stil, maxLines = 1, softWrap = false)
-            fun masz(l: TextLayoutResult) = HeatmapBeschriftung.Text(l.size.width.toFloat(), l.size.height.toFloat())
-            // Bezugsbreiten: ein ueblich langes Kuerzel und die ueblich lange Prozentzahl; gleich grosse Kacheln werden gleich beschriftet
+            fun measureLabel(l: TextLayoutResult) = HeatmapBeschriftung.Text(l.size.width.toFloat(), l.size.height.toFloat())
+            // Reference widths: a usually long ticker and the usually long percentage; tiles of the same size are labeled the same
             val bezugGross = zeile(namensStil, HeatmapBeschriftung.BEZUG_KUERZEL).size.width.toFloat()
             val bezugKlein = zeile(kleinStil, HeatmapBeschriftung.BEZUG_KUERZEL).size.width.toFloat()
             val bezugProzent = zeile(prozentStil, Fmt.signedPct(1.0, 2)).size.width.toFloat()
-            val mehrdeutig = HeatmapBeschriftung.mehrdeutigeErste(kacheln.map { it.wert.name })
+            val mehrdeutig = HeatmapBeschriftung.ambiguousFirstWords(kacheln.map { it.wert.name })
             kacheln.map { k ->
                 val r = k.r
                 val platz = r.w - innen
-                // Zahlenkuerzel (000660, 7203) ersetzt der Name, passt er nicht, sein erstes Wort; ohne Namen bleibt die Kachel leer
-                val kandidaten = HeatmapBeschriftung.kandidaten(k.wert.symbol, k.wert.name, mehrdeutig)
+                // Numeric tickers (000660, 7203) are replaced by the name, if it does not fit, its first word; without a name the tile stays empty
+                val kandidaten = HeatmapBeschriftung.candidatesFor(k.wert.symbol, k.wert.name, mehrdeutig)
                 if (kandidaten.isEmpty()) return@map Beschriftung(null, null)
                 val kurz = kandidaten.firstOrNull { zeile(namensStil, it).size.width <= platz }
                     ?: kandidaten.firstOrNull { zeile(kleinStil, it).size.width <= platz } ?: kandidaten.first()
@@ -583,49 +583,49 @@ private fun HeatmapFlaeche(
                 val nameWort = if (block != null) {
                     k.wert.name.split(' ').filter { it.isNotBlank() }.maxOfOrNull { zeile(namensStil, it).size.width.toFloat() } ?: 0f
                 } else 0f
-                val wahl = HeatmapBeschriftung.waehlen(
+                val wahl = HeatmapBeschriftung.pickFrom(
                     r.w, r.h, innen,
                     HeatmapBeschriftung.Masse(
-                        masz(gross), masz(klein), prozente.map { masz(it) }, block?.let { masz(it) }, nameWort,
+                        measureLabel(gross), measureLabel(klein), prozente.map { measureLabel(it) }, block?.let { measureLabel(it) }, nameWort,
                         bezugGross, bezugKlein, bezugProzent,
                     ),
                     gezoomt,
                 )
-                // [0.78] KGV unter der Aenderung, wenn die Kachel dafuer reicht und der Wert eines hat
-                fun mitKgv(name: TextLayoutResult?, prozent: TextLayoutResult): Beschriftung {
-                    val zeile = HeatmapBeschriftung.kgvWert(k.wert.kgv)?.let { zeile(prozentStil, S.heatmapKgv(Fmt.num(it, 1))) }
+                // [0.78] P/E below the change if the tile is large enough and the security has one
+                fun labelWithPe(name: TextLayoutResult?, prozent: TextLayoutResult): Beschriftung {
+                    val zeile = HeatmapBeschriftung.validPe(k.wert.kgv)?.let { zeile(prozentStil, S.heatmapPe(Fmt.num(it, 1))) }
                     val belegt = (name?.size?.height ?: 0) + prozent.size.height
-                    return Beschriftung(name, prozent, zeile?.takeIf { HeatmapBeschriftung.zusatzPasst(r.w, r.h, innen, belegt.toFloat(), masz(it)) })
+                    return Beschriftung(name, prozent, zeile?.takeIf { HeatmapBeschriftung.extraLineFits(r.w, r.h, innen, belegt.toFloat(), measureLabel(it)) })
                 }
                 when (wahl.stufe) {
-                    HeatmapBeschriftung.Stufe.NAME_PROZENT -> mitKgv(block, prozente[wahl.prozent])
-                    HeatmapBeschriftung.Stufe.KUERZEL_PROZENT -> mitKgv(gross, prozente[wahl.prozent])
+                    HeatmapBeschriftung.Stufe.NAME_PROZENT -> labelWithPe(block, prozente[wahl.prozent])
+                    HeatmapBeschriftung.Stufe.KUERZEL_PROZENT -> labelWithPe(gross, prozente[wahl.prozent])
                     HeatmapBeschriftung.Stufe.KUERZEL -> Beschriftung(klein, null)
                     HeatmapBeschriftung.Stufe.NICHTS -> Beschriftung(null, null)
                 }
             }
         }
-        // Lage auf dem Bildschirm: Gruppe waechst mit zoom / stufe, Rand und Kopfzeile bleiben gleich gross
-        fun gruppenRect(g: Gruppe) = HeatmapZoomLage.flaeche(g.r, zoom / stufe, versatz.x, versatz.y).let { Treemap.Rechteck(it.x, it.y, it.w, it.h) }
-        fun kachelRect(t: Kachel): Treemap.Rechteck {
+        // Position on the screen: group grows with zoom / stufe, border and header line stay the same size
+        fun groupRect(g: Gruppe) = HeatmapZoomLage.areaOf(g.r, zoom / stufe, versatz.x, versatz.y).let { Treemap.Rechteck(it.x, it.y, it.w, it.h) }
+        fun tileRect(t: Kachel): Treemap.Rechteck {
             val k = zoom / stufe
-            return if (t.g < 0) HeatmapZoomLage.kachel(t.r, Treemap.Rechteck(0f, 0f, w * stufe, h * stufe), 0f, 0f, k, versatz.x, versatz.y)
-            else gruppen[t.g].let { HeatmapZoomLage.kachel(t.r, it.r, rand, it.oben, k, versatz.x, versatz.y) }
+            return if (t.g < 0) HeatmapZoomLage.tileFor(t.r, Treemap.Rechteck(0f, 0f, w * stufe, h * stufe), 0f, 0f, k, versatz.x, versatz.y)
+            else gruppen[t.g].let { HeatmapZoomLage.tileFor(t.r, it.r, rand, it.oben, k, versatz.x, versatz.y) }
         }
         val padX = with(dichte) { 4.dp.toPx() }
-        // Oben links der Kopfzeile auf dem Bildschirm oder null, wenn der Name im Ausschnitt nicht ganz Platz hat
-        fun kopfLage(g: Gruppe, size: Size): Pair<Float, Float>? =
-            g.kopf?.let { HeatmapZoomLage.kopfPosition(gruppenRect(g), it.size.width.toFloat(), it.size.height.toFloat(), rand, padX, size.width, size.height) }
-        // Tippflaeche der Kopfzeile einer Gruppe, mindestens 28 dp hoch
+        // Top left of the header line on the screen or null if the name does not fit completely into the section
+        fun headerPosition(g: Gruppe, size: Size): Pair<Float, Float>? =
+            g.kopf?.let { HeatmapZoomLage.positionOfHeader(groupRect(g), it.size.width.toFloat(), it.size.height.toFloat(), rand, padX, size.width, size.height) }
+        // Touch area of a group's header line, at least 28 dp high
         val kopfTipp = with(dichte) { 28.dp.toPx() }
         Canvas(
             Modifier.fillMaxSize().clipToBounds().graphicsLayer()
-                // Ein Finger bei Zoom 1 gehoert dem Pager und dem Tippen; zwei Finger oder ein Zoom darueber der Flaeche
-                .kartenZoom(kz, MAX_ZOOM)
+                // One finger at zoom 1 belongs to the pager and to tapping; two fingers or a zoom above that to the area
+                .mapZoom(kz, MAX_ZOOM)
                 .pointerInput(kacheln, gruppen) {
                     detectTapGestures(
                         onLongPress = { p ->
-                            kacheln.firstOrNull { (p.x to p.y) in kachelRect(it) }?.let {
+                            kacheln.firstOrNull { (p.x to p.y) in tileRect(it) }?.let {
                                 haptik.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                 menue = it.wert.symbol to p
                             }
@@ -633,34 +633,34 @@ private fun HeatmapFlaeche(
                         onDoubleTap = { p ->
                             if (zoom > 1.01f) { zoom = 1f; versatz = Offset.Zero } else {
                                 val neu = 2.5f
-                                versatz = begrenzt(p - p * neu, neu)
+                                versatz = limited(p - p * neu, neu)
                                 zoom = neu
                             }
                         },
                     ) { p ->
-                        // Erst die Kopfzeilen der Gruppen (Grossansicht), dann die Kacheln (Aktie)
+                        // First the header lines of the groups (large view), then the tiles (stock)
                         val g = gruppen.firstOrNull { g ->
-                            val gz = gruppenRect(g)
-                            g.kopf != null && kopfLage(g, Size(w, h)) != null && p.x in gz.x..(gz.x + gz.w) && p.y >= gz.y && p.y <= gz.y + minOf(maxOf(kopfTipp, g.kopf.size.height + 2 * rand), gz.h)
+                            val gz = groupRect(g)
+                            g.kopf != null && headerPosition(g, Size(w, h)) != null && p.x in gz.x..(gz.x + gz.w) && p.y >= gz.y && p.y <= gz.y + minOf(maxOf(kopfTipp, g.kopf.size.height + 2 * rand), gz.h)
                         }
                         if (g != null) onGruppe(g.schluessel, g.name)
-                        else kacheln.firstOrNull { (p.x to p.y) in kachelRect(it) }?.let { onOpen(it.wert.symbol) }
+                        else kacheln.firstOrNull { (p.x to p.y) in tileRect(it) }?.let { onOpen(it.wert.symbol) }
                     }
                 },
         ) {
             gruppen.forEach { g ->
                 val t = g.kopf ?: return@forEach
-                val lage = kopfLage(g, size) ?: return@forEach
+                val lage = headerPosition(g, size) ?: return@forEach
                 drawText(t, color = kopfFarbe, topLeft = Offset(lage.first, lage.second))
             }
             kacheln.forEachIndexed { i, k ->
-                val r = kachelRect(k)
+                val r = tileRect(k)
                 if (r.w <= 2 * luecke || r.h <= 2 * luecke) return@forEachIndexed
                 if (r.x > size.width || r.y > size.height || r.x + r.w < 0 || r.y + r.h < 0) return@forEachIndexed
-                val farbe = kachelFarbe(k.wert.aenderung, heat.hoch, heat.runter, heat.neutral, voll)
+                val farbe = tileColor(k.wert.aenderung, heat.hoch, heat.runter, heat.neutral, voll)
                 drawRoundRect(farbe, Offset(r.x + luecke, r.y + luecke), Size(r.w - 2 * luecke, r.h - 2 * luecke), CornerRadius(3 * density))
                 val b = beschriftungen.getOrNull(i) ?: return@forEachIndexed
-                val schrift = aufFarbe(farbe)
+                val schrift = contentColorOn(farbe)
                 val name = b.name ?: return@forEachIndexed
                 val prozent = b.prozent
                 val kgv = b.kgv
@@ -672,7 +672,7 @@ private fun HeatmapFlaeche(
             }
         }
         menue?.let { (symbol, p) ->
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(p.x.toInt(), p.y.toInt()) }) { AktieMenue(state, symbol, true) { menue = null } }
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(p.x.toInt(), p.y.toInt()) }) { StockMenu(state, symbol, true) { menue = null } }
         }
         if (zoom > 1.01f) {
             Box(
@@ -684,18 +684,18 @@ private fun HeatmapFlaeche(
     }
 }
 
-// Farbskala zum Zeitraum, am Tag von −3 % bis +3 %.
+// Color scale for the period, on the day from −3 % to +3 %.
 @Composable
-private fun Legende(zeitraum: Int, modifier: Modifier) {
+private fun HeatmapLegend(zeitraum: Int, modifier: Modifier) {
     val signal = LocalSignal.current
-    val heat = heatFarben()
+    val heat = heatColors()
     val voll = HeatmapBeschriftung.VOLL_PROZENT.getOrElse(zeitraum) { 3.0 }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    // Sieben Felder zu je 44 dp; bei grosser Systemschrift in zwei Zeilen, damit keine Zahl abgeschnitten wird
-    AdaptivRaster(7, Modifier.widthIn(max = 308.dp).fillMaxWidth(), abstandX = 0.dp, abstandY = 4.dp, ganzeBreite = true) {
+    // Seven boxes of 44 dp each; with large system font in two rows, so that no number is cut off
+    AdaptiveGrid(7, Modifier.widthIn(max = 308.dp).fillMaxWidth(), abstandX = 0.dp, abstandY = 4.dp, ganzeBreite = true) {
         listOf(-1.0, -2.0 / 3, -1.0 / 3, 0.0, 1.0 / 3, 2.0 / 3, 1.0).map { it * voll }.forEach { v ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(width = 40.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(kachelFarbe(v, heat.hoch, heat.runter, heat.neutral, voll)))
+                Box(Modifier.size(width = 40.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(tileColor(v, heat.hoch, heat.runter, heat.neutral, voll)))
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (v == 0.0) "0" else Fmt.signedPct(v, 0), style = MaterialTheme.typography.labelSmall,
@@ -704,7 +704,7 @@ private fun Legende(zeitraum: Int, modifier: Modifier) {
             }
         }
     }
-    // Der Tag meint heute gegen den Vortagesschluss, vor der Eroeffnung die letzte Sitzung (Quote.sitzungPct)
-    // Die Zeile "1T: heute gegen den Vortagesschluss ..." entfaellt (22.11.)
+    // Day means today versus the previous day's close, before the opening the last session (Quote.sitzungPct)
+    // The line "1T: heute gegen den Vortagesschluss ..." (1D: today versus the previous close ...) is dropped (22.11.)
     }
 }

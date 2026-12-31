@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Zweiter Durchgang fuer die Inhaberspalte (SP, DC, JT). Die Windows-OCR liest kurze Kuerzel wie SP und JT oft gar
-nicht. Hier wird jede Inhaberzelle mit Schrift als Bild mit den Mittelbildern der sicher gelesenen Kuerzel
-verglichen: zuerst aus derselben Meldung, sonst aus allen Meldungen desselben Abgeordneten. Angenommen wird ein
-Kuerzel bei einer Korrelation ab 0,80 und mindestens 0,10 Abstand zum naechsten. Zellen ohne Schrift bedeuten
-eigenes Depot (leer). Schreibt das Ergebnis in <cache>/zeilen/<id>.json (Felder inhaber, inhaber_quelle).
-Aufruf: python -I inhaber.py <meldungen.json> <cache-ordner>"""
+"""Second pass for the owner column (SP, DC, JT). The Windows OCR often does not read short codes such as SP and JT at
+all. Here every owner cell with writing is compared as an image with the mean images of the reliably read codes:
+first from the same filing, otherwise from all filings of the same representative. A
+code is accepted at a correlation of 0.80 or more and at least 0.10 distance to the next one. Cells without writing mean
+own account (empty). Writes the result into <cache>/zeilen/<id>.json (fields inhaber, inhaber_quelle).
+Invocation: python -I inhaber.py <meldungen.json> <cache-ordner>"""
 import collections
 import json
 import os
@@ -46,7 +46,7 @@ def main():
             for r in rs:
                 bilder[(r["s"], r["z"])] = L.zelle_bild(a, sp["inhaber"][0], sp["inhaber"][1], r["y0"], r["y1"])
         daten[m["id"]] = (m, z, bilder)
-    # sichere Beispiele: Einigkeit der OCR-Fassungen (mindestens zwei Lesungen, keine abweichende)
+    # certain examples: agreement of the OCR versions (at least two readings, none deviating)
     beispiele = collections.defaultdict(lambda: collections.defaultdict(list))
     je_person = collections.defaultdict(lambda: collections.defaultdict(list))
     for mid, (m, z, bilder) in daten.items():
@@ -78,7 +78,7 @@ def main():
             werte = sorted(((float((b * v).sum()), k) for k, v in vorlagen.items()), reverse=True)
             bild = None
             if werte and werte[0][0] >= 0.80 and (len(werte) == 1 or werte[0][0] - werte[1][0] >= 0.10):
-                # bei nur einer Vorlage muss der Abstand zur Schwelle gross sein
+                # with only one template the distance to the threshold must be large
                 if len(werte) > 1 or werte[0][0] >= 0.85:
                     bild = werte[0][1]
             if len(gut) >= 2 and len(set(gut)) == 1:

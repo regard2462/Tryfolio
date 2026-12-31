@@ -1,7 +1,7 @@
-// Finanzwissen: Rechen-Smoke-Test fuer alle Rechner. Die Funktionen aus rechner.js mit typischen Eingaben, dazu jeder
-// Rechner aus werkzeuge.js und werkzeuge2.js in einem kleinen Ersatz-DOM: aufbauen, jeden Schieber an beide Enden,
-// jede Auswahl und jeden Schalter durchgehen. Kein Ergebnis darf NaN, Infinity oder unendlich zeigen.
-// Aufruf: node --test app/src/test/js/rechner.test.mjs  (vom Wurzelordner des Projekts)
+// Finanzwissen: calculation smoke test for all calculators. The functions from rechner.js with typical inputs, plus every
+// calculator from werkzeuge.js and werkzeuge2.js in a small stand-in DOM: build it, move every slider to both ends,
+// go through every selection and every switch. No result may show NaN, Infinity or "unendlich" (infinite).
+// Invocation: node --test app/src/test/js/rechner.test.mjs  (from the project root folder)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ const hier = path.dirname(fileURLToPath(import.meta.url));
 const js = path.join(hier, '..', '..', 'main', 'assets', 'finanzwissen', 'js');
 const lies = (f) => fs.readFileSync(path.join(js, f), 'utf8');
 
-/* ---------- Ersatz-DOM: nur, was die Rechner brauchen ---------- */
+/* ---------- Stand-in DOM: only what the calculators need ---------- */
 class Knoten {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase();
@@ -60,7 +60,7 @@ const document = {
   documentElement: new Knoten('html')
 };
 
-/* ---------- Seite laden ---------- */
+/* ---------- Load page ---------- */
 function seite(speicher, suche) {
   const ctx = vm.createContext({
     document, location: { search: suche || '' }, console, Intl,
@@ -72,10 +72,10 @@ function seite(speicher, suche) {
   ctx.Viz = { zeichne: (spez) => { viz.push(spez); return new Knoten('div'); } };
   ctx.Mark = { block: (s) => String(s), inline: (s) => String(s) };
   ctx.Bloecke = { bauen: () => new Knoten('div') };
-  // Englisch: die Uebersetzungen vor den Rechnern laden (K.t liest sie beim Aufruf)
+  // English: load the translations before the calculators (K.t reads them when called)
   if (/lang=en/.test(suche || '')) vm.runInContext(lies('texte-en.js'), ctx, { filename: 'texte-en.js' });
   for (const f of ['kern.js', 'rechner.js', 'werkzeuge.js']) vm.runInContext(lies(f), ctx, { filename: f });
-  // Ergebnisfelder und Hinweise mitschreiben
+  // Record result fields and notes
   const ui = ctx.Werkzeuge.ui;
   const ergebnis = ui.ergebnis, notiz = ui.notiz;
   ui.ergebnis = function (w) { const e = ergebnis(w); const s = e.setzen; e.setzen = function (f) { ergebnisse.push(f.filter(Boolean)); return s(f); }; return e; };
@@ -92,7 +92,7 @@ function bauen(s, id) {
 }
 
 const KAPUTT = /NaN|Infinity|∞/;
-// Alle Zahlen in einer Diagrammbeschreibung endlich?
+// Are all numbers in a chart description finite?
 function zahlenEndlich(x, weg) {
   if (typeof x === 'number') { if (!isFinite(x)) return weg; return null; }
   if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { const r = zahlenEndlich(x[i], weg + '[' + i + ']'); if (r) return r; } return null; }
@@ -113,7 +113,7 @@ function pruefen(s, id, wo, strengDefault) {
   s.viz.length = 0;
 }
 
-/* ---------- 1. Funktionen aus rechner.js ---------- */
+/* ---------- 1. Functions from rechner.js ---------- */
 test('rechner.js: typische Eingaben ergeben endliche Zahlen', () => {
   const s = seite();
   const R = s.R;
@@ -170,7 +170,7 @@ test('rechner.js: typische Eingaben ergeben endliche Zahlen', () => {
   endlich(sch.zins, 'schuldenTilgen');
 });
 
-/* ---------- 2. Die drei Rechenfehler ---------- */
+/* ---------- 2. The three calculation errors ---------- */
 test('F1 Schuldenabbau: Rate, die nicht tilgt, wird erkannt', () => {
   const s = seite();
   const schulden = [{ name: 'Dispo', betrag: 2000, zins: 11.5, mindest: 50 }, { name: 'Auto', betrag: 9000, zins: 6.9, mindest: 180 }, { name: 'Karte', betrag: 800, zins: 18, mindest: 25 }];
@@ -181,7 +181,7 @@ test('F1 Schuldenabbau: Rate, die nicht tilgt, wird erkannt', () => {
   const reicht = s.R.schuldenTilgen(schulden, 500, (a, b) => b.zins - a.zins);
   assert.equal(reicht.offen, false);
   assert.ok(reicht.monate < 60);
-  // Im Rechner: keine "600 Mon.", sondern der klare Hinweis
+  // In the calculator: no "600 Mon.", but the clear note
   const w = bauen(s, 'schulden');
   const schieber = w.alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range')[0];
   schieber.value = '50'; schieber.ausloesen('input');
@@ -218,12 +218,12 @@ test('F3 DCF: Wachstum ueber den Kapitalkosten wird erklaert', () => {
   const felder = s.ergebnisse[s.ergebnisse.length - 1];
   assert.ok(felder.every((f) => f.wert === '–'));
   assert.ok(/nicht unter den Kapitalkosten/.test(s.notizen[s.notizen.length - 1]));
-  // Knapp darueber: wieder ein Wert, das Balkendiagramm laesst ungueltige Kapitalkosten weg
+  // Just above: a value again, the bar chart omits invalid costs of capital
   sch[3].value = '5'; sch[3].ausloesen('input');
   assert.ok(s.ergebnisse[s.ergebnisse.length - 1].every((f) => f.wert !== '–' && !KAPUTT.test(f.wert)));
 });
 
-/* ---------- 3. Eingaben bleiben erhalten ---------- */
+/* ---------- 3. Inputs are preserved ---------- */
 test('Eingaben der Rechner werden gemerkt und beim naechsten Aufbau gesetzt', () => {
   const ablage = {};
   const speicher = { getItem: (k) => (k in ablage ? ablage[k] : null), setItem: (k, v) => { ablage[k] = String(v); }, removeItem: (k) => { delete ablage[k]; } };
@@ -236,11 +236,11 @@ test('Eingaben der Rechner werden gemerkt und beim naechsten Aufbau gesetzt', ()
   w = bauen(s, 'zinseszins');
   sch = w.alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range');
   assert.equal(sch[1].value, '1000');
-  // Neuer Start der Seite liest den Stand aus dem Speicher
+  // A new start of the page reads the state from storage
   const s2 = seite(speicher);
   const w2 = bauen(s2, 'zinseszins');
   assert.equal(w2.alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range')[1].value, '1000');
-  // Schalter und Auswahl
+  // Switches and selection
   const a = bauen(s2, 'abgeltungsteuer');
   const knopf = a.alle((n) => n.tagName === 'BUTTON' && n.textContent === 'zusammen 2.000 €')[0];
   assert.ok(knopf, 'Knopf zusammen 2.000 €');
@@ -252,22 +252,22 @@ test('Eingaben der Rechner werden gemerkt und beim naechsten Aufbau gesetzt', ()
   const a2 = bauen(s2, 'abgeltungsteuer');
   assert.ok(a2.alle((n) => n.tagName === 'BUTTON' && n.textContent === 'zusammen 2.000 €')[0].hat('an'));
   assert.equal(a2.alle((n) => n.tagName === 'SELECT')[0].value, '60');
-  // Unpassende gemerkte Werte gelten nicht (Bereich, Auswahl), die Voreinstellung bleibt
+  // Unsuitable remembered values do not apply (range, selection), the default remains
   s2.K.st.werkzeugStand.zinseszins.rate = 999999;
   s2.K.st.werkzeugStand.abgeltungsteuer.pausch = 1234;
   assert.equal(bauen(s2, 'zinseszins').alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range')[1].value, '250');
   assert.ok(bauen(s2, 'abgeltungsteuer').alle((n) => n.tagName === 'BUTTON' && n.textContent === 'einzeln 1.000 €')[0].hat('an'));
-  // Vergessen
+  // Forget
   s2.W.vergessen('zinseszins');
   assert.equal(s2.W.gemerkt('zinseszins'), false);
-  // Ohne Speicher (Schreibfehler) laeuft alles weiter
+  // Without storage (write error) everything keeps working
   const s3 = seite({ getItem: () => { throw new Error('gesperrt'); }, setItem: () => { throw new Error('voll'); }, removeItem: () => {} });
   const w3 = bauen(s3, 'sparziel');
   const x = w3.alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range')[0];
   x.value = '100000'; x.ausloesen('input');
 });
 
-/* ---------- 4. Jeder Rechner im Ersatz-DOM ---------- */
+/* ---------- 4. Every calculator in the stand-in DOM ---------- */
 test('alle 26 Rechner sind angemeldet', () => {
   const s = seite();
   assert.equal(s.W.reihenfolge.length, 26);
@@ -313,7 +313,7 @@ test('Pauschbetrag der Knoepfe kommt aus der Jahrestabelle', () => {
   assert.ok(texte.includes('einzeln 1.100 €') && texte.includes('zusammen 2.200 €'), texte.join(' | '));
   const v = bauen(s, 'vorabpauschale');
   assert.ok(v.alle((n) => n.tagName === 'BUTTON').some((b) => b.textContent === '2.200 €'));
-  // Hinweis zum Tarif mit dem Jahr des Tarifs (2027 ohne eigenen: 2026)
+  // Note on the tariff with the year of the tariff (2027 without its own: 2026)
   assert.match(s.W.liste.netto.hinweis(), /Grundtarif 2026/);
 });
 
@@ -326,7 +326,7 @@ test('Rechner nach Land: deutsche Steuer-, Renten- und Immobilienrechner nur bei
     assert.ok(!s.W.sichtbarFuer(t, 'us'), id + ' bei den USA');
     assert.ok(s.W.sichtbarFuer(t, ''), id + ' ohne Land der App');
   }
-  // Rechner ohne Landesbezug bleiben fuer jedes Land in der Hauptliste
+  // Calculators without a country reference stay in the main list for every country
   const frei = Object.values(s.W.liste).filter((t) => !t.land);
   assert.ok(frei.length >= 15);
   assert.ok(frei.every((t) => s.W.sichtbarFuer(t, 'us') && s.W.sichtbarFuer(t, 'de')));
@@ -337,7 +337,7 @@ test('Rechnerliste: kein Eintrag beginnt mit Berechnet', () => {
   for (const t of Object.values(s.W.liste)) assert.ok(!/^Berechnet\b/.test(t.unter), t.id + ': ' + t.unter);
 });
 
-/* ---------- Fassung 0.81: Runde 5 Finanzwissen ---------- */
+/* ---------- Version 0.81: round 5 Finanzwissen ---------- */
 const regler = (w) => w.alle((n) => n.tagName === 'INPUT' && n.attrs.type === 'range');
 const feuer = (n, art, e) => (n.lauscher[art] || []).forEach((f) => f(e || {}));
 const finger = (x, y) => ({ touches: [{ clientX: x, clientY: y }] });
@@ -363,12 +363,12 @@ test('081 Grenzsteuersatz mit einer Nachkommastelle exakt', () => {
   assert.equal(R.grenzsteuersatz(10000), 0);
   assert.equal(R.grenzsteuersatz(100000).toFixed(1), '42.0');
   assert.equal(R.grenzsteuersatz(300000).toFixed(1), '45.0');
-  // Steigung der Steuerkurve ueber einen groesseren Abschnitt stimmt mit dem Satz ueberein (Zonenmitten)
+  // Slope of the tax curve over a larger section matches the rate (zone midpoints)
   for (const x of [14000, 30000, 45000, 60000, 66000, 150000]) {
     const steigung = (R.einkommensteuer(x + 1000) - R.einkommensteuer(x - 1000)) / 2000 * 100;
     assert.ok(Math.abs(steigung - R.grenzsteuersatz(x)) < 0.6, x + ': ' + steigung + ' gegen ' + R.grenzsteuersatz(x));
   }
-  // Im Rechner: 33,4 % statt 34,0 %
+  // In the calculator: 33.4 % instead of 34.0 %
   const w = bauen(s, 'netto');
   const felder = s.ergebnisse[s.ergebnisse.length - 1];
   assert.equal(felder.find((x) => x.label === 'Grenzsteuersatz').wert, '33,4 %');
@@ -382,12 +382,12 @@ test('081 Regler: Scrollen ueber dem Regler stellt den Wert zurueck, Tippen und 
   const w = bauen(s, 'entnahme');
   const alle = regler(w);
   assert.ok(alle.length >= 5);
-  // Jeder Regler der App entsteht ueber ui.schieber und traegt den Schutz
+  // Every slider of the app is created via ui.schieber and carries the protection
   for (const inp of alle) assert.ok((inp.lauscher.touchstart || []).length === 1 && (inp.lauscher.touchcancel || []).length === 1);
   const inp = alle[0];
   const vorher = inp.value;
   const rechnungen = s.ergebnisse.length;
-  // Senkrechter Zug: der Wert springt unter dem Finger, dann holt der Schutz den alten zurueck
+  // Vertical drag: the value jumps under the finger, then the protection restores the old one
   feuer(inp, 'touchstart', finger(100, 300));
   inp.value = String(parseFloat(vorher) - 5); inp.ausloesen('input');
   feuer(inp, 'touchmove', finger(102, 330));
@@ -395,17 +395,17 @@ test('081 Regler: Scrollen ueber dem Regler stellt den Wert zurueck, Tippen und 
   assert.ok(s.ergebnisse.length > rechnungen, 'Ergebnis wird neu gerechnet');
   assert.equal(s.K.st.werkzeugStand.entnahme[inp.attrs.name || Object.keys(s.K.st.werkzeugStand.entnahme)[0]] !== undefined, true);
   feuer(inp, 'touchend');
-  // Abbruch durch das System (Seite rollt): auch zurueck
+  // Cancel by the system (page scrolls): also back
   feuer(inp, 'touchstart', finger(100, 300));
   inp.value = String(parseFloat(vorher) + 5); inp.ausloesen('input');
   feuer(inp, 'touchcancel');
   assert.equal(inp.value, vorher);
-  // Tippen ohne Bewegung
+  // Tap without movement
   feuer(inp, 'touchstart', finger(100, 300));
   inp.value = String(parseFloat(vorher) + 5); inp.ausloesen('input');
   feuer(inp, 'touchend');
   assert.equal(inp.value, String(parseFloat(vorher) + 5));
-  // Waagerechtes Ziehen
+  // Horizontal drag
   const jetzt = inp.value;
   feuer(inp, 'touchstart', finger(100, 300));
   inp.value = String(parseFloat(jetzt) + 3); inp.ausloesen('input');
@@ -430,12 +430,12 @@ test('081 Waehrung: Rechner ohne deutsches Recht folgen der Anzeigewaehrung, deu
   assert.equal(s.K.eur(1234, 0), '1.234 €');
   assert.ok(!s.W.folgtAnzeigewaehrung(s.W.liste.abgeltungsteuer));
   assert.ok(!s.W.folgtAnzeigewaehrung(s.W.liste.kredit));
-  // Zeichen statt Code, wo es eines gibt
+  // Symbol instead of code where there is one
   const us = seite(null, '?region=us&waehrung=USD');
   us.K.wzSetzen(true);
   assert.equal(us.K.eur(1234, 0), '1.234 $');
   assert.equal(us.K.eurKurz(2.5e6), '2,50 Mio. $');
-  // Englisch: Zeichen vor die Zahl, Code mit Leerzeichen
+  // English: symbol before the number, code with a space
   const en = seite(null, '?lang=en&waehrung=CHF');
   en.K.wzSetzen(true);
   assert.equal(en.K.eur(1234, 0), 'CHF 1,234');
@@ -443,7 +443,7 @@ test('081 Waehrung: Rechner ohne deutsches Recht folgen der Anzeigewaehrung, deu
   const en2 = seite(null, '?lang=en&waehrung=USD');
   en2.K.wzSetzen(true);
   assert.equal(en2.K.eur(-50, 0), '-$50');
-  // Ohne Angabe: Euro
+  // Without specification: euro
   const e0 = seite();
   e0.K.wzSetzen(true);
   assert.equal(e0.K.eur(1234, 0), '1.234 €');
@@ -487,11 +487,11 @@ test('081 Suche findet Rechner ueber Titel, Stichworte und Unterzeile', () => {
   assert.ok(ids('Grenzsteuersatz').includes('netto'));
   assert.ok(ids('KGV').includes('kennzahlen'));
   assert.ok(ids('Wechselkurs').includes('waehrung'));
-  // Titel vor Stichwort vor Unterzeile
+  // Title before keyword before subtitle
   assert.equal(s.W.finde('Rebalancing')[0].id, 'rebalancing');
   assert.equal(s.W.finde('a').length, 0);
   assert.equal(s.W.finde('zzzzqq').length, 0);
-  // Jeder Rechner hat Stichworte
+  // Every calculator has keywords
   for (const t of Object.values(s.W.liste)) assert.ok(t.stichworte && t.stichworte.length > 10, t.id);
   const en = seite(null, '?lang=en');
   const eids = (q) => en.W.finde(q).map((x) => x.id);
@@ -510,7 +510,7 @@ test('081 Englisch: kein Rechner und keine neue Meldung ohne Uebersetzung', () =
   }
 });
 
-/* ---------- 081 Restrunde 2 ---------- */
+/* ---------- 081 rest round 2 ---------- */
 test('081R2 Zahlenfelder lesen Dezimalkomma (deutsch) und Dezimalpunkt (englisch)', () => {
   const de = seite().W.zahlLesen;
   assert.equal(de('6,5'), 6.5);
@@ -529,7 +529,7 @@ test('081R2 Zahlenfelder lesen Dezimalkomma (deutsch) und Dezimalpunkt (englisch
 
 test('081R2 Portfolio-Simulation: oberes Zehntel liegt beim Wert der Rechnung mit sehr vielen Pfaden (rund 870 Tsd.)', () => {
   const R = seite().R;
-  // Dieselben Eingaben wie im Rechner (20 Tsd., 6 Tsd. je Jahr, 7 %, 17 %, 25 Jahre). Mit 200.000 Pfaden: Median 407, unteres Zehntel 198, oberes 870 Tsd.
+  // Same inputs as in the calculator (20 Tsd., 6 Tsd. per year, 7 %, 17 %, 25 years). With 200,000 paths: median 407, lower tenth 198, upper 870 Tsd.
   const m = R.monteCarlo({ start: 20000, jaehrlich: 6000, rendite: 7, vola: 17, jahre: 25, pfade: 3000, saat: 31676 });
   assert.ok(m.gut > 840000 && m.gut < 900000, 'oberes Zehntel ' + m.gut);
   assert.ok(m.median > 395000 && m.median < 420000, 'Median ' + m.median);
@@ -588,12 +588,12 @@ test('081R2 Diagramme mit Linien tragen Achsentitel', () => {
 
 test('Paket 3 Monte Carlo: kein Depot wird negativ, auch bei hoher Schwankung', () => {
   const R = seite().R;
-  // 35 % Schwankung ohne Rendite: ein Jahr mit Rendite unter -100 % kommt in 3.000 Pfaden ueber 45 Jahre vor.
-  // Ein Jahr verliert hoechstens alles; ohne diese Grenze drehte sich das Vorzeichen des Depots.
+  // 35 % volatility without return: a year with a return below -100 % occurs in 3,000 paths over 45 years.
+  // A year loses at most everything; without this limit the sign of the portfolio flipped.
   const m = R.monteCarlo({ start: 20000, jaehrlich: 0, rendite: 0, vola: 35, jahre: 45, pfade: 3000, saat: 7 });
   for (const w of m.ende) assert.ok(w >= 0, 'Endwert ' + w);
   assert.ok(m.p5.every((w) => w >= 0), 'p5 negativ');
-  // Die Verteilung bleibt sonst unveraendert: gleiches Saatkorn, gleiche Median-Groessenordnung wie vorher
+  // The distribution otherwise remains unchanged: same seed, same order of magnitude of the median as before
   const n = R.monteCarlo({ start: 20000, jaehrlich: 6000, rendite: 7, vola: 17, jahre: 25, pfade: 500, saat: 99 });
   assert.ok(n.median > 100000 && n.median < 1000000, 'Median ' + n.median);
 });
@@ -606,7 +606,7 @@ test('Paket 3 Vorabpauschale: null Monate im Besitz ergeben keine Vorabpauschale
   assert.ok(voll.vorabpauschale > 0);
   assert.equal(keine.vorabpauschale, 0);
   assert.ok(Math.abs(halb.vorabpauschale - voll.vorabpauschale / 2) < 1e-9);
-  // zwoelf und mehr Monate: volles Jahr, ohne Angabe ebenso
+  // twelve and more months: full year, likewise without specification
   assert.equal(R.vorabpauschale(50000, 54000, 3.2, 0, 30, 12).vorabpauschale, voll.vorabpauschale);
 });
 
@@ -623,7 +623,7 @@ test('P2 Kennzahlen-Rechner: bei negativem Buchwert stehen KBV und Eigenkapitalr
   assert.equal(roe.wert, '–');
   assert.ok(!roe.farbe);
   for (const x of f1.concat(f2)) assert.ok(!KAPUTT.test(String(x.wert)), x.label + ' = ' + x.wert);
-  // Mit positivem Buchwert wieder eine Zahl
+  // With a positive book value a number again
   buch.value = '32'; buch.ausloesen('input');
   assert.ok(/\d/.test(s.ergebnisse[s.ergebnisse.length - 1].find((x) => x.label === 'Eigenkapitalrendite').wert));
 });

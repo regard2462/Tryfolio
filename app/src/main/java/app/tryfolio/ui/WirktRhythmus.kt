@@ -25,22 +25,22 @@ import app.tryfolio.AppState
 import app.tryfolio.engine.Rhythmus16
 import app.tryfolio.engine.StrategieLabor
 import app.tryfolio.i18n.S
-import app.tryfolio.rhythmus16
+import app.tryfolio.rhythm16
 import kotlin.math.abs
 import kotlin.math.ln
 
-// [0.78] Pruefung des 16-Wochen-Rhythmus in "Wirkt das?": Ergebnis zuerst, dann die Zahlen und die Aenderung je Woche des
-// Zyklus als Balken. Rechnung und Anker in engine/Rhythmus16.kt, ohne Kosten; die letzte Zeile oeffnet den Strategietest
-// des DAX mit dieser Regel (mit Spread und Gebuehr). Ohne Kursreihe erscheint der Abschnitt nicht.
+// [0.78] Test of the 16-week rhythm in "Wirkt das?": result first, then the figures and the change per week of the
+// cycle as bars. Calculation and anchor in engine/Rhythmus16.kt, without costs; the last line opens the strategy test
+// of the DAX with this rule (with spread and fee). Without a price series the section does not appear.
 @Composable
-internal fun RhythmusAbschnitt(state: AppState) {
-    val ergebnis by produceState<Rhythmus16.Ergebnis?>(null) { value = runCatching { state.rhythmus16() }.getOrNull() }
+internal fun RhythmSection(state: AppState) {
+    val ergebnis by produceState<Rhythmus16.Ergebnis?>(null) { value = runCatching { state.rhythm16() }.getOrNull() }
     val r = ergebnis ?: return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    fun faktor(f: Double) = Fmt.signedPct((f - 1) * 100, 0)
-    // Strategietest des DAX mit vorgewaehlter Regel: dieselbe Regel mit Spread und Gebuehr
-    var labor by rememberBlattOffen("WirktRhythmus:labor#1")
-    if (labor) StrategieLaborSheet(
+    fun factorOf(f: Double) = Fmt.signedPct((f - 1) * 100, 0)
+    // Strategy test of the DAX with preselected rule: the same rule with spread and fee
+    var labor by rememberSheetOpen("WirktRhythmus:labor#1")
+    if (labor) StrategyLabSheet(
         state, app.tryfolio.MarktzeichenSpeicher.RHYTHMUS_INDEX, "DAX", onDismiss = { labor = false },
         startRegel = StrategieLabor.REGELN.firstOrNull { it.art == StrategieLabor.Art.RHYTHMUS },
     )
@@ -60,25 +60,25 @@ internal fun RhythmusAbschnitt(state: AppState) {
                 S.ml("rh.halten") to Fmt.signedPct(r.haltenJahr * 100, 1),
                 S.ml("rh.zeit") to Fmt.pct(r.anteilZeit * 100, 0),
                 S.ml("rh.plus") to Fmt.pct(r.imPlus * 100, 0),
-                S.ml("rh.beste", listOf(r.beste.toString())) to faktor(r.jeWoche[r.beste - 1]),
-                S.ml("rh.schwaechste", listOf(r.schwaechste.toString())) to faktor(r.jeWoche[r.schwaechste - 1]),
+                S.ml("rh.beste", listOf(r.beste.toString())) to factorOf(r.jeWoche[r.beste - 1]),
+                S.ml("rh.schwaechste", listOf(r.schwaechste.toString())) to factorOf(r.jeWoche[r.schwaechste - 1]),
             ),
         )
         Text(S.ml("rh.achse"), style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
-        WochenBalken(r.jeWoche)
+        WeeklyBars(r.jeWoche)
         Text(
             S.ml("rh.regel", listOf(Fmt.date(r.von * 86_400_000L + 43_200_000L), Fmt.date(r.bis * 86_400_000L + 43_200_000L))),
             style = MaterialTheme.typography.labelSmall, color = grau, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
-        HinweisInfo(hinweisText("hist"))
+        NoteInfo(infoNoteText("hist"))
         NavRow(S.slTitel, S.ml("vw.rh.kosten")) { labor = true }
     }
 }
 
-// Je Woche des Zyklus ein Balken um die Nulllinie, Hoehe nach dem Logarithmus des Faktors (gleiche Hoehe fuer Verdoppeln
-// und Halbieren). Die Nummer steht unter dem Balken, die investierten Wochen sind hervorgehoben.
+// One bar per week of the cycle around the zero line, height by the logarithm of the factor (same height for doubling
+// and halving). The number is below the bar, the invested weeks are highlighted.
 @Composable
-internal fun WochenBalken(jeWoche: List<Double>, rand: androidx.compose.ui.unit.Dp = 20.dp) {
+internal fun WeeklyBars(jeWoche: List<Double>, rand: androidx.compose.ui.unit.Dp = 20.dp) {
     val signal = LocalSignal.current
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     val linie = MaterialTheme.colorScheme.outlineVariant

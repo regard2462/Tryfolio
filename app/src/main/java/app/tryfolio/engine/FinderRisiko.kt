@@ -8,38 +8,38 @@ import java.time.LocalDate
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-// Krisen, Schwankung und Streuung im Rueckblick des Aktienfinders (0.80): dieselben Stichtage und dieselbe Auswahl
-// wie das monatliche Umschichten (FinderRueckblickMessung.monate), Top 20 nach Kosten gegen MSCI World und S&P 500.
-// Alle Reihen sind Kurse ohne Dividenden. Die Zusammenfassung (nur Kennzahlen) steht im Block "risiko" von
-// assets/indikatoren/finder_rueckblick.json; aeltere Dateien ohne den Block bleiben lesbar.
+// Crises, volatility and diversification in the review of the stock finder (0.80): the same reference dates and the same selection
+// as the monthly rebalancing (FinderRueckblickMessung.monate), top 20 after costs against MSCI World and S&P 500.
+// All series are prices without dividends. The summary (metrics only) is in the "risiko" block of
+// assets/indikatoren/finder_rueckblick.json; older files without the block remain readable.
 object FinderRisiko {
 
-    // Ein Einbruch zaehlt ab diesem Rueckgang des S&P 500 vom Hoch.
+    // a slump counts from this decline of the S&P 500 from the high.
     const val KRISE = 0.15
 
-    // Mindestzahl an Monaten fuer Schwankung und Richtung.
+    // minimum number of months for volatility and direction.
     const val MIN_MONATE = 12
 
-    // Mindestzahl an Werten mit bekannter Branche, damit ein Stichtag fuer die Streuung zaehlt.
+    // minimum number of securities with a known industry for a reference date to count for diversification.
     const val MIN_BRANCHE = 5
 
-    // ------------------------------------------------------------ Datenklassen
+    // ------------------------------------------------------------ Data classes
 
-    // Ergebnis einer Reihe im Einbruch: Verlust vom eigenen Hoch bis zum eigenen Tief im Zeitfenster (Anteil, positiv),
-    // Monate vom Tief bis zum alten Stand (null: bis zum Ende der Daten nicht erreicht).
+    // result of a series in a slump: loss from its own high to its own low in the time window (share, positive),
+    // months from the low to the old level (null: not reached by the end of the data).
     @Serializable
     data class Phase(val verlust: Double = 0.0, val erholung: Int? = null)
 
-    // Ein Einbruch des S&P 500: Tag des Hochs und des Tiefs (Tageskurse), dazu je Reihe das Ergebnis in diesem Fenster.
-    // msci und spx stehen nicht in der Datei: die App rechnet sie aus den Kursreihen der Indizes (mitIndexReihen); null, solange
-    // die Reihen fehlen.
+    // a slump of the S&P 500: day of the high and the low (daily prices), plus per series the result in this window.
+    // msci and spx are not in the file: the app computes them from the price series of the indices (withIndexSeries); null as long as
+    // the series are missing.
     @Serializable
     data class Krise(
         val hoch: String = "", val tief: String = "",
         val top20: Phase = Phase(), @Transient val msci: Phase? = null, @Transient val spx: Phase? = null,
     )
 
-    // Mittlere Monatsrendite in Monaten, in denen der S&P 500 fiel (ab) und in denen er stieg (auf).
+    // mean monthly return in months in which the S&P 500 fell (ab) and in which it rose (auf).
     @Serializable
     data class Mittel(val ab: Double = 0.0, val auf: Double = 0.0)
 
@@ -48,28 +48,28 @@ object FinderRisiko {
         val monateAb: Int = 0, val monateAuf: Int = 0,
         val top20: Mittel = Mittel(), val msci: Mittel = Mittel(), val spx: Mittel = Mittel(),
     ) {
-        // Wie viel vom mittleren Minus des S&P 500 in fallenden Monaten eine Reihe mitnahm (1,0 = gleich viel)
-        fun abAnteil(g: Mittel): Double? = if (spx.ab < 0) g.ab / spx.ab else null
+        // how much of the mean minus of the S&P 500 in falling months a series took along (1.0 = the same amount)
+        fun downCaptureRatio(g: Mittel): Double? = if (spx.ab < 0) g.ab / spx.ab else null
 
-        // Wie viel vom mittleren Plus in steigenden Monaten (1,0 = gleich viel)
-        fun aufAnteil(g: Mittel): Double? = if (spx.auf > 0) g.auf / spx.auf else null
+        // how much of the mean plus in rising months (1.0 = the same amount)
+        fun upCaptureRatio(g: Mittel): Double? = if (spx.auf > 0) g.auf / spx.auf else null
     }
 
-    // Schwankung pro Jahr (Standardabweichung der Monatsrenditen mal Wurzel 12), groesster Rueckgang ueber den ganzen
-    // Zeitraum (Anteil, positiv), schlechteste zwoelf Monate (Rendite, meist negativ) und Rendite pro Jahr.
+    // volatility per year (standard deviation of monthly returns times square root of 12), largest drawdown over the whole
+    // period (share, positive), worst twelve months (return, mostly negative) and return per year.
     @Serializable
     data class Kennzahl(val schwankung: Double = 0.0, val rueckgang: Double = 0.0, val schlecht12: Double = 0.0, val rendite: Double = 0.0) {
-        // Rendite pro Jahr je Einheit Schwankung (ohne Zins)
+        // return per year per unit of volatility (without interest)
         val jeSchwankung: Double get() = if (schwankung > 1e-12) rendite / schwankung else 0.0
     }
 
     @Serializable
     data class Schwankung(val monate: Int = 0, val top20: Kennzahl = Kennzahl(), val msci: Kennzahl = Kennzahl(), val spx: Kennzahl = Kennzahl())
 
-    // Branchen unter den Top 20 (Schnitt der Stichtage) und im S&P 500 laut Mitgliederliste (alle bewerteten Werte,
-    // gleich gewichtet, weil Marktwerte fehlen). anteil: Anteil der groessten Branche im Schnitt, anteilMax im Hoechstfall.
-    // vorn: Branche, die an den meisten Stichtagen den groessten Anteil hatte, vornAnteil: Anteil dieser Stichtage.
-    // austausch: mittlerer Anteil neuer Werte je Monat. bekannt: Anteil der Top-20-Werte mit bekannter Branche.
+    // industries among the top 20 (average of the reference dates) and in the S&P 500 per member list (all assessed securities,
+    // equally weighted because market values are missing). anteil: share of the largest industry on average, anteilMax in the extreme case.
+    // vorn: industry that had the largest share on most reference dates, vornAnteil: share of these dates.
+    // austausch: mean share of new securities per month. bekannt: share of the top-20 securities with a known industry.
     @Serializable
     data class Streuung(
         val stichtage: Int = 0,
@@ -88,18 +88,18 @@ object FinderRisiko {
         val leer: Boolean get() = krisen.isEmpty() && richtung == null && schwankung == null && streuung == null
     }
 
-    // ------------------------------------------------------------ Reihen
+    // ------------------------------------------------------------ Series
 
-    // Stand am Ende jedes Monats nach Rendite je Monat: Index 0 ist der erste Stichtag (1,0), n die Zahl der Monate.
-    fun staende(r: List<Double>): DoubleArray {
+    // level at the end of each month from the return per month: index 0 is the first reference date (1.0), n the number of months.
+    fun cumulativeLevels(r: List<Double>): DoubleArray {
         val l = DoubleArray(r.size + 1)
         l[0] = 1.0
         for (i in r.indices) l[i + 1] = l[i] * (1.0 + r[i])
         return l
     }
 
-    // Tage zu den Staenden: die Stichtage, am Ende das Monatsende nach dem letzten.
-    fun tage(m: List<FinderRueckblickMessung.Monat>): LongArray {
+    // days for the levels: the reference dates, at the end the month end after the last one.
+    fun daysOf(m: List<FinderRueckblickMessung.Monat>): LongArray {
         val t = LongArray(m.size + 1)
         for (i in m.indices) t[i] = m[i].tag
         val letzter = LocalDate.ofEpochDay(m.last().tag).plusMonths(1)
@@ -107,14 +107,14 @@ object FinderRisiko {
         return t
     }
 
-    // ------------------------------------------------------------ Krisen
+    // ------------------------------------------------------------ Crises
 
-    // Ein Einbruch in einer Reihe aus (Tag, Stand): Tag des Hochs, des Tiefs und der Rueckkehr zum alten Stand (null: nie).
+    // a slump in a series of (day, level): day of the high, of the low and of the return to the old level (null: never).
     data class Fenster(val hoch: Long, val tief: Long, val erholt: Long?)
 
-    // Einbrueche vom Hoch um mindestens schwelle. Ein Einbruch dauert, bis der alte Stand wieder erreicht ist; ein
-    // Zwischenhoch darunter beendet ihn nicht. Das Tief ist der tiefste Stand in dieser Zeit.
-    fun einbrueche(reihe: List<Pair<Long, Double>>, schwelle: Double = KRISE): List<Fenster> {
+    // slumps from the high by at least schwelle. A slump lasts until the old level is reached again; an
+    // intermediate high below it does not end it. The low is the lowest level in this time.
+    fun marketDrawdowns(reihe: List<Pair<Long, Double>>, schwelle: Double = KRISE): List<Fenster> {
         if (reihe.size < 2) return emptyList()
         val aus = ArrayList<Fenster>()
         var hoch = 0
@@ -138,8 +138,8 @@ object FinderRisiko {
         return aus
     }
 
-    // Groesster Rueckgang einer Reihe innerhalb der Staende a bis b: Verlust vom Hoch bis Tief, danach Monate bis der
-    // Stand des Hochs wieder erreicht ist (null: nicht mehr im Zeitraum).
+    // largest drawdown of a series within the levels a to b: loss from high to low, then months until the
+    // level of the high is reached again (null: not within the period).
     fun phase(l: DoubleArray, a: Int, b: Int): Phase {
         var hoch = a
         var verlust = 0.0
@@ -155,90 +155,90 @@ object FinderRisiko {
         return Phase(verlust, zurueck?.let { it - tief })
     }
 
-    // Die Einbrueche des S&P 500 mit dem Ergebnis der drei Reihen im selben Zeitfenster (Monatsenden). taeglich: Tageskurse
-    // des S&P 500 zur Bestimmung der Einbrueche; ohne sie dienen die Monatsenden. Einbrueche nach dem letzten Monat
-    // der Messung zaehlen nicht.
-    fun krisen(m: List<FinderRueckblickMessung.Monat>, taeglich: List<Pair<Long, Double>> = emptyList(), schwelle: Double = KRISE): List<Krise> {
+    // the slumps of the S&P 500 with the result of the three series in the same time window (month ends). taeglich: daily prices
+    // of the S&P 500 to determine the slumps; without them the month ends serve. Slumps after the last month
+    // of the measurement do not count.
+    fun crisisPeriods(m: List<FinderRueckblickMessung.Monat>, taeglich: List<Pair<Long, Double>> = emptyList(), schwelle: Double = KRISE): List<Krise> {
         if (m.size < 2) return emptyList()
-        val t = tage(m)
-        val spx = staende(m.map { it.spx })
-        val top = staende(m.map { it.netto })
-        val msci = staende(m.map { it.msci })
+        val t = daysOf(m)
+        val spx = cumulativeLevels(m.map { it.spx })
+        val top = cumulativeLevels(m.map { it.netto })
+        val msci = cumulativeLevels(m.map { it.msci })
         val reihe = taeglich.filter { it.first in t.first()..t.last() }.sortedBy { it.first }
             .takeIf { it.size >= 2 } ?: t.indices.map { t[it] to spx[it] }
-        return einbrueche(reihe, schwelle).map { f ->
+        return marketDrawdowns(reihe, schwelle).map { f ->
             val a = t.indices.lastOrNull { t[it] <= f.hoch } ?: 0
             val b = (t.indices.firstOrNull { t[it] >= f.tief } ?: (t.size - 1)).coerceAtLeast(minOf(a + 1, t.size - 1))
             Krise(
-                FinderRueckblick.datum(f.hoch), FinderRueckblick.datum(f.tief),
+                FinderRueckblick.dateOf(f.hoch), FinderRueckblick.dateOf(f.tief),
                 phase(top, a, b), phase(msci, a, b), phase(spx, a, b),
             )
         }
     }
 
-    // ------------------------------------------------------------ Richtung
+    // ------------------------------------------------------------ Direction
 
-    private fun mittelOderNull(x: List<Double>): Double = if (x.isEmpty()) 0.0 else x.sum() / x.size
+    private fun meanOrZero(x: List<Double>): Double = if (x.isEmpty()) 0.0 else x.sum() / x.size
 
-    // Mittlere Monatsrendite in Monaten mit fallendem und mit steigendem S&P 500 (Monate ohne Aenderung zaehlen nicht).
-    fun richtung(m: List<FinderRueckblickMessung.Monat>): Richtung? {
+    // mean monthly return in months with a falling and with a rising S&P 500 (months without change do not count).
+    fun directionOf(m: List<FinderRueckblickMessung.Monat>): Richtung? {
         val ab = m.filter { it.spx < 0 }
         val auf = m.filter { it.spx > 0 }
         if (m.size < MIN_MONATE || ab.isEmpty() || auf.isEmpty()) return null
-        fun mittel(f: (FinderRueckblickMessung.Monat) -> Double) = Mittel(mittelOderNull(ab.map(f)), mittelOderNull(auf.map(f)))
-        return Richtung(ab.size, auf.size, mittel { it.netto }, mittel { it.msci }, mittel { it.spx })
+        fun meanOf(f: (FinderRueckblickMessung.Monat) -> Double) = Mittel(meanOrZero(ab.map(f)), meanOrZero(auf.map(f)))
+        return Richtung(ab.size, auf.size, meanOf { it.netto }, meanOf { it.msci }, meanOf { it.spx })
     }
 
-    // ------------------------------------------------------------ Schwankung
+    // ------------------------------------------------------------ Volatility
 
-    // Standardabweichung der Stichprobe.
-    fun streuungswert(x: List<Double>): Double {
+    // sample standard deviation.
+    fun dispersionValue(x: List<Double>): Double {
         if (x.size < 2) return 0.0
         val mw = x.average()
         return sqrt(x.sumOf { (it - mw).pow(2) } / (x.size - 1))
     }
 
-    fun kennzahl(r: List<Double>): Kennzahl {
-        val l = staende(r)
+    fun metricOf(r: List<Double>): Kennzahl {
+        val l = cumulativeLevels(r)
         var hoch = 1.0
         var rueck = 0.0
         for (v in l) { hoch = maxOf(hoch, v); rueck = maxOf(rueck, 1.0 - v / hoch) }
-        // Schlechteste zwoelf aufeinanderfolgende Monate
+        // worst twelve consecutive months
         val schlecht = if (r.size >= 12) (0..r.size - 12).minOf { l[it + 12] / l[it] - 1.0 } else 0.0
         val rendite = if (r.isEmpty()) 0.0 else l.last().pow(12.0 / r.size) - 1.0
-        return Kennzahl(streuungswert(r) * sqrt(12.0), rueck, schlecht, rendite)
+        return Kennzahl(dispersionValue(r) * sqrt(12.0), rueck, schlecht, rendite)
     }
 
-    fun schwankung(m: List<FinderRueckblickMessung.Monat>): Schwankung? {
+    fun fluctuationOf(m: List<FinderRueckblickMessung.Monat>): Schwankung? {
         if (m.size < MIN_MONATE) return null
-        return Schwankung(m.size, kennzahl(m.map { it.netto }), kennzahl(m.map { it.msci }), kennzahl(m.map { it.spx }))
+        return Schwankung(m.size, metricOf(m.map { it.netto }), metricOf(m.map { it.msci }), metricOf(m.map { it.spx }))
     }
 
-    // ------------------------------------------------------------ Streuung
+    // ------------------------------------------------------------ Diversification
 
-    // Branche bekannt? Werte ohne Eintrag im Katalog tragen leer oder ein Fragezeichen mit dem Kuerzel.
-    fun bekannt(branche: String): Boolean = branche.isNotBlank() && !branche.startsWith("?")
+    // industry known? Securities without a catalog entry carry empty or a question mark with the ticker.
+    fun knownFor(branche: String): Boolean = branche.isNotBlank() && !branche.startsWith("?")
 
     private data class Zaehlung(val anzahl: Int, val anteil: Double, val vorn: String)
 
-    // Branchen einer Auswahl: Zahl der Branchen, Anteil der groessten und ihr Name (bei Gleichstand die zuerst im Alphabet).
-    private fun zaehlen(werte: List<FinderRueckblickMessung.Wert>): Zaehlung? {
-        val b = werte.map { it.branche }.filter { bekannt(it) }
+    // industries of a selection: number of industries, share of the largest and its name (on a tie the first alphabetically).
+    private fun countThem(werte: List<FinderRueckblickMessung.Wert>): Zaehlung? {
+        val b = werte.map { it.branche }.filter { knownFor(it) }
         if (b.size < MIN_BRANCHE) return null
         val je = b.groupingBy { it }.eachCount()
         val vorn = je.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).first()
         return Zaehlung(je.size, vorn.value.toDouble() / b.size, vorn.key)
     }
 
-    private fun haeufigste(namen: List<String>): Pair<String, Double> {
+    private fun mostFrequent(namen: List<String>): Pair<String, Double> {
         if (namen.isEmpty()) return "" to 0.0
         val e = namen.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).first()
         return e.key to e.value.toDouble() / namen.size
     }
 
-    // Streuung der Top 20 gegen alle bewerteten Werte (S&P 500 laut Mitgliederliste) an den Stichtagen der Monatsreihe,
-    // dazu der Austausch je Monat.
-    fun streuung(st: List<FinderRueckblickMessung.Stichtag>, gewichte: Map<Bereich, Double>, m: List<FinderRueckblickMessung.Monat>): Streuung? {
+    // diversification of the top 20 against all assessed securities (S&P 500 per member list) on the reference dates of the monthly series,
+    // plus the turnover per month.
+    fun dispersionOf(st: List<FinderRueckblickMessung.Stichtag>, gewichte: Map<Bereich, Double>, m: List<FinderRueckblickMessung.Monat>): Streuung? {
         val jeTag = st.associateBy { it.tag }
         val top = ArrayList<Zaehlung>()
         val alle = ArrayList<Zaehlung>()
@@ -247,15 +247,15 @@ object FinderRisiko {
         for (x in m) {
             val s = jeTag[x.tag] ?: continue
             val auswahl = FinderRueckblickMessung.sortiert(s, gewichte).take(FinderRueckblickMessung.TOP)
-            bekanntSumme += auswahl.count { bekannt(it.branche) }
+            bekanntSumme += auswahl.count { knownFor(it.branche) }
             werteSumme += auswahl.size
-            val z = zaehlen(auswahl) ?: continue
+            val z = countThem(auswahl) ?: continue
             top += z
-            zaehlen(s.werte)?.let { alle += it }
+            countThem(s.werte)?.let { alle += it }
         }
         if (top.isEmpty() || alle.isEmpty()) return null
-        val vorn = haeufigste(top.map { it.vorn })
-        val spxVorn = haeufigste(alle.map { it.vorn })
+        val vorn = mostFrequent(top.map { it.vorn })
+        val spxVorn = mostFrequent(alle.map { it.vorn })
         return Streuung(
             stichtage = top.size,
             branchen = top.map { it.anzahl }.average(), anteil = top.map { it.anteil }.average(), anteilMax = top.maxOf { it.anteil },
@@ -267,30 +267,30 @@ object FinderRisiko {
         )
     }
 
-    // ------------------------------------------------------------ Alles zusammen
+    // ------------------------------------------------------------ All together
 
-    fun berechnen(
+    fun calculate(
         st: List<FinderRueckblickMessung.Stichtag>, gewichte: Map<Bereich, Double>, m: List<FinderRueckblickMessung.Monat>,
         taeglich: List<Pair<Long, Double>> = emptyList(),
     ): Block? {
         if (m.size < MIN_MONATE) return null
-        val b = Block(krisen(m, taeglich), richtung(m), schwankung(m), streuung(st, gewichte, m))
+        val b = Block(crisisPeriods(m, taeglich), directionOf(m), fluctuationOf(m), dispersionOf(st, gewichte, m))
         return b.takeUnless { it.leer }
     }
 
-    // ------------------------------------------------------------ Vergleichswerte der Indizes zur Laufzeit
+    // ------------------------------------------------------------ Comparison values of the indices at runtime
 
-    // Stand eines Index am Ende jedes Monats, wie das monatliche Umschichten ihn verkettet: je Stichtag die Rendite bis zum
-    // Stichtag des Folgemonats (FinderRueckblick.rendite), Start 1,0. Null, wenn die Reihe einen Monat nicht abdeckt.
-    internal fun staendeAusReihe(stichtage: List<Long>, kurse: List<Candle>): DoubleArray? {
+    // level of an index at the end of each month, chained as in the monthly rebalancing: per reference date the return up to the
+    // reference date of the following month (FinderRueckblick.rendite), start 1.0. Null if the series does not cover a month.
+    internal fun levelsFromSeries(stichtage: List<Long>, kurse: List<Candle>): DoubleArray? {
         if (kurse.isEmpty() || stichtage.isEmpty()) return null
-        val heute = FinderRueckblick.tag(kurse.last().t)
-        val r = stichtage.map { FinderRueckblick.rendite(kurse, it, 1, heute) ?: return null }
-        return staende(r)
+        val heute = FinderRueckblick.dayOf(kurse.last().t)
+        val r = stichtage.map { FinderRueckblick.yieldOf(kurse, it, 1, heute) ?: return null }
+        return cumulativeLevels(r)
     }
 
-    // Tage zu den Staenden: die Stichtage, am Ende das Monatsende nach dem letzten (wie tage()).
-    internal fun tageAusStichtagen(stichtage: List<Long>): LongArray {
+    // days for the levels: the reference dates, at the end the month end after the last one (like tage()).
+    internal fun daysFromReferenceDates(stichtage: List<Long>): LongArray {
         val t = LongArray(stichtage.size + 1)
         for (i in stichtage.indices) t[i] = stichtage[i]
         val letzter = LocalDate.ofEpochDay(stichtage.last()).plusMonths(1)
@@ -298,18 +298,18 @@ object FinderRisiko {
         return t
     }
 
-    // Die Krisen der Datei mit dem Ergebnis der beiden Indizes im selben Zeitfenster (wie krisen()); ohne Stichtage oder bei einer
-    // Luecke in einer Reihe bleiben die Werte leer.
-    fun mitIndexReihen(b: Block, stichtage: List<Long>, spx: List<Candle>, msci: List<Candle>): Block {
+    // the crises of the file with the result of the two indices in the same time window (like crisisPeriods()); without reference dates or with a
+    // gap in a series the values stay empty.
+    fun withIndexSeries(b: Block, stichtage: List<Long>, spx: List<Candle>, msci: List<Candle>): Block {
         if (b.krisen.isEmpty() || stichtage.size < 2) return b
-        val t = tageAusStichtagen(stichtage)
-        val ls = staendeAusReihe(stichtage, spx)
-        val lm = staendeAusReihe(stichtage, msci)
+        val t = daysFromReferenceDates(stichtage)
+        val ls = levelsFromSeries(stichtage, spx)
+        val lm = levelsFromSeries(stichtage, msci)
         if (ls == null && lm == null) return b
         return b.copy(
             krisen = b.krisen.map { k ->
-                val hoch = FinderRueckblick.tag(k.hoch) ?: return@map k
-                val tief = FinderRueckblick.tag(k.tief) ?: return@map k
+                val hoch = FinderRueckblick.dayOf(k.hoch) ?: return@map k
+                val tief = FinderRueckblick.dayOf(k.tief) ?: return@map k
                 val a = t.indices.lastOrNull { t[it] <= hoch } ?: 0
                 val e = (t.indices.firstOrNull { t[it] >= tief } ?: (t.size - 1)).coerceAtLeast(minOf(a + 1, t.size - 1))
                 k.copy(spx = ls?.let { phase(it, a, e) }, msci = lm?.let { phase(it, a, e) })

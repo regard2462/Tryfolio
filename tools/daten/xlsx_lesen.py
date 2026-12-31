@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Kleiner Leser fuer XLSX-Dateien ohne Zusatzpakete (nur Standardbibliothek).
+"""Small reader for XLSX files without extra packages (standard library only).
 
-blaetter(pfad) liefert {Blattname: [[Zelle, ...], ...]}. Zellen sind Texte, Zahlen stehen als Text wie in der Datei
-("0.0423", "4.2299999999999997E-2"). Formeln liefern den gespeicherten Wert. Gedacht fuer Dateien, die der Sammler
-vorher selbst geladen hat; die Datei wird nur gelesen, nie ausgefuehrt.
+blaetter(pfad) returns {sheet name: [[cell, ...], ...]}. Cells are texts, numbers are text as in the file
+("0.0423", "4.2299999999999997E-2"). Formulas return the stored value. Intended for files that the collector
+has downloaded itself beforehand; the file is only read, never executed.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -23,7 +23,7 @@ def _ns(element):
 
 
 def blaetter(pfad):
-    # Die Namensraeume unterscheiden sich zwischen der Standardfassung und der strikten Fassung (purl.oclc.org) von OOXML
+    # The namespaces differ between the standard version and the strict version (purl.oclc.org) of OOXML
     z = zipfile.ZipFile(pfad)
     texte = []
     if "xl/sharedStrings.xml" in z.namelist():

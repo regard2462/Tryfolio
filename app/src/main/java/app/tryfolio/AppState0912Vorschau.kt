@@ -15,9 +15,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-// Vorher-Nachher-Vorschau im Orderblatt (09.12.2026): die Teile, die Daten laden. Die Rechnung steht in engine/OrderVorschau0912.kt.
+// Before-after preview in the order sheet (09.12.2026): the parts that load data. The calculation is in engine/OrderVorschau0912.kt.
 
-private fun mitMenge(basis: List<ValuedPosition>, key: String, name: String, symbol: String, menge: Double, kurs: Double, kauf: Boolean): List<ValuedPosition>? {
+private fun withQuantity(basis: List<ValuedPosition>, key: String, name: String, symbol: String, menge: Double, kurs: Double, kauf: Boolean): List<ValuedPosition>? {
     val bestehend = basis.firstOrNull { it.key == key }
     if (bestehend == null) {
         if (!kauf || menge <= 0.0 || kurs <= 0.0) return null
@@ -29,16 +29,17 @@ private fun mitMenge(basis: List<ValuedPosition>, key: String, name: String, sym
     }
 }
 
-// Branche, Land (Anteile am ganzen Depot) und Klumpen vor und nach der Order mit den ETF-Bestaenden, die die Durchschau des Depots laedt. null ohne Wertpapier
-// (Hebelprodukte und Devisen zaehlen nicht in die Durchschau) oder wenn die Rechnung scheitert.
-suspend fun AppState.orderVorschauDurchschau0912(key: String, name: String, symbol: String, menge: Double, kurs: Double, kauf: Boolean): OrderVorschau0912.Durchschau? {
+// Sector, country (shares of the whole portfolio) and clusters before and after the order with the ETF holdings that the portfolio
+// look-through loads. null without a security (leveraged products and currencies do not count in the look-through) or if the calculation
+// fails.
+suspend fun AppState.orderPreviewLookThrough0912(key: String, name: String, symbol: String, menge: Double, kurs: Double, kauf: Boolean): OrderVorschau0912.Durchschau? {
     val basis = valuation.value.positions
-    val nachher = mitMenge(basis, key, name, symbol, menge, kurs, kauf) ?: return null
+    val nachher = withQuantity(basis, key, name, symbol, menge, kurs, kauf) ?: return null
     return try {
-        val (vor, nach) = depotDurchschauMehrere085(listOf(basis, nachher))
+        val (vor, nach) = multiLookThrough085(listOf(basis, nachher))
         val v = valuation.value
         val depot = v.securities + v.cash
-        withContext(Dispatchers.Default) { OrderVorschau0912.durchschau(vor, nach, depot, depot - app.tryfolio.engine.Trading.FEE) }
+        withContext(Dispatchers.Default) { OrderVorschau0912.lookThroughLines(vor, nach, depot, depot - app.tryfolio.engine.Trading.FEE) }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -46,9 +47,9 @@ suspend fun AppState.orderVorschauDurchschau0912(key: String, name: String, symb
     }
 }
 
-// Dividendenrendite des Depots vor und nach der Order; null, wenn der Wert keine Dividende zahlt oder nichts bekannt ist.
-// Der gehandelte Wert wird wie auf seiner Seite gerechnet (DividendenUeberblick), die anderen Positionen mit der Rendite aus ihrem Profil.
-suspend fun AppState.orderVorschauRendite0912(key: String, symbol: String, betrag: Double, kauf: Boolean): OrderVorschau0912.VorNach? {
+// Dividend yield of the portfolio before and after the order; null if the security pays no dividend or nothing is known.
+// The traded security is computed as on its page (DividendenUeberblick), the other positions with the yield from their profile.
+suspend fun AppState.orderPreviewReturn0912(key: String, symbol: String, betrag: Double, kauf: Boolean): OrderVorschau0912.VorNach? {
     val typ = Symbols.typeOf(symbol)
     if (typ != AssetType.STOCK && typ != AssetType.ETF) return null
     return try {
@@ -56,9 +57,9 @@ suspend fun AppState.orderVorschauRendite0912(key: String, symbol: String, betra
         val quote = quotes.value[symbol]
         val kursEuro = quote?.price ?: 0.0
         val inEuro = quote?.takeIf { it.nativePrice > 0 && it.price > 0 }?.let { it.price / it.nativePrice } ?: 0.0
-        val w = DividendenUeberblick.werte(
-            dividendenVerlauf(symbol), p.dividendYield, p.payoutRatio, p.exDividendDate, p.dividendDate, kursEuro,
-            jeAktieProfilEuro = p.dividendRate * inEuro, land = app.tryfolio.engine.Alarmarten.land(symbol),
+        val w = DividendenUeberblick.valuesOf(
+            dividendPastPayments(symbol), p.dividendYield, p.payoutRatio, p.exDividendDate, p.dividendDate, kursEuro,
+            jeAktieProfilEuro = p.dividendRate * inEuro, land = app.tryfolio.engine.Alarmarten.countryOf(symbol),
         )
         val eigen = w?.rendite ?: p.dividendYield.takeIf { it > 0 } ?: return null
         val sperre = Semaphore(4)
@@ -74,7 +75,7 @@ suspend fun AppState.orderVorschauRendite0912(key: String, symbol: String, betra
                 }
             }.awaitAll()
         }
-        OrderVorschau0912.depotRendite(posten, key, eigen, betrag, kauf)
+        OrderVorschau0912.portfolioReturn(posten, key, eigen, betrag, kauf)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

@@ -7,18 +7,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tryfolio.engine.Fehlerbericht
 import app.tryfolio.engine.Fehlerprotokoll
-import app.tryfolio.ui.FehlerberichtScreen
+import app.tryfolio.ui.ErrorReportScreen
 import org.junit.Test
 
 /*
- * Seite Fehlerbericht (Profil, Über, ganz unten) mit einem festen, erfundenen Berichtstext: Referenzbild in Deutsch hell und
- * dunkel bei Schrift 1,0, Barrierefreiheit und Darstellung in den uebrigen Varianten (Englisch hell, Schrift 1,3 und 2,0).
- * Der Text entsteht mit dem echten Aufbau (Fehlerbericht.bauen) aus erfundenen Quellen und Eintraegen, ohne Netz und ohne Uhr.
+ * Error report page (profile, about, at the very bottom) with a fixed, made-up report text: reference image in German light and
+ * dark at font scale 1.0, accessibility and rendering in the other variants (English light, font scale 1.3 and 2.0).
+ * The text is created with the real construction (Fehlerbericht.bauen) from made-up sources and entries, without network and without a clock.
  */
 class FehlerberichtBildTest : BildTestBasis() {
 
     private val bericht: String by lazy {
-        Fehlerbericht.bauen(
+        Fehlerbericht.buildFrom(
             Fehlerbericht.Eingabe(
                 1_764_504_000_000L,
                 listOf(
@@ -43,20 +43,20 @@ class FehlerberichtBildTest : BildTestBasis() {
         )
     }
 
-    private fun seite(szene: String, hoeheDp: Int, inhalt: @Composable (TestApp) -> Unit) {
-        val app = AppSzenen.erzeugen()
+    private fun pageFor(szene: String, hoeheDp: Int, inhalt: @Composable (TestApp) -> Unit) {
+        val app = AppSzenen.createExport()
         try {
             val befunde = ArrayList<String>()
-            aufnehmen(
+            capture(
                 szene, Varianten.seiten, befunde = befunde, bild = true, bildFuer = { it in Varianten.seitenMitBild },
                 toleranz = 0.003f, stabil = true, stabilMs = 4_000,
             ) { Box(Modifier.height(hoeheDp.dp)) { inhalt(app) } }
-            barrierefreiAbschliessen("Seite_$szene", listOf(szene), befunde, true)
+            finishAccessibilityRun("Seite_$szene", listOf(szene), befunde, true)
         } finally {
-            app.schliessen()
+            app.closeIt()
         }
     }
 
     @Test
-    fun fehlerbericht() = seite("seite_fehlerbericht", 1300) { FehlerberichtScreen(it.state, {}, bericht = bericht) }
+    fun errorReportScene() = pageFor("seite_fehlerbericht", 1300) { ErrorReportScreen(it.state, {}, bericht = bericht) }
 }

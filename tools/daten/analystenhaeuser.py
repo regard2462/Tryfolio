@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-# Baut die Haus-Rangliste der Analysten (daten/analysten/haeuser.json und die Kopie in app/src/main/assets/analysten).
+# Builds the ranking of analyst firms (daten/analysten/haeuser.json and the copy in app/src/main/assets/analysten).
 #
-# Quelle: Yahoo Finance, upgradeDowngradeHistory (quoteSummary, mit crumb) und Tageskurse (chart) der Aktien aus S&P 500,
-# Nasdaq 100, DAX und Euro Stoxx 50 laut daten/katalog.json, dazu die Tageskurse der Vergleichsindizes. Yahoo fuehrt
-# Urteile fast nur fuer US-Aktien; Aktien ohne Urteile bleiben leer.
+# Source: Yahoo Finance, upgradeDowngradeHistory (quoteSummary, with crumb) and daily prices (chart) of the stocks from S&P 500,
+# Nasdaq 100, DAX and Euro Stoxx 50 according to daten/katalog.json, plus the daily prices of the benchmark indices. Yahoo carries
+# ratings almost only for US stocks; stocks without ratings remain empty.
 #
-# Aufruf:
-#   python tools/daten/analystenhaeuser.py holen [--cache=<Ordner>] [--max=N]   Abrufe in den Zwischenspeicher (ein Abruf je Aktie nur einmal)
-#   python tools/daten/analystenhaeuser.py bauen [--cache=<Ordner>]             aus dem Zwischenspeicher rechnen und die Buendeldatei schreiben
-#   python tools/daten/analystenhaeuser.py alles                                holen und bauen
-# Zwischenspeicher: Umgebungsvariable TRYFOLIO_CACHE, sonst <Temp>/tryfolio-cache (nicht im Repo).
-# Danach: python tools/daten/manifest.py bauen --signieren
+# Invocation:
+#   python tools/daten/analystenhaeuser.py holen [--cache=<Ordner>] [--max=N]   fetches into the cache (one fetch per stock only once)
+#   python tools/daten/analystenhaeuser.py bauen [--cache=<Ordner>]             compute from the cache and write the bundle file
+#   python tools/daten/analystenhaeuser.py alles                                fetch and build
+# Cache: environment variable TRYFOLIO_CACHE, otherwise <Temp>/tryfolio-cache (not in the repo).
+# Then: python tools/daten/manifest.py bauen --signieren
 #
-# Messung wie Analystenbilanz.kt: Schlusskurs am Urteilstag bis 63, 126 und 252 Handelstage spaeter, Rendite der Aktie geteilt
-# durch die des Vergleichsindex minus 1. Eine Hochstufung trifft, wenn die Aktie besser lief als der Index, eine Abstufung,
-# wenn sie schlechter lief. Gezaehlt werden nur Hoch- und Abstufungen (action up und down) mit mindestens einem
-# verstrichenen Horizont; ein Urteil, dessen Stufe der Richtung widerspricht, zaehlt nicht. Trefferanteil und Vorsprung
-# ueber alle verstrichenen Horizonte gepoolt. Haeuser ab MIN_URTEILE abgeschlossenen Urteilen.
+# Measurement as in Analystenbilanz.kt: closing price on the rating day up to 63, 126 and 252 trading days later, return of the stock divided
+# by that of the benchmark index minus 1. An upgrade is a hit if the stock did better than the index, a downgrade
+# if it did worse. Only upgrades and downgrades (action up and down) with at least one
+# elapsed horizon are counted; a rating whose grade contradicts the direction does not count. Hit rate and outperformance
+# pooled over all elapsed horizons. Firms from MIN_URTEILE completed ratings on.
 #
-# Netz: Chrome-Kennung, hoechstens zwei Abrufe je Sekunde, bei einer Sperre (403, dauerhaft 429, Pruefseite) Abbruch und
-# Weiterrechnen mit dem bis dahin geladenen Teil.
+# Network: Chrome user agent, at most two fetches per second, on a block (403, persistent 429, challenge page) abort and
+# continue computing with the part loaded up to then.
 
 import bisect
 import http.cookiejar
@@ -41,7 +41,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 Q1 = "https://query1.finance.yahoo.com"
 PAUSE = 0.55
 
-# Vergleichsindex je Land wie Aktienkennzahlen.index in der App (nur die Laender der vier Indizes), sonst MSCI World
+# Benchmark index per country as Aktienkennzahlen.index in the app (only the countries of the four indices), otherwise MSCI World
 INDEX_LAND = {"US": "^GSPC", "DE": "^GDAXI", "FR": "^FCHI", "NL": "^AEX", "IT": "FTSEMIB.MI", "ES": "^IBEX", "FI": "^OMXH25"}
 INDEX_NAME = {"^GSPC": "S&P 500", "^GDAXI": "DAX", "^FCHI": "CAC 40", "^AEX": "AEX", "FTSEMIB.MI": "FTSE MIB", "^IBEX": "IBEX 35", "^OMXH25": "OMX Helsinki 25", "URTH": "MSCI World"}
 
@@ -71,7 +71,7 @@ class Yahoo:
         self.fehler429 = 0
 
     def roh(self, url):
-        # ein Abruf, gedrosselt; (Status, Text)
+        # one fetch, throttled; (status, text)
         warte = PAUSE - (time.time() - self.letzter)
         if warte > 0:
             time.sleep(warte)
@@ -136,7 +136,7 @@ class Yahoo:
         url = "%s/v10/finance/quoteSummary/%s?modules=upgradeDowngradeHistory&crumb=%s" % (Q1, urllib.parse.quote(sym), urllib.parse.quote(c))
         t = self.hole(url)
         if t is None:
-            # keine Daten fuer diese Aktie: leer merken
+            # no data for this stock: remember as empty
             erg = []
         else:
             try:
@@ -176,7 +176,7 @@ def index_fuer(a):
     return INDEX_LAND.get(a["c"], "URTH")
 
 
-# Einstufung als Zahl von -2 bis +2 wie Analystenbilanz.stufe; None, wenn unbekannt
+# Grade as a number from -2 to +2 as Analystenbilanz.stufe; None if unknown
 def stufe(e):
     e = e.strip().lower().replace("_", " ").replace("-", " ")
     if not e:
@@ -194,7 +194,7 @@ def stufe(e):
     return None
 
 
-# +1 Hochstufung, -1 Abstufung, None sonst (nur up und down; widerspricht die Stufe der Richtung, zaehlt das Urteil nicht)
+# +1 upgrade, -1 downgrade, None otherwise (only up and down; if the grade contradicts the direction, the rating does not count)
 def richtung(u):
     nach = stufe(u["n"])
     von = stufe(u["v"])
@@ -343,7 +343,7 @@ def holen(yahoo, maximal):
                 if ud and not os.path.exists(yahoo.datei(name + ".chart")):
                     yahoo.kurse(name)
                 elif not ud and not os.path.exists(yahoo.datei(name + ".chart")):
-                    # ohne Urteile keine Kurse noetig, leer merken
+                    # without ratings no prices needed, remember as empty
                     json.dump([], open(yahoo.datei(name + ".chart"), "w"))
             else:
                 yahoo.kurse(name)

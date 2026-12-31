@@ -24,27 +24,27 @@ import androidx.compose.ui.unit.dp
 import app.tryfolio.ui.LocalWischRichtung
 import app.tryfolio.ui.TryfolioTheme
 import app.tryfolio.ui.WischRichtung
-import app.tryfolio.ui.innenPagerBegrenzen
-import app.tryfolio.ui.richtungErkennen
+import app.tryfolio.ui.confineInnerPager
+import app.tryfolio.ui.detectSwipeDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Maerkte, Reiter Trends: aeussere Reiter (Pager), darin eine senkrechte Liste mit der inneren Ansicht der Reddit-Seiten
- * (Pager). Gleicher Aufbau und gleiche Bausteine wie in der App (WischRichtung, innenPagerBegrenzen).
- *  - Die innere Ansicht rastet nach jedem Wischen ganz ein.
- *  - Am Rand geht eine laufende Geste nie an die aeusseren Reiter weiter, erst eine neue Geste.
- *  - Zittern oder eine schraege, eher senkrechte Bewegung verschiebt weder die innere noch die aeussere Seite.
- *  - Jede innere Seite hat ihre eigene Hoehe.
+ * Markets, trends tab: outer tabs (pager), inside them a vertical list with the inner view of the Reddit pages
+ * (pager). Same structure and same building blocks as in the app (WischRichtung, confineInnerPager).
+ *  - The inner view snaps in completely after every swipe.
+ *  - At the edge a running gesture is never passed on to the outer tabs, only a new gesture is.
+ *  - Jitter or a slanted, mostly vertical movement moves neither the inner nor the outer page.
+ *  - Every inner page has its own height.
  */
 class TrendsWischenBildTest : BildTestBasis() {
 
     private lateinit var aussen: PagerState
     private lateinit var innen: PagerState
 
-    private fun zeigen(innenStart: Int = 0) {
+    private fun showIt(innenStart: Int = 0) {
         compose.setContent {
             TryfolioTheme(dark = true) {
                 aussen = rememberPagerState { 3 }
@@ -53,16 +53,16 @@ class TrendsWischenBildTest : BildTestBasis() {
                 CompositionLocalProvider(LocalWischRichtung provides richtung) {
                     HorizontalPager(
                         state = aussen, userScrollEnabled = !richtung.senkrecht,
-                        modifier = Modifier.fillMaxSize().testTag("aussen").richtungErkennen(richtung),
+                        modifier = Modifier.fillMaxSize().testTag("aussen").detectSwipeDirection(richtung),
                     ) { seite ->
                         if (seite == 0) {
                             LazyColumn(Modifier.fillMaxSize()) {
                                 item(key = "innen") {
                                     HorizontalPager(
                                         state = innen, verticalAlignment = Alignment.Top, userScrollEnabled = !richtung.senkrecht,
-                                        modifier = Modifier.fillMaxWidth().innenPagerBegrenzen().testTag("innen"),
+                                        modifier = Modifier.fillMaxWidth().confineInnerPager().testTag("innen"),
                                     ) { q ->
-                                        // Seite 0: drei niedrige Zeilen, Seite 1: sechs hohe
+                                        // Page 0: three short rows, page 1: six tall ones
                                         Column(Modifier.fillMaxWidth()) {
                                             repeat(if (q == 0) 3 else 6) { Box(Modifier.fillMaxWidth().height(if (q == 0) 40.dp else 60.dp)) }
                                         }
@@ -75,10 +75,10 @@ class TrendsWischenBildTest : BildTestBasis() {
                 }
             }
         }
-        warten()
+        waitTimeFor()
     }
 
-    private fun warten() {
+    private fun waitTimeFor() {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()
@@ -86,34 +86,34 @@ class TrendsWischenBildTest : BildTestBasis() {
 
     private fun dp(wert: Float): Float = wert * compose.density.density
 
-    // Ruhige Geste: der Finger bewegt sich in zehn Schritten, steht still und hebt dann ab (Tempo null beim Loslassen)
-    private fun TouchInjectionScope.ziehen(von: Offset, dx: Float, dy: Float) {
+    // Calm gesture: the finger moves in ten steps, stays still and then lifts (velocity zero on release)
+    private fun TouchInjectionScope.dragTarget(von: Offset, dx: Float, dy: Float) {
         down(von)
         repeat(10) { moveBy(Offset(dx / 10f, dy / 10f), delayMillis = 16) }
         advanceEventTime(400)
         up()
     }
 
-    private fun waagerecht(dx: Float) = compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
-        ziehen(Offset(width * 0.5f, height * 0.5f), dx = dx, dy = 0f)
+    private fun swipeHorizontally(dx: Float) = compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
+        dragTarget(Offset(width * 0.5f, height * 0.5f), dx = dx, dy = 0f)
     }
 
-    private fun innenHoeheDp(): Float = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.bottom.value - it.top.value }
+    private fun innerHeightDp(): Float = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.bottom.value - it.top.value }
 
     @Test
-    fun innereAnsichtRastetGanzEin() {
-        zeigen()
+    fun innerViewSnapsFully() {
+        showIt()
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        // Kurzer Zug: zurueck auf Seite 0, ganz eingerastet
-        waagerecht(-dp(breite * 0.15f))
-        warten()
+        // Short drag: back to page 0, fully snapped in
+        swipeHorizontally(-dp(breite * 0.15f))
+        waitTimeFor()
         assertEquals(0, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertFalse(innen.isScrollInProgress)
         assertEquals(0, aussen.currentPage)
-        // Langer Zug: weiter auf Seite 1, ganz eingerastet
-        waagerecht(-dp(breite * 0.6f))
-        warten()
+        // Long drag: on to page 1, fully snapped in
+        swipeHorizontally(-dp(breite * 0.6f))
+        waitTimeFor()
         assertEquals(1, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals(1, innen.settledPage)
@@ -122,79 +122,79 @@ class TrendsWischenBildTest : BildTestBasis() {
     }
 
     @Test
-    fun jedeSeiteHatIhreEigeneHoehe() {
-        zeigen()
-        assertEquals(120f, innenHoeheDp(), 1f)
+    fun eachPageHasOwnHeight() {
+        showIt()
+        assertEquals(120f, innerHeightDp(), 1f)
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        waagerecht(-dp(breite * 0.6f))
-        warten()
+        swipeHorizontally(-dp(breite * 0.6f))
+        waitTimeFor()
         assertEquals(1, innen.currentPage)
-        assertEquals(360f, innenHoeheDp(), 1f)
-        waagerecht(dp(breite * 0.6f))
-        warten()
+        assertEquals(360f, innerHeightDp(), 1f)
+        swipeHorizontally(dp(breite * 0.6f))
+        waitTimeFor()
         assertEquals(0, innen.currentPage)
-        assertEquals(120f, innenHoeheDp(), 1f)
+        assertEquals(120f, innerHeightDp(), 1f)
     }
 
     @Test
-    fun amRandGehtEineLaufendeGesteNichtAnDieAeusserenReiterWeiter() {
-        zeigen()
+    fun runningGestureAtEdgeStaysOffOuterTabs() {
+        showIt()
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        // Eine Geste, die weit ueber die letzte innere Seite hinausgeht
-        waagerecht(-dp(breite * 1.6f))
-        warten()
+        // A gesture that goes far beyond the last inner page
+        swipeHorizontally(-dp(breite * 1.6f))
+        waitTimeFor()
         assertEquals(1, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals("aeussere Reiter bleiben", 0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Eine neue Geste am Rand blaettert die aeusseren Reiter
-        waagerecht(-dp(breite * 0.6f))
-        warten()
+        // A new gesture at the edge pages the outer tabs
+        swipeHorizontally(-dp(breite * 0.6f))
+        waitTimeFor()
         assertEquals(1, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
         assertEquals(1, innen.currentPage)
     }
 
     @Test
-    fun amErstenRandBlaettertEineNeueGesteDieAeusserenReiter() {
-        zeigen(innenStart = 0)
-        // Nach rechts am ersten inneren Rand: es gibt links keinen aeusseren Reiter, nichts bewegt sich
+    fun newGestureAtFirstEdgePagesOuterTabs() {
+        showIt(innenStart = 0)
+        // To the right at the first inner edge: there is no outer tab on the left, nothing moves
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        waagerecht(dp(breite * 0.6f))
-        warten()
+        swipeHorizontally(dp(breite * 0.6f))
+        waitTimeFor()
         assertEquals(0, innen.currentPage)
         assertEquals(0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
     }
 
     @Test
-    fun zitternBeimSenkrechtenScrollenVerschiebtNichts() {
-        zeigen()
-        // Eher senkrecht (etwa 73 Grad), dazu seitliches Zittern: 60 Pixel nach links, 200 nach oben
+    fun jitterDuringVerticalScrollMovesNothing() {
+        showIt()
+        // Mostly vertical (about 73 degrees), plus sideways jitter: 60 pixels to the left, 200 up
         compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
-            ziehen(Offset(width * 0.5f, height * 0.5f), dx = -60f, dy = -200f)
+            dragTarget(Offset(width * 0.5f, height * 0.5f), dx = -60f, dy = -200f)
         }
-        warten()
+        waitTimeFor()
         assertEquals(0, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals(0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Hin und her zittern bei senkrechtem Zug
+        // Jittering back and forth during a vertical drag
         compose.onNodeWithTag("innen", useUnmergedTree = true).performTouchInput {
             down(Offset(width * 0.5f, height * 0.5f))
             repeat(12) { i -> moveBy(Offset(if (i % 2 == 0) -30f else 30f, -20f), delayMillis = 16) }
             advanceEventTime(300)
             up()
         }
-        warten()
+        waitTimeFor()
         assertEquals(0, innen.currentPage)
         assertEquals(0f, innen.currentPageOffsetFraction, 0.001f)
         assertEquals(0, aussen.currentPage)
         assertEquals(0f, aussen.currentPageOffsetFraction, 0.001f)
-        // Danach geht Waagerechtes wieder
+        // Afterwards horizontal movement works again
         val breite = compose.onNodeWithTag("innen", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
-        waagerecht(-dp(breite * 0.6f))
-        warten()
+        swipeHorizontally(-dp(breite * 0.6f))
+        waitTimeFor()
         assertTrue(innen.currentPage == 1)
     }
 }

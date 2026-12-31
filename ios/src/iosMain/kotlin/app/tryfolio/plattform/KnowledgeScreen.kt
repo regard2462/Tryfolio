@@ -15,7 +15,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.S
 import app.tryfolio.ios.Dateien
-import app.tryfolio.ios.alsNSData
+import app.tryfolio.ios.toNSData
 import app.tryfolio.ui.LocalSignal
 import app.tryfolio.ui.ScreenHeader
 import kotlinx.cinterop.ObjCSignatureOverride
@@ -39,16 +39,16 @@ import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.darwin.NSObject
 
-// Finanzwissen auf iOS: Die Lern-Bibliothek (assets/finanzwissen) laeuft in einer WKWebView. Die Dateien kommen ueber
-// ein eigenes Schema (tryfolio-assets) aus dem App-Paket, wie auf Android ueber den WebViewAssetLoader; so laden auch
-// die Datenabrufe der Seite (fetch). Quellenlinks oeffnen in Safari. Schliessen ueber den Pfeil oben oder Tryfolio.close().
+// Financial knowledge on iOS: the learning library (assets/finanzwissen) runs in a WKWebView. The files come via
+// a custom scheme (tryfolio-assets) from the app bundle, as on Android via the WebViewAssetLoader; this way the
+// page's data requests (fetch) load too. Source links open in Safari. Close via the arrow at the top or Tryfolio.close().
 @Composable
 fun KnowledgeScreen(onBack: () -> Unit) {
     val dark = LocalSignal.current.dark
     val sepia = LocalSignal.current.sepia
     val back by rememberUpdatedState(onBack)
     val theme = if (dark) "dunkel" else if (sepia) "sepia" else "hell"
-    val ansicht = remember { Finanzwissen.ansicht(theme) { back() } }
+    val ansicht = remember { Finanzwissen.viewFor(theme) { back() } }
 
     LaunchedEffect(theme) {
         ansicht.web.backgroundColor = if (dark) UIColor.blackColor else if (sepia) UIColor(red = 0.957, green = 0.925, blue = 0.847, alpha = 1.0) else UIColor.whiteColor
@@ -57,14 +57,14 @@ fun KnowledgeScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         ScreenHeader(S.knowledge, null, onBack = {
-            // Zuerst eine Ebene in der Seite zurueck, auf der Startseite schliessen
+            // First go back one level within the page, on the start page close
             ansicht.web.evaluateJavaScript("(window.appBack&&window.appBack())?'1':'0'") { v, _ ->
                 if (v?.toString() != "1") back()
             }
         })
         UIKitView(factory = { ansicht.web }, modifier = Modifier.fillMaxWidth().weight(1f))
     }
-    ZurueckTaste { back() }
+    BackButtonHandler { back() }
 }
 
 internal object Finanzwissen {
@@ -77,7 +77,7 @@ internal object Finanzwissen {
         "png" to "image/png", "jpg" to "image/jpeg", "woff2" to "font/woff2", "woff" to "font/woff", "ico" to "image/x-icon", "txt" to "text/plain",
     )
 
-    // Liefert Dateien aus dem Ordner assets im App-Paket.
+    // Delivers files from the folder assets in the app bundle.
     private class Lieferant : NSObject(), WKURLSchemeHandlerProtocol {
         @ObjCSignatureOverride
         override fun webView(webView: WKWebView, startURLSchemeTask: WKURLSchemeTaskProtocol) {
@@ -85,10 +85,10 @@ internal object Finanzwissen {
             val pfad = url?.path.orEmpty().removePrefix("/")
             val wurzel = NSBundle.mainBundle.resourcePath
             val bytes = if (url == null || wurzel == null || pfad.contains("..")) null
-                // Steuerwerte aus dem Datenbuendel (geprueft vom Geraet, sonst eingebaut)
-                else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.fuerWebansicht()
-                else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.fuerWebansicht()
-                else Dateien.lesen("$wurzel/assets/$pfad")
+                // Tax values from the data bundle (checked by the device, otherwise built in)
+                else if (pfad == app.tryfolio.engine.Steuerwerte.WEB_PFAD) app.tryfolio.engine.Steuerwerte.bytesForWebView()
+                else if (pfad == app.tryfolio.engine.Lernbeispiele.WEB_PFAD) app.tryfolio.engine.Lernbeispiele.bytesForWebView()
+                else Dateien.readFrom("$wurzel/assets/$pfad")
             val typ = typen[pfad.substringAfterLast('.', "").lowercase()] ?: "application/octet-stream"
             val antwort = NSHTTPURLResponse(
                 uRL = url ?: NSURL.URLWithString("$SCHEMA://app/")!!,
@@ -97,7 +97,7 @@ internal object Finanzwissen {
                 headerFields = mapOf<Any?, Any?>("Content-Type" to typ, "Cache-Control" to "no-cache"),
             )
             startURLSchemeTask.didReceiveResponse(antwort!!)
-            if (bytes != null) startURLSchemeTask.didReceiveData(bytes.alsNSData())
+            if (bytes != null) startURLSchemeTask.didReceiveData(bytes.toNSData())
             startURLSchemeTask.didFinish()
         }
 
@@ -105,14 +105,14 @@ internal object Finanzwissen {
         override fun webView(webView: WKWebView, stopURLSchemeTask: WKURLSchemeTaskProtocol) {}
     }
 
-    // Nimmt Tryfolio.close() und Tryfolio.zustand(...) der Seite entgegen.
+    // Receives Tryfolio.close() and Tryfolio.zustand(...) of the page.
     private class Bruecke(private val schliessen: () -> Unit) : NSObject(), WKScriptMessageHandlerProtocol {
         override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {
             if (didReceiveScriptMessage.body?.toString() == "close") schliessen()
         }
     }
 
-    // Seiten der Bibliothek bleiben in der Ansicht, Links nach draussen gehen an Safari.
+    // Pages of the library stay in the view, links to the outside go to Safari.
     private class Wegweiser : NSObject(), WKNavigationDelegateProtocol {
         override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
             val u = decidePolicyForNavigationAction.request.URL
@@ -121,12 +121,12 @@ internal object Finanzwissen {
                 decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
                 return
             }
-            if (schema == "https" || schema == "http") u?.absoluteString?.let { Browser.oeffnen(it) }
+            if (schema == "https" || schema == "http") u?.absoluteString?.let { Browser.openResource(it) }
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
         }
     }
 
-    fun ansicht(theme: String, schliessen: () -> Unit): Ansicht {
+    fun viewFor(theme: String, schliessen: () -> Unit): Ansicht {
         val lieferant = Lieferant()
         val bruecke = Bruecke(schliessen)
         val wegweiser = Wegweiser()
@@ -144,7 +144,7 @@ internal object Finanzwissen {
         val web = WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = konfiguration)
         web.navigationDelegate = wegweiser
         web.opaque = false
-        val region = app.tryfolio.engine.Regionen.wissenParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
+        val region = app.tryfolio.engine.Regionen.knowledgeParameter(app.tryfolio.ui.Fmt.anzeigeWaehrung)
         NSURL.URLWithString("$SCHEMA://app/finanzwissen/index.html?theme=$theme&lang=${I18n.lang.code}&$region")?.let {
             web.loadRequest(NSURLRequest.requestWithURL(it))
         }

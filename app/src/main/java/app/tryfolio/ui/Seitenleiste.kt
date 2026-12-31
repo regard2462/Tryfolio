@@ -2,6 +2,6 @@ package app.tryfolio.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 
-// Wahr, solange der Desktop die feste Seitenleiste zeigt (Breitbild). Dann entfallen Bedienelemente der Seiten, die schon in der
-// Seitenleiste stehen (zum Beispiel der Depot-Wechsler der Startseite).
+// True while the desktop shows the fixed sidebar (wide screen). Then page controls already in the
+// sidebar are omitted (for example the portfolio switcher of the home page).
 val LocalSeitenleiste = staticCompositionLocalOf { false }

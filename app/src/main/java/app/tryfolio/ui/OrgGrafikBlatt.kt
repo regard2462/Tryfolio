@@ -49,29 +49,29 @@ import app.tryfolio.i18n.S
 import kotlin.math.max
 import kotlin.math.min
 
-// Vollbild-Blatt mit dem Organigramm als Grafik (0.80), geoeffnet ueber das Symbol im Kopf des Organigramms. Gleiche Gesten wie
-// das Netz: Verschieben, Zoom mit zwei Fingern, Doppeltipp wechselt zwischen ganzer Zeichnung und lesbarer Groesse. Ein Tipp auf
-// einen Kasten oder eine Zeile darin tut dasselbe wie in der Liste (onZiel, Infoblatt hier selbst); Gruppen und Listen klappen in der Grafik selbst auf.
-// SVG-Export in der Kopfzeile.
+// Full-screen sheet with the org chart as a graphic (0.80), opened via the icon in the header of the org chart. Same gestures as
+// the network: pan, pinch zoom, double tap toggles between the whole drawing and readable size. A tap on
+// a box or a row in it does the same as in the list (onZiel, info sheet here itself); groups and lists expand within the graphic.
+// SVG export in the header.
 
 private const val LESBAR = 0.8f
 
-// modell: baut das Modell aus den Schluesseln der aufgeklappten Gruppen. schluessel: aendert sich mit den Daten, dann baut das
-// Blatt neu. dateiBasis: Teil des Dateinamens beim Export.
+// modell: builds the model from the keys of the expanded groups. schluessel: changes with the data, then the
+// sheet rebuilds. dateiBasis: part of the file name on export.
 @Composable
-internal fun OrgGrafikBlatt(
+internal fun OrgChartSheet(
     state: AppState, titel: String, dateiBasis: String, schluessel: Any?, modell: (Set<String>) -> OrgGrafik.Modell,
     onZiel: (OrgGrafik.Ziel) -> Unit, onZu: () -> Unit, rahmen: ((OrgGrafik.Modell) -> OrgRahmenAngaben)? = null,
 ) {
     Dialog(onDismissRequest = onZu, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            OrgGrafikInhalt(state, titel, dateiBasis, schluessel, modell, onZiel, onZu, rahmen)
+            OrgChartContent(state, titel, dateiBasis, schluessel, modell, onZiel, onZu, rahmen)
         }
     }
 }
 
 @Composable
-private fun OrgGrafikInhalt(
+private fun OrgChartContent(
     state: AppState, titel: String, dateiBasis: String, schluessel: Any?, modell: (Set<String>) -> OrgGrafik.Modell,
     onZiel: (OrgGrafik.Ziel) -> Unit, onZu: () -> Unit, rahmen: ((OrgGrafik.Modell) -> OrgRahmenAngaben)?,
 ) {
@@ -86,26 +86,26 @@ private fun OrgGrafikInhalt(
     val schrift = remember(messer, dichte, typo) {
         OrgSchrift(messer, typo.labelLarge, typo.titleSmall, typo.labelSmall, typo.labelMedium, typo.labelSmall, dichte)
     }
-    // Gleiche Farben bleiben dasselbe Objekt, damit Verschieben und Zoomen die Formen nicht neu bauen
-    val farben = netzFarben().let { c -> remember(c.text, c.flaeche, c.rand, c.grau, c.gutA, c.gutB, c.gutC, c.start, c.knoten, c.aufStart, c.ring) { c } }
-    val inhalt = remember(m, schrift) { m.knoten.distinctBy { it.id }.associate { it.id to messeOrgKasten(schrift, it) } }
+    // Same colors remain the same object so that panning and zooming do not rebuild the shapes
+    val farben = networkColors().let { c -> remember(c.text, c.flaeche, c.rand, c.grau, c.gutA, c.gutB, c.gutC, c.start, c.knoten, c.aufStart, c.ring) { c } }
+    val inhalt = remember(m, schrift) { m.knoten.distinctBy { it.id }.associate { it.id to measureOrgBox(schrift, it) } }
     val labels = remember(m, schrift) {
-        m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to messeOrgLabel(schrift, it.value.text.orEmpty()) }
+        m.kanten.withIndex().filter { !it.value.text.isNullOrBlank() }.associate { it.index to measureOrgLabel(schrift, it.value.text.orEmpty()) }
     }
     val an = remember(m, inhalt, labels) {
-        OrgGrafik.anordnen(
+        OrgGrafik.arrange(
             m, inhalt.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) }, labels.mapValues { OrgGrafik.Groesse(it.value.b, it.value.h) },
-            OrgGrafik.Mass.fuer(dichte),
+            OrgGrafik.Mass.forItem(dichte),
         )
     }
-    val formen = remember(m, an, inhalt, labels, farben) { orgFormen(m, an, inhalt, labels, farben, dichte) }
+    val formen = remember(m, an, inhalt, labels, farben) { orgShapes(m, an, inhalt, labels, farben, dichte) }
 
     var skala by remember { mutableStateOf(1f) }
     var versatz by remember { mutableStateOf(Offset.Zero) }
     var flaeche by remember { mutableStateOf(IntSize.Zero) }
     var eingepasst by remember { mutableStateOf(false) }
 
-    // Erste Anordnung: gesamte Grafik vollstaendig einpassen, ohne links oder rechts abzuschneiden; Doppeltipp zoomt auf lesbare Groesse
+    // First layout: fit the whole graphic completely, without cutting off left or right; double tap zooms to readable size
     LaunchedEffect(an, flaeche) {
         if (eingepasst || flaeche.width == 0 || an.kaesten.isEmpty()) return@LaunchedEffect
         val rand = 24f * dichte
@@ -128,7 +128,7 @@ private fun OrgGrafikInhalt(
     val formenJetzt = rememberUpdatedState(formen)
     val farbenJetzt = rememberUpdatedState(farben)
 
-    fun doppeltipp(p: Offset) {
+    fun handleDoubleTap(p: Offset) {
         val a = anJetzt.value
         val fl = flaecheJetzt.value
         if (a.kaesten.isEmpty() || fl.width == 0) return
@@ -145,25 +145,25 @@ private fun OrgGrafikInhalt(
         }
     }
 
-    // Infoblatt (Wikipedia und Verweise) zu einem Kasten ohne eigenes Blatt: gleicher Weg wie in der Liste
+    // Info sheet (Wikipedia and links) for a box without its own sheet: same path as in the list
     var info by remember { mutableStateOf<OrgGrafik.Ziel.Info?>(null) }
-    info?.let { z -> OrgInfoBlatt(state, z) { info = null } }
+    info?.let { z -> OrgInfoSheet(state, z) { info = null } }
 
-    fun tippe(z: OrgGrafik.Ziel) {
+    fun tapText(z: OrgGrafik.Ziel) {
         if (z is OrgGrafik.Ziel.Umschalten) offen = if (z.schluessel in offen) offen - z.schluessel else offen + z.schluessel
         else if (z is OrgGrafik.Ziel.Info) info = z
         else onZiel(z)
     }
 
-    // Export: Dateiname, solange die Ablage (Herunterladen, danach Teilen) offen ist; die Grafik dahinter ist die Vorschau
+    // Export: file name while the file dialog (download, then share) is open; the graphic behind it is the preview
     var svgAblage by remember { mutableStateOf<String?>(null) }
     val rahmenJetzt = rememberUpdatedState(rahmen)
     svgAblage?.let { n ->
-        GrafikAblage({
-            // Der Export ist hell wie die anderen Bilder, die Zeichnung am Bildschirm folgt dem Thema der App
-            val hell = helleExportFarben()
-            val r = rahmenJetzt.value?.let { orgRahmen(it(mJetzt.value), mJetzt.value, hell, sprache == app.tryfolio.data.Lang.DE) }
-            val hf = orgFormen(mJetzt.value, anJetzt.value, inhaltJetzt.value, labelsJetzt.value, hell, dichte)
+        GraphicStorage({
+            // The export is light like the other images, the on-screen drawing follows the app theme
+            val hell = lightExportColors()
+            val r = rahmenJetzt.value?.let { orgFrame(it(mJetzt.value), mJetzt.value, hell, sprache == app.tryfolio.data.Lang.DE) }
+            val hf = orgShapes(mJetzt.value, anJetzt.value, inhaltJetzt.value, labelsJetzt.value, hell, dichte)
             orgSvg(hf, anJetzt.value, hell, dichte, r).encodeToByteArray()
         }, n, "image/svg+xml") { svgAblage = null }
     }
@@ -172,7 +172,7 @@ private fun OrgGrafikInhalt(
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onZu) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S.back) }
             Text(titel, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-            IconButton(enabled = an.kaesten.isNotEmpty(), onClick = { svgAblage = svgDateiname("tryfolio-organigramm", dateiBasis, NetzAnzeige.heute(), "organigramm") }) {
+            IconButton(enabled = an.kaesten.isNotEmpty(), onClick = { svgAblage = svgFileName("tryfolio-organigramm", dateiBasis, NetzAnzeige.heute(), "organigramm") }) {
                 Icon(Icons.Outlined.FileDownload, OrgGrafikTexte.t("export"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
@@ -183,13 +183,13 @@ private fun OrgGrafikInhalt(
                         detectTapGestures(
                             onTap = { p ->
                                 val w = (p - versatzJetzt.value) / skalaJetzt.value
-                                orgZielAn(mJetzt.value, anJetzt.value, inhaltJetzt.value, w.x, w.y)?.let { tippe(it) }
+                                orgTargetAt(mJetzt.value, anJetzt.value, inhaltJetzt.value, w.x, w.y)?.let { tapText(it) }
                             },
-                            onDoubleTap = { p -> doppeltipp(p) },
+                            onDoubleTap = { p -> handleDoubleTap(p) },
                         )
                     }
                     .pointerInput(Unit) {
-                        // Mausrad (Windows, Linux): zur Mausposition hin zoomen, nach unten heraus
+                        // Mouse wheel (Windows, Linux): zoom in toward the mouse position, downward zooms out
                         awaitPointerEventScope {
                             while (true) {
                                 val ev = awaitPointerEvent()
@@ -218,7 +218,7 @@ private fun OrgGrafikInhalt(
                 withTransform({
                     translate(versatz.x, versatz.y)
                     scale(skala, skala, pivot = Offset.Zero)
-                }) { zeichneOrg(formen) }
+                }) { drawOrg(formen) }
             }
         }
     }

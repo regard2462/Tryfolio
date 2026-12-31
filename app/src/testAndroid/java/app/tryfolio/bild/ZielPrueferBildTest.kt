@@ -22,14 +22,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Prueft den Pruefer der Tippziele selbst: Ein echtes zu kleines Ziel (30 dp) wird gemeldet, ein Element, das nur am Rand einer
- * scrollbaren Leiste angeschnitten ist (voll 80 x 48 dp, sichtbar 20 dp), nicht.
+ * Checks the checker of tap targets itself: a genuinely too small target (30 dp) is reported, an element that is only cut off at the edge
+ * of a scrollable bar (full 80 x 48 dp, visible 20 dp) is not.
  */
 class ZielPrueferBildTest : BildTestBasis() {
 
     @Test
-    fun kleinesZielWirdGemeldetAngeschnittenesNicht() {
-        pruefen(
+    fun smallTargetReportedClippedOneNot() {
+        verify(
             varianten = listOf(Variante(Lang.DE, false, 1.0f)),
             inhalt = {
                 Column {
@@ -41,8 +41,8 @@ class ZielPrueferBildTest : BildTestBasis() {
                 }
             },
             pruefung = {
-                val e = pruefEingabe()
-                val befunde = BarrierefreiPruefer.zielGroessen(e, "ziel", "de")
+                val e = accessibilityInput()
+                val befunde = BarrierefreiPruefer.touchTargetSizes(e, "ziel", "de")
                 assertEquals(befunde.toString(), 1, befunde.size)
                 assertTrue(befunde.toString(), befunde[0].contains("klein") && befunde[0].contains("30 x 30"))
             },

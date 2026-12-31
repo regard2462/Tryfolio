@@ -6,20 +6,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 
-// Dieselbe Aktie an verschiedenen Boersenplaetzen, damit alle Notierungen das Logo der Firma zeigen.
-// Notierungen gelten als dieselbe Aktie, wenn ihre Namen ohne Rechtsform, Gattung und Satzzeichen gleich sind
-// (Abkuerzungen wie „Res.“ zaehlen als gleich, zusaetzliche Woerter nicht) und ihre Euro-Kurse hoechstens
-// ABWEICHUNG auseinanderliegen. Der Kurs trennt gleichnamige Firmen wie Castellum Inc. und Castellum AB.
-// Die deutschen Zweitnotizen prueft MarketRepository selbst am Kurs.
+// The same stock on different exchanges, so that all listings show the company's logo.
+// Listings count as the same stock if their names without legal form, share class and punctuation are equal
+// (abbreviations such as „Res.“ count as equal, additional words do not) and their euro prices differ by at most
+// ABWEICHUNG. The price separates companies with the same name such as Castellum Inc. and Castellum AB.
+// MarketRepository itself checks the German secondary listings by price.
 object Gleichwerte {
 
-    // Hoechste Abweichung der Euro-Kurse zweier Notierungen derselben Aktie.
+    // Maximum deviation of the euro prices of two listings of the same stock.
     const val ABWEICHUNG = 0.15
 
-    // Bei Pennystocks reicht eine kleine absolute Abweichung (Kursschritte an kleinen Plaetzen).
+    // For penny stocks a small absolute deviation is enough (price steps on small venues).
     private const val CENT = 0.005
 
-    // Mehr Notierungen merkt die App je Firma nicht.
+    // The app does not remember more listings per company.
     private const val HOECHSTENS = 16
 
     private val ZUSATZ = setOf(
@@ -30,17 +30,17 @@ object Gleichwerte {
         "rc", "new", "sp", "spons", "unsp", "unsponsored", "rep", "repr", "ser", "series", "ord", "shs",
     )
 
-    // Woerter des Namens ohne Rechtsform, Gattung, Nennwert, Satzzeichen und Gross- und Kleinschreibung; vorher
-    // mit Firmenname.bereinigt gesaeubert.
-    fun stamm(name: String): List<String> =
-        Firmenname.bereinigt(name).lowercase().replace("&", " and ").replace(Regex("\\(.*?\\)"), " ").map { if (it.istWortzeichen()) it else ' ' }.joinToString("").trim()
+    // Words of the name without legal form, share class, par value, punctuation and upper and lower case; cleaned beforehand
+    // with Firmenname.bereinigt.
+    fun stemOf(name: String): List<String> =
+        Firmenname.cleaned(name).lowercase().replace("&", " and ").replace(Regex("\\(.*?\\)"), " ").map { if (it.isWordCharacter()) it else ' ' }.joinToString("").trim()
             .split(' ').filter { it.length >= 2 && it !in ZUSATZ && it.any { c -> c.isLetter() } }
 
-    // Gleiche Firma nach dem Namen: gleich viele Woerter, das erste gleich, die uebrigen gleich oder abgekuerzt.
-    fun namenGleich(a: String, b: String): Boolean {
-        if (incSperre(a, b)) return false
-        val x = stamm(a)
-        val y = stamm(b)
+    // Same company by name: equally many words, the first equal, the others equal or abbreviated.
+    fun namesMatch(a: String, b: String): Boolean {
+        if (incConflict(a, b)) return false
+        val x = stemOf(a)
+        val y = stemOf(b)
         if (x.isEmpty() || x.size != y.size || x.sumOf { it.length } < 4) return false
         if (x[0] != y[0]) return false
         return x.indices.all { i ->
@@ -50,43 +50,43 @@ object Gleichwerte {
         }
     }
 
-    // Endet genau einer der Namen auf Inc. (fast immer eine US-Firma) und haben beide Namen ohne Rechtsform
-    // verschieden viele Woerter, gilt der Namensvergleich nicht ("Orion Group Holdings, Inc." ist nicht Orion Oyj).
-    internal fun incSperre(a: String, b: String): Boolean {
-        val ia = Firmenname.endetAufInc(a)
-        if (ia == Firmenname.endetAufInc(b)) return false
-        // [0.86] Auch bei gleich vielen Woertern: Inc. gegen eine Rechtsform anderer Laender (AB, ASA, Oyj, AG ...) sind verschiedene Firmen
-        return Firmenname.worte(a).size != Firmenname.worte(b).size || AUSLAENDISCHE_FORM.containsMatchIn(if (ia) b else a)
+    // If exactly one of the names ends in Inc. (almost always a US company) and the two names without legal form have
+    // a different number of words, the name comparison does not apply ("Orion Group Holdings, Inc." is not Orion Oyj).
+    internal fun incConflict(a: String, b: String): Boolean {
+        val ia = Firmenname.endsWithInc(a)
+        if (ia == Firmenname.endsWithInc(b)) return false
+        // [0.86] Also with equally many words: Inc. versus a legal form of other countries (AB, ASA, Oyj, AG ...) are different companies
+        return Firmenname.wordTokens(a).size != Firmenname.wordTokens(b).size || AUSLAENDISCHE_FORM.containsMatchIn(if (ia) b else a)
     }
 
     private val AUSLAENDISCHE_FORM = Regex("(?i)[,\\s](ab|asa|a/s|oyj|plc|ag|n\\.?v\\.?|s\\.?p\\.?a\\.?|gmbh|kgaa)\\.?(?:\\s*\\(publ\\))?\\s*$")
 
-    fun kursGleich(a: Double, b: Double): Boolean =
+    fun isSamePrice(a: Double, b: Double): Boolean =
         a > 0 && b > 0 && (abs(a / b - 1) <= ABWEICHUNG || abs(a - b) <= CENT)
 
-    // Gruppen gleicher Aktien unter treffer (Kuerzel und Name). euro: Kurs eines Kuerzels in Euro, null wenn
-    // unbekannt; Notierungen ohne Kurs kommen in keine Gruppe. Je Gruppe mindestens zwei Kuerzel.
-    fun gruppen(treffer: List<Pair<String, String>>, euro: (String) -> Double?): List<Set<String>> {
+    // Groups of identical stocks among treffer (ticker and name). euro: price of a ticker in euros, null if
+    // unknown; listings without a price go into no group. At least two tickers per group.
+    fun groupsOf(treffer: List<Pair<String, String>>, euro: (String) -> Double?): List<Set<String>> {
         val l = treffer.distinctBy { it.first }
             .mapNotNull { (k, n) -> euro(k)?.takeIf { it.isFinite() && it > 0 }?.let { Triple(k, n, it) } }
         val wurzel = IntArray(l.size) { it }
-        fun finde(i: Int): Int { var r = i; while (wurzel[r] != r) r = wurzel[r]; return r }
+        fun findMatch(i: Int): Int { var r = i; while (wurzel[r] != r) r = wurzel[r]; return r }
         for (i in l.indices) for (j in i + 1 until l.size) {
-            if (namenGleich(l[i].second, l[j].second) && kursGleich(l[i].third, l[j].third)) wurzel[finde(j)] = finde(i)
+            if (namesMatch(l[i].second, l[j].second) && isSamePrice(l[i].third, l[j].third)) wurzel[findMatch(j)] = findMatch(i)
         }
-        return l.indices.groupBy { finde(it) }.values.filter { it.size >= 2 }.map { g -> g.map { l[it].first }.toSet() }
+        return l.indices.groupBy { findMatch(it) }.values.filter { it.size >= 2 }.map { g -> g.map { l[it].first }.toSet() }
     }
 
     private val stand = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
-    // Kuerzel -> alle bekannten Notierungen derselben Aktie (mit sich selbst).
+    // Ticker -> all known listings of the same stock (including itself).
     val familien: StateFlow<Map<String, Set<String>>> = stand.asStateFlow()
 
-    // Ablage fuer neu gefundene Gruppen (die Oberflaeche speichert sie auf dem Geraet).
+    // Storage for newly found groups (the UI stores them on the device).
     @Volatile var ablage: ((Set<String>) -> Unit)? = null
 
-    // Notierungen gruppe als dieselbe Aktie merken; merken = auf dem Geraet ablegen.
-    fun verbinden(gruppe: Set<String>, merken: Boolean = true) {
+    // Remember the listings gruppe as the same stock; merken = store on the device.
+    fun connectStream(gruppe: Set<String>, merken: Boolean = true) {
         if (gruppe.size < 2) return
         var neu: Set<String>? = null
         stand.update { m ->
@@ -98,6 +98,6 @@ object Gleichwerte {
         if (merken) neu?.let { n -> ablage?.invoke(n) }
     }
 
-    // Fuer Tests.
-    internal fun leeren() { stand.value = emptyMap() }
+    // For tests.
+    internal fun clearAll() { stand.value = emptyMap() }
 }

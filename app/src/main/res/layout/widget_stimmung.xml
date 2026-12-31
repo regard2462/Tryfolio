@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget „Stimmung“ (seit 5.4, siehe Widgets.kt) -->
+<!-- Widget „Stimmung“ (since 5.4, see Widgets.kt) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_wurzel"
     android:layout_width="match_parent"

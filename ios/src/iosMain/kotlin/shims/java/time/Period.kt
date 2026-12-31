@@ -1,6 +1,6 @@
 package java.time
 
-/** Ersatz fuer java.time.Period (Jahre, Monate, Tage), between() rechnet wie LocalDate.until im JDK. */
+/** Substitute for java.time.Period (years, months, days), between() computes like LocalDate.until in the JDK. */
 class Period private constructor(val years: Int, val months: Int, val days: Int) {
 
     fun isZero(): Boolean = this === ZERO || (years == 0 && months == 0 && days == 0)

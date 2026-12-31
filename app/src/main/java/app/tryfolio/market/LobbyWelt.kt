@@ -3,11 +3,11 @@ package app.tryfolio.market
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Lobbyarbeit ausserhalb der USA je Aktie (seit 5.9): EU-Transparenzregister, Lobbyregister des Bundestages und
-// Repertoire der HATVP (Frankreich), mitgeliefert aus tools/lobby/welt.py (assets/behoerden/lobby_welt.json).
+// Lobbying outside the USA per stock (since 5.9): EU Transparency Register, lobby register of the Bundestag and
+// Repertoire of the HATVP (France), shipped from tools/lobby/welt.py (assets/behoerden/lobby_welt.json).
 object LobbyWelt {
-    // Register (EU, DE, FR), Name im Register, Aufwand als Spanne in der Waehrung w, Geschaeftsjahr (von/bis),
-    // Vollzeitstellen, gemeldete Taetigkeiten (nur FR), Themen und Link zum Eintrag.
+    // Register (EU, DE, FR), name in the register, expenditure as a range in currency w, fiscal year (von/bis),
+    // full-time positions, reported activities (FR only), topics and link to the entry.
     @Serializable
     data class Eintrag(
         val l: String,
@@ -27,14 +27,14 @@ object LobbyWelt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun lesen(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
+    fun readFrom(text: String): Datei? = runCatching { json.decodeFromString(Datei.serializer(), text) }.getOrNull()?.takeIf { it.format == 1 }
 
-    // Reihenfolge der Anzeige: EU, Deutschland, Frankreich.
+    // Display order: EU, Germany, France.
     val REIHENFOLGE = listOf("EU", "DE", "FR")
 
-    // Spanne zweier formatierter Betraege mit gleicher Einheit kurz: "8,00 Mio. EUR" und "9,00 Mio. EUR" werden
-    // "8,00–9,00 Mio. EUR". Bei verschiedenen Einheiten null.
-    fun spanne(von: String, bis: String): String? {
+    // Range of two formatted amounts with the same unit, short: "8,00 Mio. EUR" and "9,00 Mio. EUR" become
+    // "8,00–9,00 Mio. EUR". With different units null.
+    fun spreadOf(von: String, bis: String): String? {
         val a = von.indexOfFirst { it == ' ' || it == '\u00A0' }
         val b = bis.indexOfFirst { it == ' ' || it == '\u00A0' }
         if (a <= 0 || b <= 0 || von.substring(a) != bis.substring(b)) return null

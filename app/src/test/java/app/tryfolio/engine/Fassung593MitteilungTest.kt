@@ -16,8 +16,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-// Fassung 5.93: Vorgabe der News-Mitteilungen ist „wichtige“. Ein „aus“ ohne eigene Wahl (DEFAULTS_48)
-// gilt einmalig als „wichtige“; nach dem ersten Speichern gilt jede Wahl, auch „aus“.
+// Version 5.93: default of the news notifications is „wichtige“ (important). An „aus“ (off) without own choice (DEFAULTS_48)
+// counts once as „wichtige“; after the first save every choice applies, including „aus“.
 class Fassung593MitteilungTest {
 
     @get:Rule
@@ -26,11 +26,11 @@ class Fassung593MitteilungTest {
     private fun store(name: String): SettingsStore =
         SettingsStore(PreferenceDataStoreFactory.create { File(ordner.root, name) })
 
-    @Test fun frischeInstallationNimmtWichtige() = runBlocking {
+    @Test fun freshInstallTakesImportant() = runBlocking {
         assertEquals(MITTEILUNG_WICHTIGE, store("a.preferences_pb").flow.first().newsMitteilung)
     }
 
-    @Test fun frueherErzwungenesAusGiltAlsWichtige() = runBlocking {
+    @Test fun previouslyForcedOffCountsAsImportant() = runBlocking {
         val ds = PreferenceDataStoreFactory.create { File(ordner.root, "b.preferences_pb") }
         ds.edit {
             it[booleanPreferencesKey("defaults_48")] = true
@@ -39,7 +39,7 @@ class Fassung593MitteilungTest {
         assertEquals(MITTEILUNG_WICHTIGE, SettingsStore(ds).flow.first().newsMitteilung)
     }
 
-    @Test fun gewaehltesAusBleibtAus() = runBlocking {
+    @Test fun chosenOffStaysOff() = runBlocking {
         val ds = PreferenceDataStoreFactory.create { File(ordner.root, "c.preferences_pb") }
         ds.edit {
             it[booleanPreferencesKey("defaults_48")] = true
@@ -49,7 +49,7 @@ class Fassung593MitteilungTest {
         assertEquals(MITTEILUNG_AUS, SettingsStore(ds).flow.first().newsMitteilung)
     }
 
-    @Test fun alleBleibtImmerAlle() = runBlocking {
+    @Test fun allAlwaysStaysAll() = runBlocking {
         val ds = PreferenceDataStoreFactory.create { File(ordner.root, "d.preferences_pb") }
         ds.edit {
             it[booleanPreferencesKey("defaults_48")] = true
@@ -58,7 +58,7 @@ class Fassung593MitteilungTest {
         assertEquals(MITTEILUNG_ALLE, SettingsStore(ds).flow.first().newsMitteilung)
     }
 
-    @Test fun ersteEigeneWahlGiltDanach() = runBlocking {
+    @Test fun firstOwnChoiceAppliesAfterwards() = runBlocking {
         val s = store("e.preferences_pb")
         s.update { it.copy(newsMitteilung = MITTEILUNG_AUS) }
         assertEquals(MITTEILUNG_AUS, s.flow.first().newsMitteilung)

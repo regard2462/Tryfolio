@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-# Zuschuesse und Zahlungen der EU-Kommission je boersennotierter Firma, Ergebnis ist die Datei
+# Grants and payments of the European Commission per listed company, the result is the file
 # app/src/main/assets/firmen/staatsgeld-eu.json.
 #
 #   python tools/daten/staatsgeld_eu.py [ziel.json] [arbeitsordner]
 #
-# Quelle ist das Financial Transparency System der Europaeischen Kommission (ohne Konto, ohne Schluessel): je Jahr eine
-# Excel-Datei mit den Empfaengern von Mitteln aus dem EU-Haushalt, Titel "JJJJ_FTS_dataset_en.xlsx" unter
+# The source is the Financial Transparency System of the European Commission (without account, without key): per year an
+# Excel file with the recipients of funds from the EU budget, title "JJJJ_FTS_dataset_en.xlsx" under
 #   https://ec.europa.eu/budget/financial-transparency-system/download/
-# Verzeichnis der Dateien: https://data.europa.eu/data/datasets/fts (Lizenz CC BY 4.0). Die Rohdateien (je rund 15 MB gepackt)
-# landen im Arbeitsordner (Standard: temporaer) und werden nicht eingecheckt.
+# Directory of the files: https://data.europa.eu/data/datasets/fts (license CC BY 4.0). The raw files (about 15 MB each, packed)
+# end up in the working folder (default: temporary) and are not checked in.
 #
-# Gezaehlt wird der vertraglich zugesagte Betrag je Empfaenger ("Beneficiary's contracted amount (EUR)") nach dem Jahr der
-# Zusage. Es zaehlen nur Foerderarten laut Spalte "Type of contract" (Zuschuesse, Beitragsvereinbarungen, Preise, Finanzierungs-
-# instrumente, Hilfen ohne Rueckzahlung). Beschaffungen der Kommission (Beratung, Veranstaltungen, Gebaeude, IT) fehlen: Sie
-# stehen als Zuschlaege schon in TED.
+# Counted is the contractually committed amount per recipient ("Beneficiary's contracted amount (EUR)") by the year of the
+# commitment. Only types of funding according to the column "Type of contract" count (grants, contribution agreements, prizes, financial
+# instruments, aid without repayment). The Commission's procurements (consulting, events, buildings, IT) are missing: they
+# are already in TED as contract awards.
 #
-# Zuordnung wie bei den Emissionen (emissionen_eu.py, zuordnen): Der Name des Empfaengers muss mit dem Namen der Firma im
-# Katalog der App beginnen und darf danach nur Rechtsformen und Laenderzusaetze tragen. Zuordnung nur bei eindeutigem Treffer.
-# Universitaeten, Institute und Vereine fallen weg, weil sie nicht im Katalog stehen.
+# Assignment as for the emissions (emissionen_eu.py, zuordnen): the recipient's name must begin with the name of the company in the
+# app's catalog and may then only carry legal forms and country suffixes. Assignment only with an unambiguous match.
+# Universities, institutes and associations are dropped because they are not in the catalog.
 #
-# Datei: {format, gebiet: "EU", stand, jahr0, jahre, firmen: [{y: [Kuerzel im Katalog], n: Name, f: [Euro je Jahr ab jahr0],
-#         p: [[Programm, Euro im letzten Jahr], ...]}]}
+# File: {format, gebiet: "EU", stand, jahr0, jahre, firmen: [{y: [ticker in the catalog], n: name, f: [euros per year from jahr0],
+#         p: [[programme, euros in the last year], ...]}]}
 import datetime
 import json
 import os
@@ -36,14 +36,14 @@ from emissionen_eu import KENNUNG, katalog, praefixe, zuordnen, blatt_zeilen
 
 SEITE = "https://ec.europa.eu/budget/financial-transparency-system/download/"
 JAHRE = 5
-# Unter diesem Betrag (Euro) in jedem Jahr fliegt eine Firma aus der Datei
+# Below this amount (euros) in every year a company is dropped from the file
 MINDEST = 100000
 
-# Teile der Spalte "Type of contract", die eine Foerderung kennzeichnen
+# Parts of the column "Type of contract" that mark a grant
 FOERDERUNG = ("grant", "contribution", "non-repayable", "financial instr", "prize", "subsid", "loan", "guarantee", "equity", "donation")
 
-# Laender im Kopfwort der Spalte "Beneficiary country" (Name oder Kuerzel) zu ISO-2, damit kurze Einzelwoerter nur im Land der
-# Firma gelten (siehe zuordnen); unbekannte Laender bleiben leer und zaehlen dann nur fuer lange Namen
+# Countries in the head word of the column "Beneficiary country" (name or code) to ISO-2, so that short single words apply only in the country of the
+# company (see zuordnen); unknown countries remain empty and then count only for long names
 LAENDER = {
     "AT": "AT", "AUSTRIA": "AT", "BE": "BE", "BELGIUM": "BE", "BG": "BG", "BULGARIA": "BG", "CY": "CY", "CYPRUS": "CY",
     "CZ": "CZ", "CZECHIA": "CZ", "CZECH REPUBLIC": "CZ", "DE": "DE", "GERMANY": "DE", "DK": "DK", "DENMARK": "DK",
@@ -58,7 +58,7 @@ LAENDER = {
 
 
 def laden(jahr, ordner):
-    # Datei eines Jahres in den Arbeitsordner; None, wenn die Kommission sie (noch) nicht hat
+    # File of one year into the working folder; None if the Commission does not have it (yet)
     pfad = os.path.join(ordner, f"{jahr}_FTS_dataset_en.xlsx")
     if os.path.exists(pfad):
         return pfad
@@ -82,7 +82,7 @@ def laden(jahr, ordner):
 
 
 def spalten(kopf):
-    # Spaltenbuchstaben nach den Kopfzeilen der Datei
+    # Column letters according to the header rows of the file
     z = {}
     for sp, t in kopf.items():
         n = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9()+ ]", " ", t.lower())).strip()
@@ -159,7 +159,7 @@ def main():
             if betrag == 0:
                 continue
             land = LAENDER.get((r.get(z.get("land", "")) or "").strip().upper(), "")
-            # Zweisprachige Namen stehen als "NAME EN*NAME FR"; jeder Teil zaehlt
+            # Bilingual names appear as "NAME EN*NAME FR"; each part counts
             e = None
             for teil in name.split("*"):
                 e = zuordnen(teil, land, kat, tabelle)

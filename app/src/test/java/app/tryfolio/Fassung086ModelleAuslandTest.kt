@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Aktie mit Notierung und Abschluessen in einer Fremdwaehrung (erfundene Waehrung XYZ, 7,5 je Euro): Der Boersenwert der Notierung
-// steht schon in Euro. Die Plausibilitaetspruefung braucht ihn in der Waehrung des Kurses, sonst sperrt sie Gewinn je Aktie und Modelle.
+// Stock with listing and statements in a foreign currency (invented currency XYZ, 7.5 per euro): the market value of the listing
+// is already in euros. The plausibility check needs it in the currency of the price, otherwise it blocks EPS and models.
 class Fassung086ModelleAuslandTest {
     private val kurse = mapOf("XYZ" to 7.5)
     private val quote = Quote(
@@ -24,42 +24,42 @@ class Fassung086ModelleAuslandTest {
     )
 
     @Test
-    fun boersenwertKommtInDerWaehrungDesKursesAn() {
-        assertEquals(1.12e12, ExchangeRates.boersenwertNativ(quote, kurse)!!, 1.0)
+    fun marketCapArrivesInPriceCurrency() {
+        assertEquals(1.12e12, ExchangeRates.nativeMarketValue(quote, kurse)!!, 1.0)
     }
 
     @Test
-    fun ohneWechselkursKeinBoersenwert() {
-        assertNull(ExchangeRates.boersenwertNativ(quote, emptyMap()))
-        assertNull(ExchangeRates.boersenwertNativ(null, kurse))
+    fun noMarketCapWithoutExchangeRate() {
+        assertNull(ExchangeRates.nativeMarketValue(quote, emptyMap()))
+        assertNull(ExchangeRates.nativeMarketValue(null, kurse))
     }
 
     @Test
-    fun euroNotierungBleibtUnveraendert() {
+    fun euroListingStaysUnchanged() {
         val q = quote.copy(nativeCurrency = "EUR", nativePrice = quote.price, marketCap = 5.0e10)
-        assertEquals(5.0e10, ExchangeRates.boersenwertNativ(q, kurse)!!, 1.0)
+        assertEquals(5.0e10, ExchangeRates.nativeMarketValue(q, kurse)!!, 1.0)
     }
 
     @Test
-    fun gewinnJeAktieBleibtMitUmgerechnetemBoersenwertErhalten() {
-        val ok = ProfilPlausibel.bereinigt(
-            profil, kurs = 280.0, boersenwert = ExchangeRates.boersenwertNativ(quote, kurse), handelsWaehrung = "XYZ", aktie = true,
+    fun earningsPerShareKeptWithConvertedMarketCap() {
+        val ok = ProfilPlausibel.cleaned(
+            profil, kurs = 280.0, boersenwert = ExchangeRates.nativeMarketValue(quote, kurse), handelsWaehrung = "XYZ", aktie = true,
         )
         assertFalse(ok.jeAktieGesperrt)
         assertEquals(25.0, ok.eps, 1e-9)
     }
 
     @Test
-    fun euroBoersenwertGegenKursInFremdwaehrungSperrteZuUnrecht() {
-        val falsch = ProfilPlausibel.bereinigt(profil, kurs = 280.0, boersenwert = quote.marketCap, handelsWaehrung = "XYZ", aktie = true)
+    fun euroMarketCapAgainstForeignPriceWasWronglyBlocked() {
+        val falsch = ProfilPlausibel.cleaned(profil, kurs = 280.0, boersenwert = quote.marketCap, handelsWaehrung = "XYZ", aktie = true)
         assertTrue(falsch.jeAktieGesperrt)
     }
 
-    // Levermann: ohne Kerzen (beim Start noch kein Wechselkurs) sind die vier Kursgroessen leer; das gilt nicht als fertiger Abruf
+    // Levermann: without candles (no exchange rate yet at start) the four price factors are empty; that does not count as a finished fetch
     @Test
-    fun kursgroessenOhneKerzenWerdenWiederholt() {
-        assertTrue(app.tryfolio.ui.LevermannKurse(null, null, null, null).ohneKursdaten())
-        assertFalse(app.tryfolio.ui.LevermannKurse(12.0, null, null, null).ohneKursdaten())
-        assertFalse(app.tryfolio.ui.LevermannKurse(null, null, listOf(1.0, 2.0, 3.0), null).ohneKursdaten())
+    fun priceFiguresWithoutCandlesAreRetried() {
+        assertTrue(app.tryfolio.ui.LevermannKurse(null, null, null, null).hasNoPriceData())
+        assertFalse(app.tryfolio.ui.LevermannKurse(12.0, null, null, null).hasNoPriceData())
+        assertFalse(app.tryfolio.ui.LevermannKurse(null, null, listOf(1.0, 2.0, 3.0), null).hasNoPriceData())
     }
 }

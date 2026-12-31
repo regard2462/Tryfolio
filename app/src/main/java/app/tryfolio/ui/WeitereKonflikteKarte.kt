@@ -29,15 +29,15 @@ import app.tryfolio.data.Lang
 import app.tryfolio.engine.KonfliktWiki
 import app.tryfolio.engine.ThemaNachrichten
 import app.tryfolio.i18n.Krieg0912Texte
-import app.tryfolio.konfliktEintragLink
+import app.tryfolio.conflictEntryLink
 import kotlinx.coroutines.launch
 import app.tryfolio.i18n.I18n
 import app.tryfolio.i18n.Konflikte084Texte
 
-// Eigene farbige Karte fuer laufende Konflikte aus der Wikipedia-Live-Liste, die noch nicht in den
-// gebuendelten UCDP-Daten stehen. Zeigt nur Fakten und Titel (Name, Region, Beginn, Intensitaet, Link), keinen Fliesstext.
+// Own colored card for ongoing conflicts from the Wikipedia live list that are not yet in the
+// bundled UCDP data. Shows only facts and titles (name, region, start, intensity, link), no running text.
 @Composable
-internal fun WeitereKonflikteKarte(
+internal fun MoreConflictsCard(
     eintraege: List<KonfliktWiki.Eintrag>,
     listeUrl: String,
     modifier: Modifier = Modifier,
@@ -87,7 +87,7 @@ internal fun WeitereKonflikteKarte(
                 else -> grau
             }
             val fakten = listOfNotNull(
-                KonfliktWiki.regionLokal(e.region, deutsch).takeIf { it.isNotBlank() },
+                KonfliktWiki.localizedRegion(e.region, deutsch).takeIf { it.isNotBlank() },
                 e.beginn.takeIf { it.isNotBlank() }?.let { Konflikte084Texte.t("seit", it) },
                 Konflikte084Texte.t("int." + e.intensitaet).takeIf { it.isNotBlank() },
             ).joinToString("  ")
@@ -96,9 +96,9 @@ internal fun WeitereKonflikteKarte(
                 Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button) {
-                        // Zeile der deutschen Liste ohne deutschen Artikel: der englische Artikel (KonfliktWikiLader.kt)
+                        // Row of the German list without a German article: the English article (KonfliktWikiLader.kt)
                         linkScope.launch {
-                            val ziel = if (state != null && KonfliktWiki.ohneArtikelLink(e)) state.konfliktEintragLink(e, listeUrl) else e.url.ifBlank { listeUrl }
+                            val ziel = if (state != null && KonfliktWiki.hasNoArticleLink(e)) state.conflictEntryLink(e, listeUrl) else e.url.ifBlank { listeUrl }
                             runCatching { uri.openUri(ziel) }
                         }
                     }
@@ -123,7 +123,7 @@ internal fun WeitereKonflikteKarte(
                 Spacer(Modifier.width(8.dp))
                 ChevronRight(color = grau.copy(alpha = 0.7f))
             }
-            // Aktuelle Nachrichten (0.88) zu diesem Konflikt in einem Blatt
+            // Current news (0.88) on this conflict in a sheet
             if (state != null) {
                 var nachrichten by rememberSaveable(e.name) { mutableStateOf(false) }
                 Text(
@@ -131,8 +131,8 @@ internal fun WeitereKonflikteKarte(
                     modifier = Modifier.clickable(role = Role.Button) { nachrichten = true }.padding(top = 4.dp, bottom = 2.dp),
                 )
                 if (nachrichten) {
-                    NachrichtenBlatt(
-                        state, "wiki-" + e.name, e.name, ThemaNachrichten.konflikt(e.name, deutsch), ThemaNachrichten.konflikt(e.name, deutsch),
+                    HeadlineNewsSheet(
+                        state, "wiki-" + e.name, e.name, ThemaNachrichten.conflictQuery(e.name, deutsch), ThemaNachrichten.conflictQuery(e.name, deutsch),
                     ) { nachrichten = false }
                 }
             }

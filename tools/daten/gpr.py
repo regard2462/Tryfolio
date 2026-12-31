@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/indikatoren/gpr.json: den Geopolitical Risk Index (GPR) als Monatsreihe.
+# Builds app/src/main/assets/indikatoren/gpr.json: the Geopolitical Risk Index (GPR) as a monthly series.
 #
-# Quelle und Bedingungen (am 14.11.2026 auf https://www.matteoiacoviello.com/gpr.htm gelesen): Das Material der Seite steht
-# unter der Creative Commons BY Lizenz ("completely open access"), Nutzung, Weitergabe und Vervielfaeltigung in jedem Medium
-# sind erlaubt, wenn Quelle und Autoren genannt werden. Zitat: Caldara, Dario and Matteo Iacoviello (2022), "Measuring
-# Geopolitical Risk", American Economic Review, April, 112(4), pp.1194-1225. Die Seite erbittet zusaetzlich die Angabe von
-# Seite und Abrufdatum (Feld "stand").
+# Source and terms (read on 14.11.2026 on https://www.matteoiacoviello.com/gpr.htm): the material of the site is
+# under the Creative Commons BY license ("completely open access"), use, distribution and reproduction in any medium
+# are permitted if source and authors are named. Citation: Caldara, Dario and Matteo Iacoviello (2022), "Measuring
+# Geopolitical Risk", American Economic Review, April, 112(4), pp.1194-1225. The site additionally asks for the
+# site and the retrieval date to be stated (field "stand").
 #
-# Aufruf:
-#   python tools/daten/gpr.py holen <Ordner>                      laedt data_gpr_export.xls (Browserkennung, kein Konto)
-#   python tools/daten/gpr.py bauen <Ordner> --stand=JJJJ-MM-TT   liest die Tabelle und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python tools/daten/gpr.py holen <Ordner>                      downloads data_gpr_export.xls (browser user agent, no account)
+#   python tools/daten/gpr.py bauen <Ordner> --stand=JJJJ-MM-TT   reads the table and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Die Autoren aktualisieren monatlich. Fuer die App genuegt ein Abruf im Quartal. Aendern sich Spaltennamen, bricht
-# "bauen" mit einer Meldung ab.
+# Maintenance: the authors update monthly. For the app one fetch per quarter is enough. If column names change,
+# "bauen" aborts with a message.
 #
-# Schnittstelle der Datei:
-#   h  = {"a": "1900-01", "w": [...]}   GPRH, historischer Index (3 Zeitungen) ab 1900, Monatswerte
-#   g  = {"a": "1985-01", "w": [...]}   GPR (10 Zeitungen) ab 1985; t = Drohungen (GPRT), d = Handlungen (GPRA), gleiche Laenge
-#   lj = {ISO3: {"a": 1900, "w": [...]}}  Landesindex historisch (GPRHC), Jahresmittel
-#   lm = {ISO3: {"a": "1985-01", "w": [...]}} Landesindex ab 1985 (GPRC), Monatswerte
-# Werte unveraendert gerundet auf eine Stelle (Gesamtindex) bzw. drei Stellen (Laender); null bei Luecke.
+# Interface of the file:
+#   h  = {"a": "1900-01", "w": [...]}   GPRH, historical index (3 newspapers) from 1900, monthly values
+#   g  = {"a": "1985-01", "w": [...]}   GPR (10 newspapers) from 1985; t = threats (GPRT), d = acts (GPRA), same length
+#   lj = {ISO3: {"a": 1900, "w": [...]}}  historical country index (GPRHC), annual means
+#   lm = {ISO3: {"a": "1985-01", "w": [...]}} country index from 1985 (GPRC), monthly values
+# Values unchanged, rounded to one decimal (overall index) or three decimals (countries); null for gaps.
 
 import datetime
 import json
@@ -52,7 +52,7 @@ def zahl(v, stellen):
 
 
 def bauen(ordner, stand):
-    import xlrd  # nur fuer die .xls der Quelle
+    import xlrd  # only for the .xls of the source
 
     wb = xlrd.open_workbook(os.path.join(ordner, DATEI))
     sh = wb.sheet_by_index(0)
@@ -61,8 +61,8 @@ def bauen(ordner, stand):
     for n in ("month", "GPR", "GPRT", "GPRA", "GPRH"):
         if n not in spalte:
             raise SystemExit("Spalte fehlt: " + n)
-    # Die Monate stehen als Excel-Datum, der erste (1) ist vor dem 1. Maerz 1900 mehrdeutig: die Zeilen sind lueckenlos
-    # monatlich ab Januar 1900, die Zaehlung wird an den eindeutigen Daten geprueft.
+    # The months are given as Excel dates, the first (1) is ambiguous before 1 March 1900: the rows are complete
+    # monthly from January 1900, the count is checked against the unambiguous dates.
     zeilen = []
     for r in range(1, sh.nrows):
         v = sh.row_values(r)
@@ -82,7 +82,7 @@ def bauen(ordner, stand):
         w = [(k, zahl(v[spalte[name]], stellen)) for k, v in zeilen]
         if ab:
             w = [x for x in w if x[0] >= ab]
-        # Luecken am Ende abschneiden
+        # Trim gaps at the end
         while w and w[-1][1] is None:
             w.pop()
         return w

@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-// Fassung 0.78: Mitglieder des Nasdaq-100 seit 2007 (jmccarrell/n100tickers, MIT) als zweites Universum des
-// Finder-Rueckblicks. Die Datei hat denselben Aufbau wie die Liste des S&P 500.
+// Version 0.78: members of the Nasdaq-100 since 2007 (jmccarrell/n100tickers, MIT) as the second universe of the
+// finder review. The file has the same structure as the list of the S&P 500.
 class Fassung078Ndx100Test {
 
     private fun t(d: String) = LocalDate.parse(d).toEpochDay()
@@ -18,52 +18,52 @@ class Fassung078Ndx100Test {
         .map { File(it) }.first { it.exists() }
 
     @Test
-    fun mitgelieferteListe() {
+    fun bundledList() {
         val text = datei.readText(Charsets.UTF_8)
-        // MIT: Urheberzeile und Erlaubnistext liegen der Datei bei
+        // MIT: copyright line and permission text are included with the file
         assertTrue(text.contains("Copyright (c) 2021 - 2025 Jeff McCarrell"))
         assertTrue(text.contains("The above copyright notice and this permission notice shall be included"))
         assertTrue(text.contains("https://github.com/jmccarrell/n100tickers"))
         assertTrue("Datei zu gross: ${datei.length()}", datei.length() < 100_000)
-        val m = FinderRueckblick.mitgliederLesen(text)!!
+        val m = FinderRueckblick.parseMembers(text)!!
         assertEquals(t("2007-01-01"), m.beginn)
         assertTrue(m.stand >= "2026-10-09")
-        // Zu jedem Monatsende zwischen 99 und 110 Mitglieder (zweite Aktiengattungen zaehlen einzeln)
+        // Between 99 and 110 members at every month end (second share classes count individually)
         var tag = LocalDate.of(2007, 1, 31)
         while (tag.toString() <= m.stand) {
             val n = m.zum(tag.toEpochDay()).size
             assertTrue("$tag: $n", n in 99..110)
             tag = tag.plusMonths(1).withDayOfMonth(1).plusMonths(1).minusDays(1)
         }
-        // Je Kuerzel ueberschneiden sich die Abschnitte nicht
+        // Per symbol the sections do not overlap
         m.abschnitte.groupBy { it.kuerzel }.values.forEach { l ->
             l.sortedBy { it.ab }.zipWithNext().forEach { (a, b) -> assertTrue("${a.kuerzel}", a.bis != null && a.bis!! <= b.ab) }
         }
     }
 
     @Test
-    fun mitgliederVonDamals() {
-        val m = FinderRueckblick.mitgliederLesen(datei.readText(Charsets.UTF_8))!!
+    fun membersBackThen() {
+        val m = FinderRueckblick.parseMembers(datei.readText(Charsets.UTF_8))!!
         fun am(d: String) = m.zum(t(d)).map { it.kuerzel }.toSet()
-        // Aenderung zum 1. Februar 2007 laut Liste: CMVT scheidet aus, LOGI kommt hinzu
+        // Change as of 1 February 2007 per the list: CMVT leaves, LOGI is added
         assertTrue("CMVT" in am("2007-01-31") && "LOGI" !in am("2007-01-31"))
         assertTrue("CMVT" !in am("2007-02-01") && "LOGI" in am("2007-02-01"))
-        // Heute ausgeschiedene Werte zaehlen an ihrem Tag mit
+        // Securities removed today count on their day
         assertTrue("YHOO" in am("2015-06-30"))
         assertFalse("YHOO" in am("2026-10-30"))
-        // Ohne Aufnahmetag vor 2007: jedes Kuerzel behaelt sein eigenes
+        // Without an admission day before 2007: every symbol keeps its own
         assertTrue(m.seit.isEmpty())
-        val y = FinderRueckblick.yahooJeAbschnitt(m)
+        val y = FinderRueckblick.yahooTickerPerStint(m)
         assertEquals(m.abschnitte.size, y.size)
-        val (soll, messbar) = FinderRueckblick.zumStichtag(m, y, { true }, t("2020-12-31"))
+        val (soll, messbar) = FinderRueckblick.membersOnDate(m, y, { true }, t("2020-12-31"))
         assertTrue(soll in 99..110)
         assertTrue("AAPL" in messbar)
     }
 
     @Test
-    fun texteInBeidenSprachen() {
-        assertEquals(UniversumTexte.schluessel(true), UniversumTexte.schluessel(false))
-        for (k in UniversumTexte.schluessel(true)) for (d in listOf(true, false)) {
+    fun textsInBothLanguages() {
+        assertEquals(UniversumTexte.keyOf(true), UniversumTexte.keyOf(false))
+        for (k in UniversumTexte.keyOf(true)) for (d in listOf(true, false)) {
             val text = UniversumTexte.text(d, k, listOf("1", "2", "3"))
             assertTrue(k, text.isNotBlank())
             assertFalse(k, text.contains("{"))

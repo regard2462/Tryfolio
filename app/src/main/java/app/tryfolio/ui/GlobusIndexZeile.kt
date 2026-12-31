@@ -24,28 +24,29 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
-// [Globus Boersen 0.73] Zeile des Leitindex im Laenderblatt: Name und Tagesaenderung, bei altem Stand grau mit dem Datum,
-// bei Laendern ohne Kurs sachlich "Keine Boerse" oder "Kein frei abrufbarer Index"; Laender mit Selbstabruf bieten dort das Laden an.
+// [Globus Boersen 0.73] Line of the benchmark index in the country sheet: name and daily change, grey with the date if outdated,
+// for countries without a price factually "Keine Boerse" (No exchange) or "Kein frei abrufbarer Index" (No freely available index);
+// countries with self-fetch offer loading there.
 @Composable
-internal fun IndexZeile(state: AppState, a2: String, index: GlobusIndizes.Index?, stand: IndexStand.Wert?, onInfo: (Pair<String, String>) -> Unit) {
+internal fun CountryIndexRow(state: AppState, a2: String, index: GlobusIndizes.Index?, stand: IndexStand.Wert?, onInfo: (Pair<String, String>) -> Unit) {
     val signal = LocalSignal.current
     val stumm by state.globusStumm.collectAsStateWithLifecycle()
     val quelleStumm = a2 in stumm
     val heute = remember { LocalDate.now() }
-    val frisch = stand != null && IndexStand.frisch(stand, heute)
-    val selbst = IndexSelbst.fuer(a2)
+    val frisch = stand != null && IndexStand.freshOne(stand, heute)
+    val selbst = IndexSelbst.forItem(a2)
     val ausSelbst = stand?.quelle?.startsWith("selbst:") == true
     if (index == null && selbst == null) {
-        if (a2 in IndexStand.OHNE_BOERSE) LbZeile(S.lbBoerseLabel, S.lbKeineBoerse)
+        if (a2 in IndexStand.OHNE_BOERSE) LbRow(S.lbBoerseLabel, S.lbKeineBoerse)
         else {
-            // Hat das Land eine Boersenseite, oeffnet ein Tipp auf die Zeile sie (wie "Kurse an der ..." bei den Unternehmen)
-            val link = Boersenlinks.fuer(a2)
+            // If the country has an exchange page, a tap on the line opens it (like "Kurse an der ..." (Prices at ...) for the companies)
+            val link = Boersenlinks.forItem(a2)
             val uri = appLinks()
-            LbZeile(S.lbKeinIndexLabel, S.lbKeinIndex, null, link?.let { l -> { runCatching { uri.openUri(l.adresse) }; Unit } })
+            LbRow(S.lbKeinIndexLabel, S.lbKeinIndex, null, link?.let { l -> { runCatching { uri.openUri(l.adresse) }; Unit } })
         }
         return
     }
-    // Der Index, aus dem der gezeigte Wert stammt
+    // The index the value shown comes from
     val gewaehlt: GlobusIndizes.Index? = when {
         stand == null -> index
         stand.quelle.startsWith("yahoo") -> GlobusIndizes.NACH_LAND[a2]
@@ -57,44 +58,44 @@ internal fun IndexZeile(state: AppState, a2: String, index: GlobusIndizes.Index?
     if (gewaehlt != null) {
         label = when {
             gewaehlt.etf -> S.lbEtfLabel(gewaehlt.symbol)
-            gewaehlt.laenderIndex -> S.lbLaenderIndexLabel(gewaehlt.name)
+            gewaehlt.laenderIndex -> S.lbCountryIndexLabel(gewaehlt.name)
             else -> S.lbIndexLabel(gewaehlt.name)
         }
         info = label to when {
             gewaehlt.etf -> S.globusIndexEtf(gewaehlt.name)
-            gewaehlt.laenderIndex -> S.lbLaenderIndexInfo(gewaehlt.name)
+            gewaehlt.laenderIndex -> S.lbCountryIndexInfo(gewaehlt.name)
             else -> S.lbIndexInfo(gewaehlt.name)
         }
     } else if (selbst != null) {
-        label = S.lbIndexSelbstLabel(selbst.index)
-        info = label to S.lbIndexSelbstInfo(selbst.index)
+        label = S.lbOwnIndexLabel(selbst.index)
+        info = label to S.lbOwnIndexInfo(selbst.index)
     } else {
-        LbZeile(S.lbKeinIndexLabel, S.lbKeinIndex)
+        LbRow(S.lbKeinIndexLabel, S.lbKeinIndex)
         return
     }
     val farbe = if (stand != null && frisch) (if (stand.prozent >= 0) signal.up else signal.down) else MaterialTheme.colorScheme.onSurfaceVariant
-    LbZeile(label, stand?.let { Fmt.signedPct(it.prozent) } ?: "–", farbe) { onInfo(info) }
+    LbRow(label, stand?.let { Fmt.signedPct(it.prozent) } ?: "–", farbe) { onInfo(info) }
     if (stand != null && !frisch) {
         val ms = stand.kursDatum.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        LbZeile(S.lbStandVom, Fmt.date(ms))
+        LbRow(S.lbStandVom, Fmt.date(ms))
     }
-    // Quelle mehrfach ohne Antwort und kein frischer Wert: einmal knapp sagen, woran es liegen kann
-    if (quelleStumm && !frisch) LbHinweis(S.lbIndexQuelleStumm)
-    // Selbstabruf: nur anbieten, wo kein frischer Wert aus Yahoo oder Direktabruf vorliegt
+    // Source repeatedly without a response and no fresh value: say once briefly what the cause may be
+    if (quelleStumm && !frisch) LbNote(S.lbIndexQuelleStumm)
+    // Self-fetch: only offer where there is no fresh value from Yahoo or direct fetch
     if (selbst != null && (stand == null || ausSelbst || !frisch)) {
         val uri = appLinks()
         val scope = rememberCoroutineScope()
         var offen by remember(a2) { mutableStateOf(false) }
-        val imBrowser = app.tryfolio.plattform.quellenImBrowser()
+        val imBrowser = app.tryfolio.plattform.sourcesInBrowser()
         Text(
             S.lbIndexSelbstOeffnen, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth().clickable { if (imBrowser) offen = true else runCatching { uri.openUri(selbst.adresse) } }.padding(horizontal = 20.dp, vertical = 10.dp),
         )
-        if (offen) SelbstSeite(
+        if (offen) InAppPage(
             Boersenlinks.Link(selbst.name, selbst.adresse), onZu = { offen = false },
             onSeite = { html ->
                 offen = false
-                scope.launch { state.showToast(if (state.indexSelbstUebernehmen(selbst.id, html)) S.globusIndexSelbstFertig else S.globusIndexSelbstLeer) }
+                scope.launch { state.showToast(if (state.adoptScrapedIndex(selbst.id, html)) S.globusIndexSelbstFertig else S.globusIndexSelbstLeer) }
             },
         )
     }

@@ -9,21 +9,21 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
-// Naturkatastrophen: Ereignisse mit Alarmstufe Orange oder Rot aus dem GeoJSON von GDACS (EU-Kommission JRC, UN OCHA).
-// Gespeichert werden sechs Stunden.
+// Natural disasters: events with alert level orange or red from the GeoJSON of GDACS (EU Commission JRC, UN OCHA).
+// Stored for six hours.
 object Katastrophen {
     const val ADRESSE = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP"
     const val GUELTIG_MS = 6 * 3_600_000L
     const val TAGE = 30
 
-    // typ: EQ, TC, FL, WF, VO, DR; rot: Alarmstufe Rot (sonst Orange); von und bis als JJJJ-MM-TT; laender: ISO alpha-3
+    // typ: EQ, TC, FL, WF, VO, DR; rot: alert level red (otherwise orange); von and bis as JJJJ-MM-TT; laender: ISO alpha-3
     @Serializable
     class Ereignis(val typ: String, val rot: Boolean, val von: String, val bis: String, val laender: List<String>)
 
     @Serializable
     class Stand(val abgerufen: Long, val ereignisse: List<Ereignis>)
 
-    fun lesen(text: String, jetzt: Long): Stand? = runCatching {
+    fun readFrom(text: String, jetzt: Long): Stand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text).jsonObject["features"] as? JsonArray ?: return null
         val aus = ArrayList<Ereignis>()
         for (f in liste) {
@@ -40,12 +40,12 @@ object Katastrophen {
             }
             if (codes.isNotEmpty()) aus += Ereignis(typ, stufe == "Red", von, bis, codes.toList())
         }
-        // Eine leere Liste ist ein gueltiger Stand (keine Orange/Rot-Ereignisse), nur ein fremdes Format ergibt null.
+        // An empty list is a valid state (no orange/red events), only a foreign format gives null.
         Stand(jetzt, aus)
     }.getOrNull()
 
-    // Ereignisse des Landes, die in den letzten 30 Tagen noch liefen; Rot zuerst, dann neueste.
-    fun fuer(s: Stand, a3: String, heute: LocalDate): List<Ereignis> {
+    // Events of the country that were still running in the last 30 days; red first, then newest.
+    fun forItem(s: Stand, a3: String, heute: LocalDate): List<Ereignis> {
         val grenze = heute.minusDays(TAGE.toLong()).toString()
         return s.ereignisse.filter { a3 in it.laender && it.bis >= grenze }
             .sortedWith(compareByDescending<Ereignis> { it.rot }.thenByDescending { it.von })

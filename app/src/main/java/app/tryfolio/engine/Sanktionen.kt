@@ -9,18 +9,18 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// Sanktionen: Zahl sanktionierter Personen und Organisationen je Land (OpenSanctions, CC BY-NC 4.0, eine Woche gespeichert)
-// und die gebuendelte Liste der Laenderregime der EU (sanctionsmap.eu) und der Laenderprogramme der USA (OFAC).
+// Sanctions: number of sanctioned persons and organizations per country (OpenSanctions, CC BY-NC 4.0, stored for a week)
+// and the bundled list of the EU country regimes (sanctionsmap.eu) and the US country programs (OFAC).
 object Sanktionen {
     const val OS_ADRESSE = "https://data.opensanctions.org/datasets/latest/sanctions/statistics.json"
     const val OS_GUELTIG_MS = 7 * 24 * 3_600_000L
 
-    // Schluessel: ISO alpha-2 in Grossbuchstaben
+    // Key: ISO alpha-2 in capitals
     @Serializable
     class OsStand(val abgerufen: Long, val laender: Map<String, Int>)
 
     // statistics.json: {"targets": {"countries": [{"code": "ru", "count": 23434, "label": "Russia"}, ...]}}
-    fun osLesen(text: String, jetzt: Long): OsStand? = runCatching {
+    fun parseSanctions(text: String, jetzt: Long): OsStand? = runCatching {
         val liste = Laenderrisiken.json.parseToJsonElement(text).jsonObject["targets"]?.jsonObject?.get("countries") as? JsonArray ?: return null
         val aus = HashMap<String, Int>()
         for (e in liste) {
@@ -34,10 +34,10 @@ object Sanktionen {
 
     class Regime(val de: String, val en: String, val bis: Int)
 
-    // eu: Land (alpha-2) -> Regime; us: Land (alpha-2) -> Programmnamen laut OFAC; stand: JJJJ-MM-TT
+    // eu: country (alpha-2) -> regimes; us: country (alpha-2) -> program names according to OFAC; stand: JJJJ-MM-TT
     class Liste(val stand: String, val eu: Map<String, List<Regime>>, val us: Map<String, List<String>>)
 
-    fun listeLesen(text: String): Liste? = runCatching {
+    fun parseSanctionList(text: String): Liste? = runCatching {
         val w = Laenderrisiken.json.parseToJsonElement(text).jsonObject
         val eu = w["eu"]!!.jsonObject.mapValues { (_, v) ->
             v.jsonArray.map { r ->

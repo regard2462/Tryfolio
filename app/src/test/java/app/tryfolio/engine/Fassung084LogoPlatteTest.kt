@@ -12,108 +12,108 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Speicherlogik der Logo-Platte ohne Netz: Obergrenze, Ablauf, Nachpruefung, Sperre nach Fehlschlag.
+// storage logic of the logo disk cache without network: upper limit, expiry, re-check, lock after failure.
 class Fassung084LogoPlatteTest {
-    private fun ordner(): File = Files.createTempDirectory("logoplatte").toFile().also { it.deleteOnExit() }
-    private fun bild(n: Int, fuell: Int = 7) = ByteArray(n) { (fuell + it % 3).toByte() }
+    private fun folderOf(): File = Files.createTempDirectory("logoplatte").toFile().also { it.deleteOnExit() }
+    private fun pictureOf(n: Int, fuell: Int = 7) = ByteArray(n) { (fuell + it % 3).toByte() }
 
-    @Test fun fassung084SpeichernUndHolen() {
-        val dir = ordner()
+    @Test fun version084StoreAndFetch() {
+        val dir = folderOf()
         val p = LogoPlatte(dir, uhr = { 1_000L })
-        assertNull(p.holen("https://a/x.png"))
-        val b = bild(500)
-        p.speichern("https://a/x.png", b)
-        val t = p.holen("https://a/x.png")
+        assertNull(p.fetchOrGet("https://a/x.png"))
+        val b = pictureOf(500)
+        p.persist("https://a/x.png", b)
+        val t = p.fetchOrGet("https://a/x.png")
         assertNotNull(t)
         assertArrayEquals(b, t!!.bytes)
         assertFalse(t.nachpruefen)
-        // andere Adresse bleibt leer
-        assertNull(p.holen("https://a/y.png"))
-        // eine neue Platte im selben Ordner (zweiter Appstart) findet das Logo
-        assertArrayEquals(b, LogoPlatte(dir, uhr = { 2_000L }).holen("https://a/x.png")!!.bytes)
+        // other address stays empty
+        assertNull(p.fetchOrGet("https://a/y.png"))
+        // a new disk cache in the same folder (second app start) finds the logo
+        assertArrayEquals(b, LogoPlatte(dir, uhr = { 2_000L }).fetchOrGet("https://a/x.png")!!.bytes)
     }
 
-    @Test fun fassung084AblaufUndNachpruefung() {
-        val dir = ordner()
+    @Test fun version084ExpiryAndRecheck() {
+        val dir = folderOf()
         var jetzt = 0L
         val p = LogoPlatte(dir, ablaufMs = 10_000, nachpruefungMs = 4_000, uhr = { jetzt })
-        p.speichern("u", bild(100))
+        p.persist("u", pictureOf(100))
         jetzt = 3_000
-        assertFalse(p.holen("u")!!.nachpruefen)
+        assertFalse(p.fetchOrGet("u")!!.nachpruefen)
         jetzt = 5_000
-        assertTrue(p.holen("u")!!.nachpruefen)
+        assertTrue(p.fetchOrGet("u")!!.nachpruefen)
         jetzt = 10_001
-        assertNull(p.holen("u"))
-        // abgelaufene Datei ist weg
+        assertNull(p.fetchOrGet("u"))
+        // expired file is gone
         assertEquals(0, dir.listFiles()!!.count { it.name.endsWith(".l") })
-        // erneut gespeichert gilt wieder als frisch
-        p.speichern("u", bild(100))
-        assertFalse(p.holen("u")!!.nachpruefen)
+        // saved again counts as fresh again
+        p.persist("u", pictureOf(100))
+        assertFalse(p.fetchOrGet("u")!!.nachpruefen)
     }
 
-    @Test fun fassung084ObergrenzeWirftAeltesteZuerstHinaus() {
-        val dir = ordner()
+    @Test fun version084LimitEvictsOldestFirst() {
+        val dir = folderOf()
         var jetzt = 1_000L
-        // je Eintrag 1000 Byte plus 8 Kopf, Grenze knapp ueber drei Eintraegen
+        // per entry 1000 bytes plus 8 header, limit just above three entries
         val p = LogoPlatte(dir, maxBytes = 3_100, uhr = { jetzt })
-        for (n in 1..3) { jetzt += 10; p.speichern("u$n", bild(1000, n)) }
-        assertTrue(p.groesseBytes() <= 3_100)
-        // u1 wird benutzt und ist damit nicht mehr der aelteste
+        for (n in 1..3) { jetzt += 10; p.persist("u$n", pictureOf(1000, n)) }
+        assertTrue(p.sizeBytes() <= 3_100)
+        // u1 is used and is therefore no longer the oldest
         jetzt += 10
-        assertNotNull(p.holen("u1"))
+        assertNotNull(p.fetchOrGet("u1"))
         jetzt += 10
-        p.speichern("u4", bild(1000, 9))
-        assertTrue(p.groesseBytes() <= 3_100)
-        assertNotNull(p.holen("u1"))
-        assertNull(p.holen("u2"))
-        assertNotNull(p.holen("u4"))
+        p.persist("u4", pictureOf(1000, 9))
+        assertTrue(p.sizeBytes() <= 3_100)
+        assertNotNull(p.fetchOrGet("u1"))
+        assertNull(p.fetchOrGet("u2"))
+        assertNotNull(p.fetchOrGet("u4"))
     }
 
-    @Test fun fassung084AufraeumenKuerztAufDieGrenze() {
-        val dir = ordner()
+    @Test fun version084CleanupTrimsToLimit() {
+        val dir = folderOf()
         var jetzt = 1_000L
         val gross = LogoPlatte(dir, maxBytes = 10_000_000, uhr = { jetzt })
-        for (n in 1..10) { jetzt += 10; gross.speichern("u$n", bild(1000, n)) }
+        for (n in 1..10) { jetzt += 10; gross.persist("u$n", pictureOf(1000, n)) }
         val klein = LogoPlatte(dir, maxBytes = 5_000, uhr = { jetzt })
-        klein.aufraeumen()
-        assertTrue(klein.groesseBytes() <= 5_000)
-        // die neuesten bleiben
-        assertNotNull(klein.holen("u10"))
-        assertNull(klein.holen("u1"))
+        klein.cleanUp()
+        assertTrue(klein.sizeBytes() <= 5_000)
+        // the newest remain
+        assertNotNull(klein.fetchOrGet("u10"))
+        assertNull(klein.fetchOrGet("u1"))
     }
 
-    @Test fun fassung084FehlschlagSperrtKurz() {
-        val dir = ordner()
+    @Test fun version084FailureBlocksBriefly() {
+        val dir = folderOf()
         var jetzt = 0L
         val p = LogoPlatte(dir, fehlerSperreMs = 6_000, uhr = { jetzt })
-        assertFalse(p.gesperrt("bad"))
-        p.fehlschlag("bad")
-        assertTrue(p.gesperrt("bad"))
+        assertFalse(p.isBlocked("bad"))
+        p.noteFailure("bad")
+        assertTrue(p.isBlocked("bad"))
         jetzt = 5_999
-        assertTrue(p.gesperrt("bad"))
+        assertTrue(p.isBlocked("bad"))
         jetzt = 6_000
-        assertFalse(p.gesperrt("bad"))
-        // Sperre nach Ablauf weg, neue Abfrage erlaubt
+        assertFalse(p.isBlocked("bad"))
+        // lock gone after expiry, new query allowed
         assertEquals(0, dir.listFiles()!!.count { it.name.endsWith(".f") })
-        // Ein spaeter gespeichertes Bild hebt die Sperre auf
-        p.fehlschlag("bad")
-        p.speichern("bad", bild(50))
-        assertFalse(p.gesperrt("bad"))
-        assertNotNull(p.holen("bad"))
+        // an image stored later lifts the lock
+        p.noteFailure("bad")
+        p.persist("bad", pictureOf(50))
+        assertFalse(p.isBlocked("bad"))
+        assertNotNull(p.fetchOrGet("bad"))
     }
 
-    @Test fun fassung084LeereUndZuGrosseBilderBleibenDraussen() {
-        val p = LogoPlatte(ordner(), uhr = { 1L })
-        p.speichern("leer", ByteArray(0))
-        p.speichern("riesig", ByteArray(LogoPlatte.MAX_EINZEL + 1))
-        assertNull(p.holen("leer"))
-        assertNull(p.holen("riesig"))
-        assertEquals(0L, p.groesseBytes())
+    @Test fun version084EmptyAndOversizedImagesStayOut() {
+        val p = LogoPlatte(folderOf(), uhr = { 1L })
+        p.persist("leer", ByteArray(0))
+        p.persist("riesig", ByteArray(LogoPlatte.MAX_EINZEL + 1))
+        assertNull(p.fetchOrGet("leer"))
+        assertNull(p.fetchOrGet("riesig"))
+        assertEquals(0L, p.sizeBytes())
     }
 
-    @Test fun fassung084KennungVerschiedenProAdresse() {
-        assertNotEquals(LogoPlatte.kennung("https://a/x.png"), LogoPlatte.kennung("https://a/x.jpg"))
-        assertEquals(LogoPlatte.kennung("https://a/x.png"), LogoPlatte.kennung("https://a/x.png"))
-        assertEquals(32, LogoPlatte.kennung("x").length)
+    @Test fun version084KeyDiffersPerUrl() {
+        assertNotEquals(LogoPlatte.identifierOf("https://a/x.png"), LogoPlatte.identifierOf("https://a/x.jpg"))
+        assertEquals(LogoPlatte.identifierOf("https://a/x.png"), LogoPlatte.identifierOf("https://a/x.png"))
+        assertEquals(32, LogoPlatte.identifierOf("x").length)
     }
 }

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Liest die Jahresverzeichnisse des House Clerk (<Jahr>FD.zip mit XML) und schreibt die Liste der
-Papier-PTRs (FilingType P, DocID nicht elektronisch) als JSON.
-Elektronische Meldungen haben eine DocID, die mit 2 beginnt und mindestens 8 Stellen hat.
-Aufruf: python -I liste.py <ziel.json> <2025FD.zip> [<2026FD.zip> ...]"""
+"""Reads the annual indexes of the House Clerk (<Jahr>FD.zip with XML) and writes the list of
+paper PTRs (FilingType P, DocID not electronic) as JSON.
+Electronic filings have a DocID that begins with 2 and has at least 8 digits.
+Invocation: python -I liste.py <ziel.json> <2025FD.zip> [<2026FD.zip> ...]"""
 import json
 import os
 import re

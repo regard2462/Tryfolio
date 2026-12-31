@@ -42,12 +42,12 @@ import app.tryfolio.engine.Kursspanne
 import app.tryfolio.i18n.S
 import app.tryfolio.market.MarketApi
 
-// Bausteine des oberen Teils der Wertpapierseite (5.92): Symbole der Kopfzeile, kleine Schalter unter dem Chart,
-// die Zeile zur erwarteten Kursspanne, die eigene Notiz, die aufklappbare Beschreibung und die Derivate-Karte (5.93).
+// Building blocks of the upper part of the security page (5.92): icons of the header row, small switches below the chart,
+// the row on the expected price range, one's own note, the expandable description and the derivatives card (5.93).
 
-// Rundes Symbol in der Kopfzeile wie das Plus der Watchlist: 48 dp Tippflaeche, darin ein Kreis.
+// Round icon in the header row like the plus of the watchlist: 48 dp tap area, a circle within it.
 @Composable
-internal fun KopfSymbol(icon: ImageVector, beschreibung: String, onClick: () -> Unit) {
+internal fun HeaderIcon(icon: ImageVector, beschreibung: String, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = beschreibung },
         contentAlignment = Alignment.Center,
@@ -61,12 +61,12 @@ internal fun KopfSymbol(icon: ImageVector, beschreibung: String, onClick: () -> 
     }
 }
 
-// Kleiner Schalter in grauer Schrift wie „Indikatoren“; eingeschaltet mit Haken davor.
+// Small switch in gray text like „Indikatoren“; when switched on with a check mark in front.
 @Composable
-internal fun KleinerSchalter(text: String, an: Boolean, onClick: () -> Unit) {
+internal fun SmallToggle(text: String, an: Boolean, onClick: () -> Unit) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.textKlick(6.dp, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+        Modifier.textClick(6.dp, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (an) {
@@ -77,25 +77,25 @@ internal fun KleinerSchalter(text: String, an: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Erwartete Kursspanne in 30 Tagen als eine Zeile unter dem Chart; ein Tipp zeigt Grundlage und Erklaerung. Ohne
-// Daten zur Schwankung bleibt die Zeile weg.
+// Expected price range in 30 days as one line below the chart; a tap shows basis and explanation. Without
+// data on volatility the line stays away.
 @Composable
-internal fun KursspanneZeile(spanne: Kursspanne.Spanne?, geladen: Boolean, kf: KursFormat) {
+internal fun PriceRangeRow(spanne: Kursspanne.Spanne?, geladen: Boolean, kf: KursFormat) {
     if (spanne == null || !geladen) return
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     var offen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { offen = !offen }.padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                S.p1Spanne(kf.preis(spanne.unten), kf.preis(spanne.oben), spanne.tage),
+                S.p1Range(kf.priceFor(spanne.unten), kf.priceFor(spanne.oben), spanne.tage),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.width(6.dp))
-            AufklappPfeil(offen)
+            ExpandArrow(offen)
         }
         if (offen) {
             Text(
-                S.kcSpanneQuelle(spanne.quelle == Kursspanne.Quelle.IMPLIZIT, Fmt.pct(spanne.sigma * 100, 0)),
+                S.kcRangeSource(spanne.quelle == Kursspanne.Quelle.IMPLIZIT, Fmt.pct(spanne.sigma * 100, 0)),
                 style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp),
             )
             Text(S.p1SpanneMehr, style = MaterialTheme.typography.bodySmall, color = grau, modifier = Modifier.padding(top = 2.dp))
@@ -103,24 +103,24 @@ internal fun KursspanneZeile(spanne: Kursspanne.Spanne?, geladen: Boolean, kf: K
     }
 }
 
-// Eigene Notiz zum Wert unter der Position; ein Tipp oeffnet sie. Ohne Notiz steht hier nichts, angelegt wird sie
-// ueber das Symbol in der Kopfzeile.
+// Own note on the security below the position; a tap opens it. Without a note there is nothing here, it is created
+// via the icon in the header row.
 @Composable
-internal fun NotizZeile(notiz: String, onClick: () -> Unit) {
+internal fun NoteRow(notiz: String, onClick: () -> Unit) {
     if (notiz.isBlank()) return
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(S.notiz, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AufklappText(notiz, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        ExpandableText(notiz, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
-// Beschreibungstext. Mit hoechstens GANZ_BIS_ZEILEN Zeilen steht er ganz da, ohne Pfeil und ohne Tippflaeche (0.77).
-// Ein laengerer zeigt zugeklappt drei Zeilen; am Ende der dritten steht ein kleiner Pfeil nach unten, der in den Text
-// hinein auslaeuft, ein Tipp klappt auf und wieder zu. Die Zeilen werden vor dem Zeichnen gemessen.
+// Description text. With at most GANZ_BIS_ZEILEN lines it is shown in full, without an arrow and without a tap area (0.77).
+// A longer one shows three lines when collapsed; at the end of the third is a small downward arrow that fades into
+// the text, a tap expands and collapses again. The lines are measured before drawing.
 @Composable
-internal fun GekuerzterText(text: String, offen: Boolean, immerAufklappbar: Boolean = false, onClick: () -> Unit) {
-    val grund = flaeche()
-    // Weiche Trennstriche aus der Quelle entfernen, damit kein Wort getrennt wird
+internal fun TruncatedText(text: String, offen: Boolean, immerAufklappbar: Boolean = false, onClick: () -> Unit) {
+    val grund = areaOf()
+    // Remove soft hyphens from the source so that no word is split
     val ohneTrennung = remember(text) { text.replace(Char(0x00AD).toString(), "") }
     val messer = androidx.compose.ui.text.rememberTextMeasurer()
     val stil = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp)
@@ -139,39 +139,39 @@ internal fun GekuerzterText(text: String, offen: Boolean, immerAufklappbar: Bool
                     overflow = TextOverflow.Clip,
                     lineHeight = 24.sp,
                 )
-                // Kurzer Text mit weiterem Inhalt dahinter (ganzer Artikel): kleiner Pfeil unter dem Text, ohne den Text zu verdecken
+                // Short text with further content behind it (whole article): small arrow below the text, without covering the text
                 if (!offen && !lang && immerAufklappbar) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
                         ChevronDown(width = 11.dp)
                     }
                 }
             }
-            if (!offen && lang) Blende(grund, Modifier.align(Alignment.BottomEnd), klein = false)
+            if (!offen && lang) FadeOverlay(grund, Modifier.align(Alignment.BottomEnd), klein = false)
         }
     }
 }
 
-// Kleiner, unauffaelliger Textknopf unter einem Beschreibungstext (Uebersetzen, Original).
+// Small, inconspicuous text button below a description text (translate, original).
 @Composable
-internal fun UebersetzenKnopf(text: String, onClick: () -> Unit) {
+internal fun TranslateButton(text: String, onClick: () -> Unit) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp).textKnopf(vertikal = 8.dp, onClick = onClick),
+        modifier = Modifier.padding(horizontal = 20.dp).textButton(vertikal = 8.dp, onClick = onClick),
     )
 }
 
-// Derivate: gruener und roter Long/Short-Balken wie im Detailblatt der Optionen, bei auslaendischen Aktien
-// ueber die US-Notierung; ohne Optionsdaten nur die antippbare Zeile (5.96).
+// Derivatives: green and red long/short bar as in the options detail sheet, for foreign stocks
+// via the US listing; without options data only the tappable row (5.96).
 @Composable
-internal fun HebelKarte(
+internal fun LeverageCard(
     state: AppState, symbol: String, mitOptionen: Boolean, onLong: () -> Unit, onShort: () -> Unit,
-    // Oeffnet das Blatt „Optionen“ mit der Auswertung der Optionskette; null, wenn die Seite es nicht fuehrt
+    // Opens the sheet „Optionen“ (options) with the evaluation of the option chain; null if the page does not carry it
     onOptionen: (() -> Unit)? = null,
 ) {
-    // Zustand: geladen = Ergebnis liegt vor (auch ohne Daten). Start aus dem Zwischenspeicher, damit nichts springt.
-    // Die ISIN kommt oft erst nach den Stammdaten; mit ihr laeuft die Abfrage bei der Euronext neu (0.76).
+    // State: geladen = result is available (even without data). Start from the cache so that nothing jumps.
+    // The ISIN often arrives only after the master data; with it the query at Euronext runs again (0.76).
     val companies by state.companies.collectAsStateWithLifecycle()
     val isin = remember(symbol, companies) { state.isinFor(symbol) }
     val vorab = remember(symbol, mitOptionen, isin) { if (mitOptionen) state.market.optionVolumesCached(symbol, isin) else Pair(true, null) }
@@ -184,25 +184,25 @@ internal fun HebelKarte(
         geladen = true
     }
     val o = optionen?.takeIf { it.total > 0 }
-    // Erwartung: der Wert selbst hat ein US-Optionskuerzel, dann liegen Optionsdaten fast immer vor.
-    val erwartet = remember(symbol, mitOptionen) { mitOptionen && state.market.optionenDirekt(symbol) }
-    val zeigen = DerivateAnzeige.zeigen(geladen, o != null, erwartet)
+    // Expectation: the security itself has a US options ticker, then options data is almost always available.
+    val erwartet = remember(symbol, mitOptionen) { mitOptionen && state.market.hasDirectOptions(symbol) }
+    val zeigen = DerivateAnzeige.showIt(geladen, o != null, erwartet)
     SectionHeader(
         S.derivatives, chevron = true, onClick = onLong,
         unten = if (zeigen == DerivateAnzeige.Zeigen.NUR_ZEILE) 0.dp else 12.dp,
     )
     when (zeigen) {
-        DerivateAnzeige.Zeigen.PLATZHALTER -> LongShortPlatzhalter(onLong)
+        DerivateAnzeige.Zeigen.PLATZHALTER -> LongShortPlaceholder(onLong)
         DerivateAnzeige.Zeigen.BALKEN -> {
-            // Unter dem Mindestumsatz sagt der Anteil nichts: derselbe Satz wie in der Stimmungszeile, kein Balken daneben
-            if (o != null && !app.tryfolio.engine.Optionsanalyse.genugHandel(o.total, o.offen)) {
+            // Below the minimum volume the share says nothing: the same sentence as in the sentiment row, no bar next to it
+            if (o != null && !app.tryfolio.engine.Optionsanalyse.hasEnoughTrading(o.total, o.offen)) {
                 Text(app.tryfolio.i18n.Widerspruch081Texte.t("o.zuWenig"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp))
             } else {
                 LongShortBars(o?.longPct, onLong, onShort, app.tryfolio.i18n.Verstaendnis081Texte.t("dv.calls"), app.tryfolio.i18n.Verstaendnis081Texte.t("dv.puts"))
             }
             if (o != null && onOptionen != null) NavRow(S.opTitel, onClick = onOptionen)
         }
-        // Ohne Optionsumsatz steht eine kurze Angabe unter der Überschrift (die Überschrift führt weiter zu den Derivaten)
+        // Without options volume a short statement is shown below the heading (the heading still leads to the derivatives)
         DerivateAnzeige.Zeigen.NUR_ZEILE -> if (geladen) {
             Text(S.widgetVolaLeer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp))
         }

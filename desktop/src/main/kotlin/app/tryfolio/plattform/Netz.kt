@@ -7,10 +7,10 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-// Netzzugriffe der Desktop-Teile (Logos, Artikeltext). Kurse und News laufen wie auf Android ueber MarketApi.
+// Network access of the desktop parts (logos, article text). Prices and news run via MarketApi as on Android.
 internal object Netz {
-    // BROWSER: Kennung fuer Artikeltexte und Downloads aus dem Browser. Alle anderen Abrufe nutzen MarketApi.BROWSER_UA
-    // (Ersatzabrufe.KENNUNG ist dieselbe Chrome-Kennung). Keine Angaben zum Nutzer.
+    // BROWSER: identifier for article texts and downloads from the browser. All other fetches use MarketApi.BROWSER_UA
+    // (Ersatzabrufe.KENNUNG is the same Chrome identifier). No details about the user.
     val BROWSER: String get() = app.tryfolio.market.Browserkennung.windows()
 
     val client: OkHttpClient by lazy {
@@ -25,10 +25,10 @@ internal object Netz {
             .build()
     }
 
-    // null bei Fehler, hoechstens max Bytes.
+    // null on error, at most max bytes.
     fun bytes(url: String, max: Int = 4 * 1024 * 1024, kennung: String = app.tryfolio.market.Ersatzabrufe.KENNUNG): ByteArray? = runCatching {
-        // Wikimedia und SEC bekommen die offene App-Kennung (Browserkennung.kennungFuer), die SEC ohne Kontakt keinen Abruf.
-        val k = app.tryfolio.market.Browserkennung.kennungFuerAdresse(url, kennung) ?: return@runCatching null
+        // Wikimedia and SEC get the open app identifier (Browserkennung.userAgentFor), the SEC no fetch without a contact.
+        val k = app.tryfolio.market.Browserkennung.userAgentForUrl(url, kennung) ?: return@runCatching null
         val req = Request.Builder().url(url)
             .header("User-Agent", k)
             .header("Accept-Language", if (I18n.lang.code == "de") "de-DE,de;q=0.9,en;q=0.6" else "en-GB,en;q=0.9")

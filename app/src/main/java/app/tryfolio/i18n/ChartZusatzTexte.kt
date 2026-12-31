@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Wellenzaehlung und der Gewinnlinie im erweiterten Chart. Ein Schluessel je Text, Platzhalter {0}; der Test
-// vergleicht beide Sprachen.
+// Texts of the wave count and the profit line in the extended chart. One key per text, placeholders {0}; the test
+// compares both languages.
 internal object ChartZusatzTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object ChartZusatzTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "ew.name" to "Elliott-Wellen",

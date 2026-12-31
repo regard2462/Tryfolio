@@ -1,7 +1,7 @@
-# Liest die Jahresmeldung des Praesidenten (OGE Form 278e) aus: Teil 6 (Bestaende und Ertraege) und Teil 7 (Geschaefte).
-# Das Formular hat eine Textebene; die Zeilen entstehen aus den Wortpositionen (Spalten nach den Kopfzeilen der Seite).
-# Aufruf: python -I jahresmeldung.py <278e.pdf> <ziel.json>
-# Ergebnis: {"teil6": [{konto, nr, n, wert}], "teil7": [{konto, nr, n, a, d, von, bis}], "probleme": [...]}
+# Reads the President's annual report (OGE Form 278e): Part 6 (holdings and income) and Part 7 (transactions).
+# The form has a text layer; the rows are built from the word positions (columns according to the header rows of the page).
+# Invocation: python -I jahresmeldung.py <278e.pdf> <ziel.json>
+# Result: {"teil6": [{konto, nr, n, wert}], "teil7": [{konto, nr, n, a, d, von, bis}], "probleme": [...]}
 
 import json
 import re
@@ -19,7 +19,7 @@ NR = re.compile(r"^\d+(\.\d+)?$")
 
 
 def spanne(text):
-    """Wertspanne in Dollar: (von, bis); bis None bei „Over …“; None ohne Betrag."""
+    """Value range in dollars: (from, to); to None for „Over …“; None without amount."""
     t = text.replace(" ", "")
     if re.search(r"None\(orlessthan\$1,001\)", t, re.I):
         return (0, 1000)
@@ -33,8 +33,8 @@ def spanne(text):
 
 
 def spalten(woerter, namen):
-    """x-Beginn der Spalten aus der Kopfzeile der Tabelle ('#', 'Description', ...): nur Woerter auf der Hoehe von
-    'Description', sonst greift etwa 'Income' aus der Ueberschrift 'Part 6: Other Assets and Income'."""
+    """x start of the columns from the header row of the table ('#', 'Description', ...): only words at the height of
+    'Description', otherwise 'Income' from the heading 'Part 6: Other Assets and Income' would catch."""
     beschreibung = [w for w in woerter if w[4] == "Description"]
     if not beschreibung:
         return {}
@@ -59,7 +59,7 @@ def zeilen(seite, teil):
             return None, []
         grenzen = [("nr", -1), ("n", k["Description"][0] - 4), ("eif", k["EIF"][0] - 4), ("wert", k["Value"][0] - 4), ("ertrag", k["Income"][0] - 4)]
     oben = k["#"][1] + 4
-    # bis an den unteren Rand: die letzte Zeile einer Seite steht knapp darueber (Querformat, 612 pt hoch)
+    # down to the bottom edge: the last row of a page sits just above it (landscape, 612 pt high)
     tabelle = [x for x in w if x[1] > oben and not x[4].startswith("OGE") and x[3] < seite.rect.height - 4]
     breite_nr = k["Description"][0] - 4
 
@@ -106,7 +106,7 @@ for i, seite in enumerate(doc):
     if kopf is None:
         probleme.append({"seite": i + 1, "grund": "keine Kopfzeile"})
         continue
-    # Zwischenueberschriften (Konten) ueber den Zeilen: Woerter ausserhalb jeder Zeile, nach Hoehe gruppiert
+    # Subheadings (accounts) above the rows: words outside every row, grouped by height
     ueber = {}
     for y0, x0, t in kopf:
         ueber.setdefault(round(y0 / 6), []).append((x0, t))
@@ -130,7 +130,7 @@ for i, seite in enumerate(doc):
             teil6.append({"konto": konto[teil], "nr": z["nr"], "n": (z.get("n") or "").strip(), "wert": z.get("wert", ""),
                           "von": sp[0] if sp else None, "bis": sp[1] if sp else None, "ertrag": z.get("ertrag", ""), "seite": i + 1})
 
-# Lueckenpruefung: Die Zeilen tragen je Depot eine fortlaufende Nummer; fehlt eine, hat das Lesen eine Zeile verloren
+# Gap check: the rows carry a running number per account; if one is missing, reading lost a row
 for name, liste in (("teil6", teil6), ("teil7", teil7)):
     je = {}
     for z in liste:

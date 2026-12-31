@@ -1,9 +1,9 @@
 package java.util
 
 /**
- * Ersatz fuer java.util.LinkedHashMap mit Zugriffsreihenfolge und removeEldestEntry (Kotlin/Native hat nur eine
- * geschlossene Fassung ohne beides). Wie in Java rueckt bei accessOrder jeder Zugriff per get, put und getOrDefault
- * den Eintrag ans Ende; nach dem Einfuegen eines neuen Schluessels entscheidet removeEldestEntry ueber das Entfernen des aeltesten.
+ * Substitute for java.util.LinkedHashMap with access order and removeEldestEntry (Kotlin/Native only has a
+ * closed version without either). As in Java, with accessOrder every access via get, put and getOrDefault moves
+ * the entry to the end; after inserting a new key, removeEldestEntry decides about removing the eldest.
  */
 open class LinkedHashMap<K, V>(@Suppress("UNUSED_PARAMETER") initialCapacity: Int, @Suppress("UNUSED_PARAMETER") loadFactor: Float, private val accessOrder: Boolean) :
     MutableMap<K, V> {
@@ -23,27 +23,27 @@ open class LinkedHashMap<K, V>(@Suppress("UNUSED_PARAMETER") initialCapacity: In
     override fun containsValue(value: V): Boolean = d.containsValue(value)
 
     @Suppress("UNCHECKED_CAST")
-    private fun anHinten(key: K) {
+    private fun moveToEnd(key: K) {
         if (accessOrder && d.containsKey(key)) { val v = d.remove(key) as V; d[key] = v }
     }
 
     override fun get(key: K): V? {
         val v = d[key]
-        if (v != null || d.containsKey(key)) anHinten(key)
+        if (v != null || d.containsKey(key)) moveToEnd(key)
         return v
     }
 
     @Suppress("UNCHECKED_CAST")
     fun getOrDefault(key: K, defaultValue: V): V {
         if (!d.containsKey(key)) return defaultValue
-        anHinten(key)
+        moveToEnd(key)
         return d[key] as V
     }
 
     override fun put(key: K, value: V): V? {
         val neu = !d.containsKey(key)
         val alt = d.put(key, value)
-        if (!neu) anHinten(key)
+        if (!neu) moveToEnd(key)
         else {
             val aeltester = d.entries.firstOrNull()
             if (aeltester != null && removeEldestEntry(aeltester)) d.remove(aeltester.key)

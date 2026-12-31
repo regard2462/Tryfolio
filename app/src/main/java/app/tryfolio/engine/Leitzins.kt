@@ -11,18 +11,18 @@ import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 import kotlin.math.abs
 
-// Leitzins-Historie [0.78]: Leitzinsen der Zentralbanken aus dem Datenportal der BIS (Central bank policy rates,
-// Datensatz WS_CBPOL). Die Datei globus/leitzins.json (tools/daten/leitzins.py) traegt je Land die Monatsreihe als
-// Laufliste und die letzten Zinsschritte mit Tag. Neuere Tageswerte holt die App je Land nach (adresse, ergaenzen).
-// Saetze in Prozent; die Datei speichert Tausendstel.
+// Key interest rate history [0.78]: policy rates of the central banks from the BIS data portal (Central bank policy rates,
+// data set WS_CBPOL). The file globus/leitzins.json (tools/daten/leitzins.py) carries per country the monthly series as
+// a run-length list and the latest rate steps with day. The app fetches newer daily values per country (adresse, ergaenzen).
+// Rates in percent; the file stores thousandths.
 object Leitzins {
 
     const val DATEI = "globus/leitzins.json"
 
-    // Hoechstzahl der Zinsschritte je Land
+    // Maximum number of rate steps per country
     const val SCHRITTE = 12
 
-    // Beitritt zum Euroraum (Januar des Jahres), soweit nicht 1999. Bis dahin gilt die Reihe der eigenen Zentralbank.
+    // Accession to the euro area (January of the year), where not 1999. Until then the series of the own central bank applies.
     private val EURO_BEITRITT = mapOf(
         "GR" to 2001, "SI" to 2007, "CY" to 2008, "MT" to 2008, "SK" to 2009, "EE" to 2011, "LV" to 2014, "LT" to 2015, "HR" to 2023, "BG" to 2026,
     )
@@ -31,32 +31,32 @@ object Leitzins {
         val aenderung: Double get() = nachher - vorher
     }
 
-    // ab: erster Monat als Jahr * 12 + (Monat - 1). werte: ein Satz je Monat ab dort, null ohne Wert.
-    // schritte: aelteste zuerst. letzterTag: letzter Tag mit Tageswert, null ohne Tageswerte.
+    // ab: first month as year * 12 + (month - 1). werte: one rate per month from there, null without a value.
+    // schritte: oldest first. letzterTag: last day with a daily value, null without daily values.
     class Reihe(val ab: Int, val werte: List<Double?>, val schritte: List<Schritt>, val letzterTag: LocalDate?) {
         val bis: Int get() = ab + werte.size - 1
     }
 
     class Datei(val stand: String, val laender: Map<String, Reihe>)
 
-    private fun satz(e: JsonElement?): Double? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull?.div(1000.0)
+    private fun sentenceOrRate(e: JsonElement?): Double? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull?.div(1000.0)
 
-    // "1999-01" zu Jahr * 12 + (Monat - 1); null bei anderer Form
-    fun monat(s: String): Int? {
+    // "1999-01" to year * 12 + (month - 1); null for a different form
+    fun monthOf(s: String): Int? {
         if (s.length != 7 || s[4] != '-') return null
         val j = s.substring(0, 4).toIntOrNull() ?: return null
         val m = s.substring(5).toIntOrNull()?.takeIf { it in 1..12 } ?: return null
         return j * 12 + m - 1
     }
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val l = w["l"] as? JsonObject ?: return null
         val aus = LinkedHashMap<String, Reihe>()
         for ((land, v) in l) {
             val o = v as? JsonObject ?: continue
-            val ab = (o["ab"] as? JsonPrimitive)?.content?.let { monat(it) } ?: continue
+            val ab = (o["ab"] as? JsonPrimitive)?.content?.let { monthOf(it) } ?: continue
             val lauf = o["w"] as? JsonArray ?: continue
             if (lauf.size % 2 != 0) continue
             val werte = ArrayList<Double?>()
@@ -64,7 +64,7 @@ object Leitzins {
             for (i in 0 until lauf.size step 2) {
                 val n = (lauf[i + 1] as? JsonPrimitive)?.intOrNull
                 if (n == null || n <= 0 || werte.size + n > 2400) { gut = false; break }
-                val s = satz(lauf[i])
+                val s = sentenceOrRate(lauf[i])
                 repeat(n) { werte.add(s) }
             }
             if (!gut || werte.isEmpty() || werte.all { it == null }) continue
@@ -72,7 +72,7 @@ object Leitzins {
                 val a = e as? JsonArray ?: return@mapNotNull null
                 if (a.size != 3) return@mapNotNull null
                 val tag = runCatching { LocalDate.parse((a[0] as JsonPrimitive).content) }.getOrNull() ?: return@mapNotNull null
-                Schritt(tag, satz(a[1]) ?: return@mapNotNull null, satz(a[2]) ?: return@mapNotNull null)
+                Schritt(tag, sentenceOrRate(a[1]) ?: return@mapNotNull null, sentenceOrRate(a[2]) ?: return@mapNotNull null)
             }.sortedBy { it.tag }
             val letzter = (o["t"] as? JsonPrimitive)?.content?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             aus[land] = Reihe(ab, werte, schritte, letzter)
@@ -80,12 +80,12 @@ object Leitzins {
         if (aus.isEmpty()) null else Datei(stand, aus)
     }.getOrNull()
 
-    // Gebiet der BIS, dessen Leitzins heute in einem Land gilt: der Euroraum fuer Eurolaender, sonst das Land selbst.
-    fun gebiet(a2: String): String = if (a2 in LaenderMarkt.EURO) LaenderMarkt.EURORAUM else a2
+    // BIS area whose key rate applies in a country today: the euro area for euro countries, otherwise the country itself.
+    fun rateArea(a2: String): String = if (a2 in LaenderMarkt.EURO) LaenderMarkt.EURORAUM else a2
 
-    // Reihe eines Landes (alpha-2). Eurolaender: die eigene Reihe bis zum Beitritt, danach die des Euroraums; die
-    // Zinsschritte sind die der EZB seit dem Beitritt.
-    fun fuer(d: Datei, a2: String): Reihe? {
+    // Series of a country (alpha-2). Euro countries: the own series until accession, then that of the euro area; the
+    // rate steps are those of the ECB since accession.
+    fun forItem(d: Datei, a2: String): Reihe? {
         val eigen = d.laender[a2]
         if (a2 !in LaenderMarkt.EURO) return eigen
         val euro = d.laender[LaenderMarkt.EURORAUM] ?: return eigen
@@ -100,17 +100,17 @@ object Leitzins {
         return Reihe(eigen.ab, davor + danach, schritte, euro.letzterTag)
     }
 
-    // ---- Nachtragen aus den Tageswerten der BIS
+    // ---- Adding from the daily values of the BIS
 
-    // Tageswerte eines Gebiets ab dem Monat nach dem Ende der Reihe
-    fun adresse(gebiet: String, r: Reihe): String {
+    // Daily values of an area from the month after the end of the series
+    fun addressFrom(gebiet: String, r: Reihe): String {
         val m = r.bis + 1
         val ab = "${m / 12}-${(m % 12 + 1).toString().padStart(2, '0')}-01"
         return "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.$gebiet?startPeriod=$ab&detail=dataonly&format=csv"
     }
 
-    // CSV der BIS (FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE) zu Tageswerten eines Gebiets, aufsteigend; NaN und Leeres fehlen.
-    fun tageLesen(csv: String, gebiet: String): List<Pair<LocalDate, Double>> {
+    // BIS CSV (FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE) to daily values of an area, ascending; NaN and empty are omitted.
+    fun parseRateDays(csv: String, gebiet: String): List<Pair<LocalDate, Double>> {
         val zeilen = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (zeilen.isEmpty()) return emptyList()
         val kopf = zeilen.first().split(',').map { it.trim().trim('"') }
@@ -129,25 +129,25 @@ object Leitzins {
         return aus.sortedBy { it.first }
     }
 
-    // Verkleinert eine Antwort auf die gebrauchten Spalten fuer die Speicherung; null ohne Werte.
-    fun tageKuerzen(csv: String, gebiet: String): String? {
-        val t = tageLesen(csv, gebiet)
+    // Reduces a response to the needed columns for storage; null without values.
+    fun shortenRateDays(csv: String, gebiet: String): String? {
+        val t = parseRateDays(csv, gebiet)
         if (t.isEmpty()) return null
         return "FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\n" + t.joinToString("\n") { "D,$gebiet,${it.first},${it.second}" }
     }
 
-    // Aktueller Satz laut Reihe: nach dem letzten Zinsschritt, sonst der letzte Monatswert
-    fun aktuell(r: Reihe): Double? = r.schritte.lastOrNull()?.nachher ?: r.werte.lastOrNull { it != null }
+    // Current rate according to the series: after the last rate step, otherwise the last monthly value
+    fun currentOne(r: Reihe): Double? = r.schritte.lastOrNull()?.nachher ?: r.werte.lastOrNull { it != null }
 
-    private fun gleich(a: Double, b: Double) = abs(a - b) < 0.0005
+    private fun isSameAs(a: Double, b: Double) = abs(a - b) < 0.0005
 
-    // Reihe um Tageswerte verlaengert: Monate nach dem Ende bekommen den letzten Tageswert des Monats, Wechsel nach dem
-    // letzten bekannten Tag werden Zinsschritte. Tage vor dem Ende der Reihe aendern nichts.
-    fun ergaenzen(r: Reihe, tage: List<Pair<LocalDate, Double>>): Reihe {
+    // Series extended by daily values: months after the end get the last daily value of the month, changes after the
+    // last known day become rate steps. Days before the end of the series change nothing.
+    fun supplement(r: Reihe, tage: List<Pair<LocalDate, Double>>): Reihe {
         if (tage.isEmpty()) return r
         val werte = ArrayList(r.werte)
         val schritte = ArrayList(r.schritte)
-        var satz = aktuell(r)
+        var satz = currentOne(r)
         var letzter = r.letzterTag
         for ((tag, wert) in tage.sortedBy { it.first }) {
             val m = tag.year * 12 + tag.monthValue - 1
@@ -158,53 +158,53 @@ object Leitzins {
             }
             val neu = if (letzter != null) tag > letzter else m > r.bis
             if (!neu) continue
-            if (satz != null && !gleich(satz, wert)) schritte.add(Schritt(tag, satz, wert))
+            if (satz != null && !isSameAs(satz, wert)) schritte.add(Schritt(tag, satz, wert))
             satz = wert
             letzter = tag
         }
         return Reihe(r.ab, werte, schritte.takeLast(SCHRITTE), letzter)
     }
 
-    // ---- Kernzeile und Verlauf
+    // ---- Core line and history
 
-    // satz: aktueller Leitzins. seit: Tag des letzten Zinsschritts; ohne Zinsschritt der erste Tag des Monats, seit dem
-    // die Monatsreihe den Satz zeigt (nurMonat).
+    // satz: current key rate. seit: day of the last rate step; without a rate step the first day of the month since which
+    // the monthly series shows the rate (nurMonat).
     class Kern(val satz: Double, val seit: LocalDate, val nurMonat: Boolean)
 
-    fun kern(r: Reihe): Kern? {
-        val satz = aktuell(r) ?: return null
+    fun coreOf(r: Reihe): Kern? {
+        val satz = currentOne(r) ?: return null
         r.schritte.lastOrNull()?.let { return Kern(satz, it.tag, false) }
         var i = r.werte.indexOfLast { it != null }
         if (i < 0) return null
-        while (i > 0 && r.werte[i - 1]?.let { gleich(it, satz) } == true) i--
+        while (i > 0 && r.werte[i - 1]?.let { isSameAs(it, satz) } == true) i--
         val m = r.ab + i
         return Kern(satz, LocalDate.of(m / 12, m % 12 + 1, 1), true)
     }
 
-    // Verlauf als Treppe fuer das Diagramm: (Jahr mit Bruchteil, Satz) ab dem Monat abMonat (Jahr * 12 + Monat - 1);
-    // jeder Wechsel bekommt zwei Punkte am selben Ort, Luecken werden uebersprungen.
-    fun treppe(r: Reihe, abMonat: Int = r.ab): List<Pair<Double, Double>> {
+    // History as a staircase for the chart: (year with fraction, rate) from the month abMonat (year * 12 + month - 1);
+    // every change gets two points at the same place, gaps are skipped.
+    fun stepLine(r: Reihe, abMonat: Int = r.ab): List<Pair<Double, Double>> {
         val aus = ArrayList<Pair<Double, Double>>()
         var vorher: Double? = null
         for (i in maxOf(abMonat - r.ab, 0) until r.werte.size) {
             val v = r.werte[i] ?: continue
             val x = (r.ab + i) / 12.0
             if (vorher == null) aus.add(x to v)
-            else if (!gleich(vorher, v)) { aus.add(x to vorher); aus.add(x to v) }
+            else if (!isSameAs(vorher, v)) { aus.add(x to vorher); aus.add(x to v) }
             vorher = v
         }
         if (vorher != null) aus.add((r.ab + r.werte.size) / 12.0 to vorher)
         return aus
     }
 
-    // Erster Monat des Verlaufs: hoechstens jahre Jahre zurueck, fruehestens der erste Monat mit Wert
-    fun verlaufAb(r: Reihe, jahre: Int): Int {
+    // First month of the history: at most jahre years back, at the earliest the first month with a value
+    fun historyFrom(r: Reihe, jahre: Int): Int {
         val erster = r.ab + r.werte.indexOfFirst { it != null }.coerceAtLeast(0)
         return maxOf(erster, r.bis + 1 - jahre * 12)
     }
 
-    // Hoechster und tiefster Satz ab einem Monat
-    fun spanne(r: Reihe, abMonat: Int): Pair<Double, Double>? {
+    // Highest and lowest rate from a month on
+    fun spreadOf(r: Reihe, abMonat: Int): Pair<Double, Double>? {
         val w = r.werte.drop(maxOf(abMonat - r.ab, 0)).filterNotNull()
         return if (w.isEmpty()) null else w.min() to w.max()
     }

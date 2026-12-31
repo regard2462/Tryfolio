@@ -3,8 +3,8 @@ package java.util.concurrent
 import app.tryfolio.ios.Sperre
 
 /*
- * Ersatz fuer CopyOnWriteArrayList und ConcurrentLinkedDeque: jeder Zugriff unter der gemeinsamen Sperre, Durchlaeufe
- * gehen wie in Java ueber eine Momentaufnahme (keine ConcurrentModificationException).
+ * Substitute for CopyOnWriteArrayList and ConcurrentLinkedDeque: every access under the common lock, iterations
+ * go over a snapshot as in Java (no ConcurrentModificationException).
  */
 
 class CopyOnWriteArrayList<E> private constructor(private val l: ArrayList<E>, @Suppress("UNUSED_PARAMETER") marke: Unit) : AbstractMutableList<E>() {
@@ -24,11 +24,11 @@ class CopyOnWriteArrayList<E> private constructor(private val l: ArrayList<E>, @
 
     fun addIfAbsent(e: E): Boolean = Sperre.mit { if (l.contains(e)) false else l.add(e) }
 
-    override fun iterator(): MutableIterator<E> = bild().iterator()
-    override fun listIterator(): MutableListIterator<E> = bild().listIterator()
-    override fun listIterator(index: Int): MutableListIterator<E> = bild().listIterator(index)
+    override fun iterator(): MutableIterator<E> = pictureOf().iterator()
+    override fun listIterator(): MutableListIterator<E> = pictureOf().listIterator()
+    override fun listIterator(index: Int): MutableListIterator<E> = pictureOf().listIterator(index)
 
-    private fun bild(): MutableList<E> = Sperre.mit { ArrayList(l) }
+    private fun pictureOf(): MutableList<E> = Sperre.mit { ArrayList(l) }
 }
 
 class ConcurrentLinkedDeque<E> : AbstractMutableCollection<E>() {
@@ -37,17 +37,17 @@ class ConcurrentLinkedDeque<E> : AbstractMutableCollection<E>() {
     override val size: Int get() = Sperre.mit { d.size }
     override fun isEmpty(): Boolean = Sperre.mit { d.isEmpty() }
 
-    private fun nichtNull(e: Any?) { if (e == null) throw NullPointerException() }
+    private fun requireNotNullValue(e: Any?) { if (e == null) throw NullPointerException() }
 
     override fun add(element: E): Boolean { addLast(element); return true }
-    fun addFirst(e: E) { nichtNull(e); Sperre.mit { d.addFirst(e) } }
-    fun addLast(e: E) { nichtNull(e); Sperre.mit { d.addLast(e) } }
+    fun addFirst(e: E) { requireNotNullValue(e); Sperre.mit { d.addFirst(e) } }
+    fun addLast(e: E) { requireNotNullValue(e); Sperre.mit { d.addLast(e) } }
     fun offer(e: E): Boolean = offerLast(e)
     fun offerFirst(e: E): Boolean { addFirst(e); return true }
     fun offerLast(e: E): Boolean { addLast(e); return true }
     fun push(e: E) = addFirst(e)
 
-    // Wie in Java: bei leerer Schlange null, auch wenn der Typ das nicht zeigt (Plattformtyp)
+    // As in Java: null on an empty queue, even if the type does not show this (platform type)
     @Suppress("UNCHECKED_CAST")
     fun peekFirst(): E = Sperre.mit { d.firstOrNull() } as E
 

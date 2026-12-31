@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/globus/ranglisten-wipo.json: Gesamtwert des Global Innovation Index (GII) je Land.
+# Builds app/src/main/assets/globus/ranglisten-wipo.json: overall score of the Global Innovation Index (GII) per country.
 #
-# Quelle und Bedingungen (am 26.11.2026 auf https://www.wipo.int/publications/en/details.jsp?id=4807 gelesen): WIPO,
-# Global Innovation Index 2025, Lizenz "Attribution 4.0 International (CC BY 4.0)". Verlangt: Namensnennung, Link zur
-# Lizenz, Hinweis auf Aenderungen. Die Datei traegt den Gesamtwert (SCORE der Zeile "Global Innovation Index",
-# 0 bis 100) auf drei Stellen gerundet (die App zeigt eine); den Rang zaehlt die App selbst (Platz 1 hat den hoechsten Wert).
-# robots.txt von www.wipo.int sperrt /o/, /c/, /events/, /shared/, /images/ und weitere, nicht /edocs/pubdocs/.
+# Source and terms (read on 26.11.2026 on https://www.wipo.int/publications/en/details.jsp?id=4807): WIPO,
+# Global Innovation Index 2025, license "Attribution 4.0 International (CC BY 4.0)". Required: attribution, link to the
+# license, notice of changes. The file carries the overall score (SCORE of the row "Global Innovation Index",
+# 0 to 100) rounded to three decimals (the app shows one); the app counts the rank itself (place 1 has the highest value).
+# robots.txt of www.wipo.int blocks /o/, /c/, /events/, /shared/, /images/ and others, not /edocs/pubdocs/.
 #
-# Aufruf:
-#   python -I tools/daten/wipo_innovation.py holen <Ordner>                      laedt die Tabelle (Browserkennung, kein Konto)
-#   python -I tools/daten/wipo_innovation.py bauen <Ordner> --stand=JJJJ-MM-TT   liest sie aus dem Ordner und schreibt die Datei
-# Danach: python tools/daten/manifest.py bauen   (nicht signieren)
+# Invocation:
+#   python -I tools/daten/wipo_innovation.py holen <Ordner>                      downloads the table (browser user agent, no account)
+#   python -I tools/daten/wipo_innovation.py bauen <Ordner> --stand=JJJJ-MM-TT   reads it from the folder and writes the file
+# Then: python tools/daten/manifest.py bauen   (do not sign)
 #
-# Pflege: Der GII erscheint jaehrlich im September, der Dateiname traegt das Jahr (URL und AUSGABE unten anpassen).
-# Aendern sich Blatt- oder Spaltennamen, bricht "bauen" ab.
+# Maintenance: the GII appears annually in September, the file name carries the year (adjust URL and AUSGABE below).
+# If sheet or column names change, "bauen" aborts.
 #
-# Schnittstelle der Datei (wie ranglisten.json): i = {"innov": {alpha-3: [Jahr der Ausgabe, Gesamtwert]}}
+# Interface of the file (like ranglisten.json): i = {"innov": {alpha-3: [year of the issue, overall score]}}
 
 import json
 import os
@@ -51,7 +51,7 @@ def holen(ordner):
 
 
 def lesen(pfad):
-    """{alpha-3: (Gesamtwert, veroeffentlichter Rang)} aus dem Blatt Data."""
+    """{alpha-3: (overall score, published rank)} from the sheet Data."""
     blaetter = xlsx_lesen.blaetter(pfad)
     daten = blaetter.get("Data")
     if not daten:
@@ -74,8 +74,8 @@ def lesen(pfad):
 
 def bauen(ordner, stand):
     werte = lesen(os.path.join(ordner, DATEI))
-    # Gegenprobe: Raenge aus den geschriebenen (gerundeten) Werten gleich den veroeffentlichten Raengen. Mit einer Stelle
-    # stimmten 20 Raenge nicht, mit drei Stellen alle; die App zeigt nur eine Stelle.
+    # Cross-check: ranks from the written (rounded) values equal the published ranks. With one decimal
+    # 20 ranks did not match, with three decimals all did; the app shows only one decimal.
     rund = {a3: round(w, STELLEN) for a3, (w, _) in werte.items()}
     for a3, (_, rang) in werte.items():
         if rang != 1 + sum(1 for x in rund.values() if x > rund[a3] + 1e-12):

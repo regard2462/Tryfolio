@@ -2,16 +2,16 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Zugaenge fuer Insidermeldungen mit eigenem Schluessel. Ein Schluessel je Text.
+// Texts of the access credentials for insider filings with your own key. One key per text.
 object InsiderSchluesselTexte {
 
     fun text(deutsch: Boolean, key: String): String = (if (deutsch) DE else EN)[key].orEmpty()
 
-    // In der Sprache der App.
+    // In the app's language.
     fun t(key: String): String = text(I18n.lang == Lang.DE, key)
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "dart.name" to "OpenDART (Südkorea)",

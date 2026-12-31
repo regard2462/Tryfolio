@@ -3,12 +3,12 @@ package app.tryfolio.engine
 import app.tryfolio.market.MarketApi
 import kotlin.math.abs
 
-// [0.84] Finanzanalyse-Erweiterungen: DuPont-Zerlegung der Eigenkapitalrendite (ROE),
-// Common-Size- und Vorjahresrechnung fuer Abschluesse.
-// Reine Rechnungen ohne Netzabruf und ohne Android-Abhaengigkeiten.
+// [0.84] Financial analysis extensions: DuPont decomposition of return on equity (ROE),
+// common-size and year-over-year calculation for statements.
+// Pure calculations without network fetch and without Android dependencies.
 object FinanzAnalyse084 {
 
-    // ------------------------------------------------------------ 1. DuPont-Zerlegung (ROE)
+    // ------------------------------------------------------------ 1. DuPont decomposition (ROE)
 
     data class DupontJahr(
         val jahr: String,
@@ -19,16 +19,16 @@ object FinanzAnalyse084 {
         val roePct: Double,
     )
 
-    // Zerlegt die Eigenkapitalrendite je Geschaeftsjahr (bis maxJahre, aeltestes zuerst):
-    // Nettomarge = Gewinn / Umsatz (in %)
-    // Kapitalumschlag = Umsatz / Bilanzsumme
-    // Finanzhebel = Bilanzsumme / Eigenkapital
-    // ROE = Nettomarge * Kapitalumschlag * Finanzhebel (in %)
-    // Jahre mit fehlenden Werten, Umsatz <= 0, Bilanzsumme <= 0 oder Eigenkapital <= 0 werden uebersprungen.
-    fun dupont(jahre: List<Qualitaet.Jahr>, maxJahre: Int = 5): List<DupontJahr> {
+    // Decomposes return on equity per fiscal year (up to maxJahre, oldest first):
+    // net margin = profit / revenue (in %)
+    // asset turnover = revenue / total assets
+    // financial leverage = total assets / equity
+    // ROE = net margin * asset turnover * financial leverage (in %)
+    // Years with missing values, revenue <= 0, total assets <= 0 or equity <= 0 are skipped.
+    fun dupontYears(jahre: List<Qualitaet.Jahr>, maxJahre: Int = 5): List<DupontJahr> {
         if (jahre.isEmpty() || maxJahre <= 0) return emptyList()
-        // Bilanzposten in der Einheit des Umsatzes (wie bei Piotroski und Altman), auch bei gemerkten Jahren
-        return Qualitaet.einheitBereinigt(jahre)
+        // balance sheet items in the unit of revenue (as with Piotroski and Altman), also for remembered years
+        return Qualitaet.unitCorrected(jahre)
             .sortedBy { it.ende }
             .mapNotNull { j ->
                 val umsatz = j.umsatz?.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null
@@ -48,8 +48,8 @@ object FinanzAnalyse084 {
             .takeLast(maxJahre)
     }
 
-    // Rueckfall aus dem Firmenprofil, wenn keine Jahresabschluesse geladen sind.
-    fun dupontAusProfil(p: MarketApi.Profile): List<DupontJahr> {
+    // fallback from the company profile when no annual financial statements are loaded.
+    fun dupontFromProfile(p: MarketApi.Profile): List<DupontJahr> {
         val letzte = p.yearly.lastOrNull() ?: return emptyList()
         val umsatz = letzte.revenue.takeIf { it.isFinite() && it > 0.0 } ?: return emptyList()
         val gewinn = letzte.earnings.takeIf { it.isFinite() } ?: return emptyList()
@@ -60,33 +60,33 @@ object FinanzAnalyse084 {
         val marge = gewinn / umsatz * 100.0
         val umschlag = umsatz / bilanzsumme
         val hebel = bilanzsumme / eigenkapital
-        val roe = RoeEinheitlich.ausAbschluss(gewinn, eigenkapital) ?: (marge * umschlag * hebel)
+        val roe = RoeEinheitlich.roeFromStatement(gewinn, eigenkapital) ?: (marge * umschlag * hebel)
         if (!marge.isFinite() || !umschlag.isFinite() || !hebel.isFinite() || !roe.isFinite()) return emptyList()
         val jahrText = letzte.label.trim().take(4).ifBlank { letzte.label }
         return listOf(DupontJahr(jahrText, letzte.label, marge, umschlag, hebel, roe))
     }
 
-    // ------------------------------------------------------------ 2. Common-Size und YoY
+    // ------------------------------------------------------------ 2. Common-size and YoY
 
     enum class AnsichtModus { ABSOLUT, COMMON_SIZE, YOY }
 
-    // Anteil am Bezugswert in Prozent (z. B. % vom Umsatz oder % der Bilanzsumme).
-    // Bei fehlendem oder nicht-positivem Bezugswert null.
-    fun commonSizeProzent(wert: Double?, bezug: Double?): Double? {
+    // share of the reference value in percent (e.g. % of revenue or % of total assets).
+    // null if the reference value is missing or not positive.
+    fun commonSizePercent(wert: Double?, bezug: Double?): Double? {
         if (wert == null || bezug == null || !wert.isFinite() || !bezug.isFinite() || bezug <= 0.0) return null
         val erg = wert / bezug * 100.0
         return erg.takeIf { it.isFinite() }
     }
 
-    // Veraenderung zum Vorjahr in Prozent. Bei nicht-positivem Vorjahreswert null, da sonst kein sinnvolles Vorzeichen entsteht.
-    fun yoyProzent(aktuell: Double?, vorher: Double?): Double? {
+    // change from the previous year in percent. null for a non-positive previous-year value, since no meaningful sign arises otherwise.
+    fun yoyPercent(aktuell: Double?, vorher: Double?): Double? {
         if (aktuell == null || vorher == null || !aktuell.isFinite() || !vorher.isFinite() || vorher <= 0.0) return null
         val erg = (aktuell - vorher) / vorher * 100.0
         return erg.takeIf { it.isFinite() }
     }
 
-    // Vergleichsperiode fuer YoY: bei Jahren das Vorjahr, bei Quartalen nach Moeglichkeit dasselbe Quartal des Vorjahrs.
-    fun vorjahrPeriode(periods: List<MarketApi.FinPeriod>, quarterly: Boolean): MarketApi.FinPeriod? {
+    // comparison period for YoY: for years the previous year, for quarters if possible the same quarter of the previous year.
+    fun previousYearPeriod(periods: List<MarketApi.FinPeriod>, quarterly: Boolean): MarketApi.FinPeriod? {
         if (periods.size < 2) return null
         if (!quarterly) return periods[periods.lastIndex - 1]
         val latest = periods.last()
@@ -95,14 +95,14 @@ object FinanzAnalyse084 {
             val ziel = "${m.groupValues[1]}Q${m.groupValues[2].toInt() - 1}"
             periods.firstOrNull { it.label.trim() == ziel }?.let { return it }
         }
-        // Beschriftung ist ein Datum (Quartale aus der Gewinn- und Verlustrechnung): Quartal mit Ende rund ein Jahr vor dem letzten
+        // label is a date (quarters from the income statement): quarter with end about one year before the last one
         if (latest.endDate > 0L) {
             val tagMs = 86_400_000L
             val soll = latest.endDate - 365L * tagMs
             periods.filter { it !== latest && it.endDate > 0L && abs(it.endDate - soll) <= 20L * tagMs }
                 .minByOrNull { abs(it.endDate - soll) }?.let { return it }
         }
-        // Kein Vorjahresquartal in der Liste: nichts anzeigen, das Vorquartal waere eine falsche Veraenderung zum Vorjahr
+        // no prior-year quarter in the list: show nothing, the previous quarter would be a wrong year-over-year change
         return null
     }
 }

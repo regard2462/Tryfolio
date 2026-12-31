@@ -6,22 +6,22 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-// Graue und schwarze Liste der FATF (Financial Action Task Force gegen Geldwaesche und Terrorfinanzierung) je Land:
-// globus/fatf.json (tools/daten/fatf_listen.py). Nur Laender, die auf einer der Listen stehen, haben eine Stufe.
+// Grey and black list of the FATF (Financial Action Task Force against money laundering and terrorist financing) per country:
+// globus/fatf.json (tools/daten/fatf_listen.py). Only countries that are on one of the lists have a level.
 object LaenderFatf {
 
     const val DATEI = "globus/fatf.json"
     const val SEITE = "https://www.fatf-gafi.org/"
 
-    // GRAU: verstaerkte Ueberwachung. SCHWARZ_SORGFALT: Aufruf zu verstaerkter Sorgfalt. SCHWARZ_GEGENMASSNAHMEN: Aufruf zu Gegenmassnahmen.
+    // GRAU: increased monitoring. SCHWARZ_SORGFALT: call for enhanced due diligence. SCHWARZ_GEGENMASSNAHMEN: call for counter-measures.
     enum class Stufe(val nummer: Int) { GRAU(1), SCHWARZ_SORGFALT(2), SCHWARZ_GEGENMASSNAHMEN(3) }
 
-    // url: die Seite der grauen Liste dieses Stands (Quellenangabe der FATF: Titel, Monat und Jahr, Adresse)
+    // url: the page of the grey list of this state (FATF source citation: title, month and year, address)
     class Datei(val stand: String, val url: String, val laender: Map<String, Stufe>)
 
-    fun lesen(text: String): Datei? = runCatching {
+    fun readFrom(text: String): Datei? = runCatching {
         val w = Json.parseToJsonElement(text).jsonObject
-        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.tag(it) != null } ?: return null
+        val stand = (w["stand"] as? JsonPrimitive)?.content?.takeIf { Alter.dayOf(it) != null } ?: return null
         val url = (w["url"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://www.fatf-gafi.org/") } ?: SEITE
         val l = w["l"] as? JsonObject ?: return null
         val aus = LinkedHashMap<String, Stufe>()
@@ -32,5 +32,5 @@ object LaenderFatf {
         if (aus.isEmpty()) null else Datei(stand, url, aus)
     }.getOrNull()
 
-    fun fuer(d: Datei, a3: String): Stufe? = d.laender[a3]
+    fun forItem(d: Datei, a3: String): Stufe? = d.laender[a3]
 }

@@ -26,9 +26,9 @@ import app.tryfolio.engine.Bewertungsblick
 import app.tryfolio.i18n.S
 import app.tryfolio.ui.umbruch.Text
 
-// Terminzeile unter "Ereignisse": Datumsfeld, Titel mit Zeile darunter, rechts Ampel mit Abweichung, Glocke, Pfeil.
-// Der Titel bricht nie mitten im Wort: Reicht die Breite neben dem Wert rechts nicht fuer das laengste Wort des Titels
-// (grosse Schrift), steht der Wert mit der Ampel unter dem Titel statt rechts.
+// Date row under "Ereignisse" (Events): date box, title with a line below, on the right traffic light with deviation, bell, arrow.
+// The title never breaks in the middle of a word: if the width next to the value on the right is not enough for the longest word of
+// the title (large font), the value with the traffic light goes below the title instead of on the right.
 @Composable
 internal fun EreignisZeile(
     title: String, ts: Long, subtitle: String?, onClick: (() -> Unit)?,
@@ -38,13 +38,13 @@ internal fun EreignisZeile(
     val titelStil = MaterialTheme.typography.titleSmall
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
-    val feld = datumsFeldBreite(app.tryfolio.data.Lang.DE == app.tryfolio.i18n.I18n.lang, titelStil, MaterialTheme.typography.labelSmall)
+    val feld = dateBadgeWidth(app.tryfolio.data.Lang.DE == app.tryfolio.i18n.I18n.lang, titelStil, MaterialTheme.typography.labelSmall)
     val rechts = ueberraschung?.let { u -> if (u.prozentSinnvoll) Fmt.signedPct(u.abweichung, 1) else unterschied }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stapeln = if (ueberraschung == null) false else {
-            fun breite(t: String) = messer.measure(t, titelStil, softWrap = false).size.width
-            val wort = title.split(' ', ' ').filter { it.isNotEmpty() }.maxOfOrNull { breite(it) } ?: 0
-            val wert = with(dichte) { ((rechts?.let { breite(it) } ?: 0).toDp() + AMPEL_GROESSE + 22.dp) }
+            fun breadthOf(t: String) = messer.measure(t, titelStil, softWrap = false).size.width
+            val wort = title.split(' ', ' ').filter { it.isNotEmpty() }.maxOfOrNull { breadthOf(it) } ?: 0
+            val wert = with(dichte) { ((rechts?.let { breadthOf(it) } ?: 0).toDp() + AMPEL_GROESSE + 22.dp) }
             val rest = maxWidth - 40.dp - feld - 14.dp - (if (onGlocke != null) 36.dp else 0.dp) - (if (onClick != null) 24.dp else 0.dp) - wert
             with(dichte) { wort.toDp() } > rest
         }
@@ -52,12 +52,12 @@ internal fun EreignisZeile(
             Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DatumsFeld(ts)
+            DateBadge(ts)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Text(title, style = titelStil)
                 if (stapeln && ueberraschung != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    AmpelPunkt(ampelZeichen(ueberraschung.ampel), ampelFarbe(ueberraschung.ampel))
+                    TrafficLightDot(trafficLightSymbol(ueberraschung.ampel), trafficLightColor(ueberraschung.ampel))
                     Spacer(Modifier.width(6.dp))
                     if (rechts != null) Text(rechts, style = titelStil, softWrap = false)
                 }
@@ -65,7 +65,7 @@ internal fun EreignisZeile(
             }
             if (!stapeln) ueberraschung?.let { u ->
                 Spacer(Modifier.width(8.dp))
-                AmpelPunkt(ampelZeichen(u.ampel), ampelFarbe(u.ampel))
+                TrafficLightDot(trafficLightSymbol(u.ampel), trafficLightColor(u.ampel))
                 Spacer(Modifier.width(6.dp))
                 if (rechts != null) Text(rechts, style = titelStil, softWrap = false)
                 Spacer(Modifier.width(8.dp))

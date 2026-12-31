@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-// Signal-Haeufung als Quer-Filter im Aktienfinder (Vorlagen 44 und 45) und die Quellen Rueckkauf, neue Aktien und NT 10-K der Marke.
+// Signal clustering as a cross filter in the stock finder (templates 44 and 45) and the sources buyback, new shares and NT 10-K of the flag.
 class Fassung088W2FinderSignaleTest {
     private val jetzt = 1_800_000_000_000L
 
@@ -21,65 +21,65 @@ class Fassung088W2FinderSignaleTest {
         werte = listOfNotNull(leerTrend?.let { Feld.LEER_TREND to it }, rueckkauf?.let { Feld.RUECKKAUF_BETRAG to it }).toMap(),
     )
 
-    private fun pruefung(vorlage: String, d: Aktienfinder.Daten): Pruefung {
-        val v = FinderVorlagen.vorlage(vorlage)!!
-        return FinderRaster.pruefen(listOf(d), v.grenzen, v, jetzt).getValue(d.symbol)
+    private fun qualityCheck(vorlage: String, d: Aktienfinder.Daten): Pruefung {
+        val v = FinderVorlagen.templateOf(vorlage)!!
+        return FinderRaster.verify(listOf(d), v.grenzen, v, jetzt).getValue(d.symbol)
     }
 
-    @Test fun vorlagenSindDaMitFortlaufenderNummer() {
-        assertEquals(44, FinderVorlagen.vorlage("SIGNALE_DAFUER")!!.nummer)
-        assertEquals(45, FinderVorlagen.vorlage("SIGNALE_DAGEGEN")!!.nummer)
+    @Test fun templatesPresentWithConsecutiveNumber() {
+        assertEquals(44, FinderVorlagen.templateOf("SIGNALE_DAFUER")!!.nummer)
+        assertEquals(45, FinderVorlagen.templateOf("SIGNALE_DAGEGEN")!!.nummer)
         assertEquals(FinderVorlagen.VORLAGEN.size, FinderVorlagen.VORLAGEN.map { it.nummer }.distinct().size)
     }
 
-    @Test fun dafuerBrauchtDreiVonVierQuellen() {
-        // Vier von vier: Insiderkauf, sinkende Leerverkaeufe, Rueckkauf 1,5 % des Boersenwerts, Analysten kaufen
-        assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 3e7)))
-        // Drei von vier reichen
-        assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 1e6)))
-        // Zwei von vier nicht
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAFUER", daten(40, 3.5, leerTrend = -10.0, rueckkauf = 1e6)))
+    @Test fun proNeedsThreeOfFourSources() {
+        // Four of four: insider buying, falling short sales, buyback 1.5 % of market value, analysts say buy
+        assertEquals(Pruefung.JA, qualityCheck("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 3e7)))
+        // Three of four are enough
+        assertEquals(Pruefung.JA, qualityCheck("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 1e6)))
+        // Two of four are not
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAFUER", daten(40, 3.5, leerTrend = -10.0, rueckkauf = 1e6)))
     }
 
-    @Test fun dafuerPrueftSchwellenAnDerGrenze() {
-        // Rueckkauf genau 1 % des Boersenwerts, Insider genau 30, Note genau 2,0
-        assertEquals(Pruefung.JA, pruefung("SIGNALE_DAFUER", daten(30, 2.0, rueckkauf = 2e7)))
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAFUER", daten(29, 2.1, rueckkauf = 2e7)))
+    @Test fun proChecksThresholdsAtTheLimit() {
+        // Buyback exactly 1 % of market value, insiders exactly 30, rating exactly 2.0
+        assertEquals(Pruefung.JA, qualityCheck("SIGNALE_DAFUER", daten(30, 2.0, rueckkauf = 2e7)))
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAFUER", daten(29, 2.1, rueckkauf = 2e7)))
     }
 
-    @Test fun dafuerMitBoersenwertUnterGrenzeFaelltRaus() {
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 3e6, boersenwert = 1e8)))
+    @Test fun proWithMarketCapBelowLimitIsDropped() {
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAFUER", daten(40, 1.8, leerTrend = -10.0, rueckkauf = 3e6, boersenwert = 1e8)))
     }
 
-    @Test fun dagegenBrauchtAlleDreiQuellen() {
-        assertEquals(Pruefung.JA, pruefung("SIGNALE_DAGEGEN", daten(-40, 3.2, leer = 12.0)))
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAGEGEN", daten(-40, 3.2, leer = 5.0)))
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAGEGEN", daten(-20, 3.2, leer = 12.0)))
-        assertEquals(Pruefung.NEIN, pruefung("SIGNALE_DAGEGEN", daten(-40, 2.5, leer = 12.0)))
+    @Test fun conNeedsAllThreeSources() {
+        assertEquals(Pruefung.JA, qualityCheck("SIGNALE_DAGEGEN", daten(-40, 3.2, leer = 12.0)))
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAGEGEN", daten(-40, 3.2, leer = 5.0)))
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAGEGEN", daten(-20, 3.2, leer = 12.0)))
+        assertEquals(Pruefung.NEIN, qualityCheck("SIGNALE_DAGEGEN", daten(-40, 2.5, leer = 12.0)))
     }
 
-    @Test fun nurUsUndUnvollstaendigGekennzeichnet() {
+    @Test fun usOnlyAndMarkedIncomplete() {
         for (id in listOf("SIGNALE_DAFUER", "SIGNALE_DAGEGEN")) {
-            val v = FinderVorlagen.vorlage(id)!!
+            val v = FinderVorlagen.templateOf(id)!!
             assertTrue(v.nurUs)
             assertTrue(v.unvollstaendig)
         }
     }
 
-    @Test fun leerTrendIstEinzelabrufFeld() {
+    @Test fun shortTrendIsSingleFetchField() {
         assertEquals(FinderVorlagen.Stufe.EINZEL, Feld.LEER_TREND.stufe)
-        assertEquals(-10.0, FinderVorlagen.wert(daten(1, 1.0, leerTrend = -10.0), Feld.LEER_TREND)!!, 1e-9)
-        assertNull(FinderVorlagen.wert(daten(1, 1.0), Feld.LEER_TREND))
+        assertEquals(-10.0, FinderVorlagen.valueFor(daten(1, 1.0, leerTrend = -10.0), Feld.LEER_TREND)!!, 1e-9)
+        assertNull(FinderVorlagen.valueFor(daten(1, 1.0), Feld.LEER_TREND))
     }
 
-    // ---- Quellen der Marke
+    // ---- sources of the flag
 
     private val heute = LocalDate.of(2026, 12, 8).toEpochDay()
 
     private fun w(art: AchtK.Art, tag: String, detail: AchtK.Detail? = null) = AchtK.Warnzeichen(art, tag, AchtK.Rolle.KEINE, "0001-$tag", "a.htm", detail)
 
-    @Test fun achtkSignaleTeilenInWarnzeichenUndKapital() {
-        val l = SignalHaeufung.achtkSignale(
+    @Test fun eightKSignalsSplitIntoWarningsAndCapital() {
+        val l = SignalHaeufung.eightKSignals(
             listOf(
                 w(AchtK.Art.INSOLVENZ, "2026-11-20"),
                 w(AchtK.Art.VERSPAETET, "2026-11-25"),
@@ -96,26 +96,26 @@ class Fassung088W2FinderSignaleTest {
         assertEquals(4, l.size)
     }
 
-    @Test fun rueckkaufUndSinkendeLeerverkaeufeZaehlenDafuer() {
-        assertNotNull(SignalHaeufung.rueckkaufSignal(0.01, heute))
-        assertNull(SignalHaeufung.rueckkaufSignal(0.0099, heute))
-        assertNull(SignalHaeufung.rueckkaufSignal(Double.NaN, heute))
+    @Test fun buybackAndFallingShortInterestCountFor() {
+        assertNotNull(SignalHaeufung.buybackSignal(0.01, heute))
+        assertNull(SignalHaeufung.buybackSignal(0.0099, heute))
+        assertNull(SignalHaeufung.buybackSignal(Double.NaN, heute))
         val l = listOfNotNull(
-            SignalHaeufung.rueckkaufSignal(0.02, heute), SignalHaeufung.leerSignal(1, true, heute),
-            SignalHaeufung.stufenSignal(2, 0, heute),
+            SignalHaeufung.buybackSignal(0.02, heute), SignalHaeufung.shortInterestSignal(1, true, heute),
+            SignalHaeufung.ratingChangeSignal(2, 0, heute),
         )
-        val h = SignalHaeufung.rechnen(l, heute)!!
+        val h = SignalHaeufung.calculateIt(l, heute)!!
         assertEquals(1, h.richtung)
         assertEquals(3, h.quellen)
         assertTrue(h.teile.all { it.aktuell })
     }
 
-    @Test fun dagegenMitNtMeldungNeuenAktienUndInsidern() {
-        val achtk = SignalHaeufung.achtkSignale(
+    @Test fun conWithNtFilingNewSharesAndInsiders() {
+        val achtk = SignalHaeufung.eightKSignals(
             listOf(w(AchtK.Art.VERSPAETET, "2026-12-01"), w(AchtK.Art.AKTIENANGEBOT, "2026-11-30")),
         )
         val ins = SignalHaeufung.Signal(SignalHaeufung.Gruppe.INSIDER, -1, heute - 3)
-        val h = SignalHaeufung.rechnen(achtk + ins, heute)!!
+        val h = SignalHaeufung.calculateIt(achtk + ins, heute)!!
         assertEquals(-1, h.richtung)
         assertEquals(setOf(SignalHaeufung.Gruppe.WARNZEICHEN, SignalHaeufung.Gruppe.KAPITAL, SignalHaeufung.Gruppe.INSIDER), h.teile.map { it.gruppe }.toSet())
     }

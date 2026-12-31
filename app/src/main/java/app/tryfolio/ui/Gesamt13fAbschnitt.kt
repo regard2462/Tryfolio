@@ -27,9 +27,9 @@ import app.tryfolio.i18n.S
 import app.tryfolio.market.Gesamt13f
 import kotlin.math.abs
 
-// Abschnitt "Alle Fonds im Quartal" bei den Investoren (0.77): zugeklappt die Zahl der Melder und das Quartal, aufgeklappt
-// Meistgekauft und Meistverkauft aus den Meldungen aller 13F-Melder (Gesamt13f). Je Liste stehen fuenf Zeilen, der Rest
-// hinter "weitere". Jede Zeile ist ein Eintrag der LazyColumn.
+// Section "Alle Fonds im Quartal" (All funds in the quarter) for the investors (0.77): collapsed the number of filers and the quarter, expanded
+// Most bought and Most sold from the filings of all 13F filers (Gesamt13f). Each list has five lines, the rest
+// behind "weitere" (more). Each line is a LazyColumn item.
 internal class Gesamt13fZustand(
     val offen: Boolean, val kaufMehr: Boolean, val verkaufMehr: Boolean,
     val umschalten: () -> Unit, val kaufUmschalten: () -> Unit, val verkaufUmschalten: () -> Unit,
@@ -37,41 +37,41 @@ internal class Gesamt13fZustand(
 
 private const val SICHTBAR = 5
 
-internal fun LazyListScope.gesamt13fAbschnitt(
+internal fun LazyListScope.total13fSection(
     state: AppState, datei: Gesamt13f.Datei?, kauf: List<Gesamt13f.Wert>, verkauf: List<Gesamt13f.Wert>,
     z: Gesamt13fZustand, oeffnen: (String) -> Unit,
 ) {
     if (datei == null || (kauf.isEmpty() && verkauf.isEmpty())) return
     item(key = "g13-kopf", contentType = "kern-kopf") {
-        WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.meistgekauft(), Modifier.fillMaxWidth()) {
-            KernKopf(
-                S.g13Titel, KernZeile(listOf(KernTeil(S.g13KernMelder(Fmt.num(datei.melder.toDouble(), 0), quartalKurz(datei.stichtag))))),
+        WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.mostBoughtCard(), Modifier.fillMaxWidth()) {
+            KeySectionHeader(
+                S.g13Titel, KernZeile(listOf(KernTeil(S.g13CoreFilers(Fmt.num(datei.melder.toDouble(), 0), shortQuarterLabel(datei.stichtag))))),
                 z.offen, gross = false, onClick = z.umschalten,
             )
         }
     }
     if (!z.offen) return
-    liste("g13k", S.g13Gekauft, S.g13Netto(true), kauf, z.kaufMehr, z.kaufUmschalten, state, oeffnen, app.tryfolio.data.WidgetVorgabe.meistgekauft())
-    liste("g13v", S.g13Verkauft, S.g13Netto(false), verkauf, z.verkaufMehr, z.verkaufUmschalten, state, oeffnen)
+    listOfItems("g13k", S.g13Gekauft, S.g13Net(true), kauf, z.kaufMehr, z.kaufUmschalten, state, oeffnen, app.tryfolio.data.WidgetVorgabe.mostBoughtCard())
+    listOfItems("g13v", S.g13Verkauft, S.g13Net(false), verkauf, z.verkaufMehr, z.verkaufUmschalten, state, oeffnen)
     item(key = "g13-stand", contentType = "kern-text") {
         Text(
-            S.g13Stand(Fmt.num(datei.melder.toDouble(), 0), Fmt.date(runCatching { java.time.LocalDate.parse(datei.bis).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L))),
+            S.g13AsOf(Fmt.num(datei.melder.toDouble(), 0), Fmt.date(runCatching { java.time.LocalDate.parse(datei.bis).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrDefault(0L))),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
 }
 
-private fun LazyListScope.liste(
+private fun LazyListScope.listOfItems(
     id: String, titel: String, spalte: String, werte: List<Gesamt13f.Wert>, mehr: Boolean, umschalten: () -> Unit, state: AppState, oeffnen: (String) -> Unit,
     widget: app.tryfolio.data.WidgetVorgabe.Vorgabe? = null,
 ) {
     if (werte.isEmpty()) return
-    // Ueberschrift der Liste, rechts die Beschriftung der Zahlenspalte
+    // Heading of the list, on the right the label of the number column
     item(key = "$id-titel", contentType = "kern-titel") {
-        WidgetLangDruck(state, widget, Modifier.fillMaxWidth()) {
+        WidgetLongPress(state, widget, Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Zwischenkopf(titel, Modifier.weight(1f))
+                IntermediateHeading(titel, Modifier.weight(1f))
                 Text(
                     spalte, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 20.dp, bottom = 5.dp),
@@ -82,7 +82,7 @@ private fun LazyListScope.liste(
     val groesste = werte.maxOf { abs(it.netto) }.coerceAtLeast(1)
     val sichtbar = if (mehr) werte else werte.take(SICHTBAR)
     items(sichtbar.size, key = { "$id-" + sichtbar[it].kuerzel }, contentType = { "g13-zeile" }) { i ->
-        MitTrenner(i > 0) { Gesamt13fZeile(state, sichtbar[i], groesste, oeffnen) }
+        WithDivider(i > 0) { Total13fRow(state, sichtbar[i], groesste, oeffnen) }
     }
     if (werte.size > SICHTBAR) item(key = "$id-mehr", contentType = "g13-mehr") {
         Row(
@@ -90,20 +90,20 @@ private fun LazyListScope.liste(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (mehr) S.g13Weniger else S.g13Weitere(werte.size - SICHTBAR), style = MaterialTheme.typography.bodyMedium,
+                if (mehr) S.g13Weniger else S.g13More(werte.size - SICHTBAR), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f), maxLines = 1, softWrap = false,
             )
-            AufklappPfeil(mehr)
+            ExpandArrow(mehr)
         }
     }
 }
 
-// Name mit Kuerzel, darunter Wertfluss und Zahl der Halter, ein Balken im Verhaeltnis der Netto-Kaeufer zum groessten
-// Wert der Liste; rechts Dreieck und Zahl der Netto-Kaeufer bzw. -Verkaeufer.
+// Name with ticker, below it value flow and number of holders, a bar in the ratio of net buyers to the largest
+// value of the list; on the right triangle and number of net buyers or net sellers.
 @Composable
-private fun Gesamt13fZeile(state: AppState, w: Gesamt13f.Wert, groesste: Int, oeffnen: (String) -> Unit) {
+private fun Total13fRow(state: AppState, w: Gesamt13f.Wert, groesste: Int, oeffnen: (String) -> Unit) {
     val signal = LocalSignal.current
-    val sym = CopyRouten.symbol(w.kuerzel)
+    val sym = CopyRouten.symbolFor(w.kuerzel)
     val name = CopyRouten.name(w.kuerzel, w.name)
     val farbe = if (w.netto >= 0) signal.up else signal.down
     Row(
@@ -113,8 +113,8 @@ private fun Gesamt13fZeile(state: AppState, w: Gesamt13f.Wert, groesste: Int, oe
         InstrumentLogo(state, sym, name, size = 36)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            NamenText(name, zusatz = " (${w.kuerzel})", style = MaterialTheme.typography.titleSmall)
-            PunktText(S.g13Unten(w.fluss >= 0, Fmt.dollarKompakt(abs(w.fluss)), Fmt.num(w.halter.toDouble(), 0)), style = MaterialTheme.typography.bodySmall)
+            NameText(name, zusatz = " (${w.kuerzel})", style = MaterialTheme.typography.titleSmall)
+            DotSeparatedText(S.g13Bottom(w.fluss >= 0, Fmt.compactDollar(abs(w.fluss)), Fmt.num(w.halter.toDouble(), 0)), style = MaterialTheme.typography.bodySmall)
             Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Box(Modifier.fillMaxWidth((abs(w.netto).toFloat() / groesste).coerceIn(0.02f, 1f)).fillMaxSize().background(farbe))
             }

@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-# Baut app/src/main/assets/indikatoren/anomalien.json fuer das Werkzeug "Markt schlagen": je Signal aus der
-# Anomalienforschung die mittlere Monatsrendite des Long-Short-Portfolios in der Stichprobe der Studie, danach bis zum
-# Jahr der Veroeffentlichung und nach der Veroeffentlichung.
+# Builds app/src/main/assets/indikatoren/anomalien.json for the tool "Markt schlagen" (beat the market): for each signal from
+# anomaly research, the mean monthly return of the long-short portfolio in the sample of the study, afterwards up to the
+# year of publication and after publication.
 #
-# Quelle: Chen und Zimmermann (2022), "Open Source Cross-Sectional Asset Pricing", Critical Finance Review 11(2),
-# Datenstand 2026.10, https://www.openassetpricing.com, Lizenz CC BY 4.0. Gebraucht werden zwei Dateien des Datensatzes
+# Source: Chen and Zimmermann (2022), "Open Source Cross-Sectional Asset Pricing", Critical Finance Review 11(2),
+# data version 2026.10, https://www.openassetpricing.com, license CC BY 4.0. Two files of the dataset are needed
 # https://huggingface.co/datasets/OpenSourceAP/CrossSection :
-#   SignalDoc.csv                          Signalbeschreibung (Jahr der Veroeffentlichung, Stichprobe der Studie)
+#   SignalDoc.csv                          signal description (year of publication, sample of the study)
 #   Portfolios/Full Sets OP/PredictorLSretWide.parquet
-#                                          Monatsrenditen der Long-Short-Portfolios in Prozent, eine Spalte je Signal
-# Die Renditen liest dieses Skript als Seiten der Zeilenschnittstelle des Datensatzes (JSON, je 100 Monate):
+#                                          monthly returns of the long-short portfolios in percent, one column per signal
+# This script reads the returns as pages of the dataset's row interface (JSON, 100 months each):
 #   https://datasets-server.huggingface.co/rows?dataset=OpenSourceAP%2FCrossSection&config=long_short_returns&split=train&offset=0&length=100
-# abgelegt als rows-0.json, rows-100.json ... im selben Ordner wie SignalDoc.csv.
+# stored as rows-0.json, rows-100.json ... in the same folder as SignalDoc.csv.
 #
-# Aufruf: python tools/daten/anomalien.py <Ordner> [Zieldatei]
+# Invocation: python tools/daten/anomalien.py <Ordner> [target file]
 #
-# Abgrenzung nach Kalenderjahren (die Signalbeschreibung nennt nur Jahre): Stichprobe = erstes bis letztes Jahr der
-# Stichprobe, dazwischen = danach bis einschliesslich Jahr der Veroeffentlichung, danach = ab dem Folgejahr.
-# Aufgenommen werden Signale der Gruppe "Predictor" mit mindestens MIN_MONATE Monaten in der Stichprobe und danach.
+# Delimitation by calendar years (the signal description only gives years): sample = first to last year of the
+# sample, in between = afterwards up to and including the year of publication, afterwards = from the following year.
+# Included are signals of the group "Predictor" with at least MIN_MONATE months in the sample and after it.
 
 import csv
 import glob
@@ -30,7 +30,7 @@ STAND = "2026-10"
 
 
 def renditen(ordner):
-    # Monat (JJJJ, MM) -> {Signal: Rendite in Prozent}
+    # Month (YYYY, MM) -> {signal: return in percent}
     aus = {}
     seiten = glob.glob(os.path.join(ordner, "rows-*.json"))
     if not seiten:

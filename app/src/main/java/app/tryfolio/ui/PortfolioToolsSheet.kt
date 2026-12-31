@@ -8,7 +8,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import app.tryfolio.plattform.mausWischen
+import app.tryfolio.plattform.mouseSwipe
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -108,47 +108,47 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-// Werkzeuge in Analytics, die mit dem ganzen Depot rechnen.
+// Tools in Analytics that compute with the whole portfolio.
 enum class PortfolioTool { PERFORMANCE, CHECK, FINDER, WEALTH, SPARPLAN, WITHDRAWAL, CRASH, SCENARIO, DIVIDENDS, DIVERSIFICATION, REBALANCE, STILLHALTER, AUFFAELLIG, STUFEN, HAEUSER, OPTIONS, MARKT, HEBEL, GRENZE, BACKTEST, LANGSICHT, ROTATION, FAKTOREN, WEISHEITEN }
 
-// Seiten im Depot-Check in dieser Reihenfolge, zusammen eine Zeile der Werkzeugliste.
+// Pages in the portfolio check in this order, together one row of the tool list.
 internal val CHECK_SEITEN = listOf(PortfolioTool.CHECK, PortfolioTool.DIVERSIFICATION, PortfolioTool.REBALANCE, PortfolioTool.CRASH, PortfolioTool.SCENARIO)
 
-// Dritte Seite von Analytics: Gruppen mit je einer Zeile je Buendel (Gruppen und Reihenfolge in WerkzeugListe.kt).
+// Third page of Analytics: groups with one row per bundle each (groups and order in WerkzeugListe.kt).
 @Composable
 fun PortfolioToolsList(state: AppState? = null, onDepotVerlauf: (() -> Unit)? = null, onSeite: ((String) -> Unit)? = null, onOpen: (PortfolioTool) -> Unit) {
     Spacer(Modifier.height(4.dp))
-    // [0812] Zuletzt geoeffnete Buendel stehen in ihrer Gruppe zuerst (gespeichert in den Einstellungen)
+    // [0812] Recently opened bundles come first in their group (stored in the settings)
     val zuletztText = if (state != null) state.settingsFlow.collectAsStateWithLifecycle().value.werkzeugZuletzt else ""
     val merkScope = androidx.compose.runtime.rememberCoroutineScope()
     val merke = { k: String ->
-        if (state != null) merkScope.launch { state.settings.update { s -> s.copy(werkzeugZuletzt = app.tryfolio.engine.ListenAuswahl.merken(s.werkzeugZuletzt, k)) } }
+        if (state != null) merkScope.launch { state.settings.update { s -> s.copy(werkzeugZuletzt = app.tryfolio.engine.ListenAuswahl.rememberIt(s.werkzeugZuletzt, k)) } }
         Unit
     }
     WERKZEUG_GRUPPEN.forEach { (gruppe, buendel) ->
-        // Depotverlauf ist ein eigenes Blatt, steht hier aber als weitere Zeile; ohne Aufrufer entfaellt er
+        // Portfolio history is its own sheet, but is listed here as another row; without a caller it is dropped
         val sichtbar = buendel.filter { !it.verlauf || onDepotVerlauf != null }
         if (sichtbar.isEmpty()) return@forEach
-        WerkzeugGruppe(gruppe())
-        val reihe = app.tryfolio.engine.ListenAuswahl.ordnen(sichtbar.map { it.schluessel }, app.tryfolio.engine.ListenAuswahl.zuletzt(zuletztText))
+        ToolGroupHeading(gruppe())
+        val reihe = app.tryfolio.engine.ListenAuswahl.putInOrder(sichtbar.map { it.schluessel }, app.tryfolio.engine.ListenAuswahl.zuletzt(zuletztText))
             .mapNotNull { k -> sichtbar.firstOrNull { it.schluessel == k } }
         reihe.forEachIndexed { i, b ->
-            // Trennlinie nur zwischen zwei Zeilen einer Gruppe
-            if (i > 0) Trennlinie()
+            // Divider only between two rows of a group
+            if (i > 0) SeparatorLine()
             if (b.verlauf) {
-                // Langes Druecken legt das Widget dazu an (nur Android)
-                if (state != null) WidgetLangDruck(state, app.tryfolio.data.WidgetVorgabe.depotverlauf()) { WerkzeugZeile(b.symbol, b.titel(), b.unterzeile()) { merke(b.schluessel); onDepotVerlauf?.invoke() } }
-                else WerkzeugZeile(b.symbol, b.titel(), b.unterzeile()) { merke(b.schluessel); onDepotVerlauf?.invoke() }
+                // Long press places the corresponding widget (Android only)
+                if (state != null) WidgetLongPress(state, app.tryfolio.data.WidgetVorgabe.portfolioHistoryDefault()) { ToolRow(b.symbol, b.titleOf(), b.toolListSubtitle()) { merke(b.schluessel); onDepotVerlauf?.invoke() } }
+                else ToolRow(b.symbol, b.titleOf(), b.toolListSubtitle()) { merke(b.schluessel); onDepotVerlauf?.invoke() }
             } else {
                 val erste = b.tools.first()
-                BuendelWidgetLangDruck(state, b) {
-                    WerkzeugZeile(b.symbol, b.titel(), b.unterzeile()) {
-                        // Der Aktienfinder ist die Seite hinter der Kachel der Startseite
+                BundleWidgetLongPress(state, b) {
+                    ToolRow(b.symbol, b.titleOf(), b.toolListSubtitle()) {
+                        // The stock finder is the page behind the home page tile
                         if (erste == PortfolioTool.FINDER && onSeite != null) { merke(b.schluessel); onSeite(AKTIENFINDER_ROUTE) }
                         else {
-                            // Aus der Liste geoeffnet beginnt das Blatt auf seiner ersten Seite
+                            // Opened from the list, the sheet starts on its first page
                             merke(b.schluessel)
-                            buendelNeuOeffnen(erste.name)
+                            reopenBundle(erste.name)
                             onOpen(erste)
                         }
                     }
@@ -158,17 +158,17 @@ fun PortfolioToolsList(state: AppState? = null, onDepotVerlauf: (() -> Unit)? = 
     }
 }
 
-// Depotverlauf als Blatt, das sich wie die Werkzeuge nach unten wegwischen laesst.
+// Portfolio history as a sheet that can be swiped down like the tools.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DepotVerlaufBlatt(state: AppState, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {
+fun PortfolioHistorySheet(state: AppState, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(sofort),
+        sheetState = sheetStateFor(sofort),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        DepotVerlaufScreen(state, onBack = onDismiss, onOpen = onOpen, imBlatt = true)
+        PortfolioHistoryScreen(state, onBack = onDismiss, onOpen = onOpen, imBlatt = true)
     }
 }
 
@@ -177,78 +177,78 @@ fun DepotVerlaufBlatt(state: AppState, onDismiss: () -> Unit, onOpen: (String) -
 fun PortfolioToolSheet(state: AppState, tool: PortfolioTool, onDismiss: () -> Unit, onOpen: (String) -> Unit, sofort: Boolean = false, merk: String? = null) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = blattZustand(sofort),
+        sheetState = sheetStateFor(sofort),
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
-        PortfolioToolInhalt(state, tool, onOpen, merk)
+        PortfolioToolContent(state, tool, onOpen, merk)
     }
 }
 
-// Auch als Bild unter einer daraus geoeffneten Seite (siehe Wiederkehr). Gehoert das Werkzeug zu einem Buendel mit mehreren
-// Werkzeugen, steht es als Seite im Blatt des Buendels; bei Personen nur mit den Seiten, die fuer sie rechnen koennen.
+// Also as an image under a page opened from it (see Wiederkehr). If the tool belongs to a bundle with several
+// tools, it is a page in the bundle's sheet; for people only with the pages that can compute for them.
 @Composable
-fun PortfolioToolInhalt(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, merk: String? = null) =
-    ProvideBetraegeVerdeckt(state) { PortfolioToolInhaltKern(state, tool, onOpen, merk) }
+fun PortfolioToolContent(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, merk: String? = null) =
+    ProvideHiddenAmounts(state) { PortfolioToolContentBody(state, tool, onOpen, merk) }
 
 @Composable
-private fun PortfolioToolInhaltKern(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, merk: String? = null) {
+private fun PortfolioToolContentBody(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, merk: String? = null) {
     val fremd = LocalFremdesDepot.current != null
-    val buendel = buendelVon(tool)
+    val buendel = bundleOf(tool)
     val seiten = buendel?.tools.orEmpty().filter { !fremd || it in PERSONEN_ERLAUBT }.ifEmpty { listOf(tool) }
-    if (buendel != null && seiten.size > 1) { BuendelSeiten(state, buendel, seiten, onOpen, seiten.indexOf(tool).coerceAtLeast(0)); return }
-    // Lange Liste: eigene LazyColumn mit Titel und Unterzeile als erstem Eintrag
-    if (tool == PortfolioTool.STUFEN) { StufenSeite(state, onOpen); return }
-    if (tool == PortfolioTool.WEISHEITEN) { WeisheitenSeite(state); return }
-    // Immer bildschirmhoch, damit das Blatt beim Laden nicht auf halber Hoehe stehen bleibt
-    // Mit merk bleibt der Scrollstand, wenn das Blatt nach einer geoeffneten Seite wiederkommt
-    val scroll = if (merk != null) rememberMerkScroll(merk, "scroll") else rememberScrollState()
+    if (buendel != null && seiten.size > 1) { BundlePages(state, buendel, seiten, onOpen, seiten.indexOf(tool).coerceAtLeast(0)); return }
+    // Long list: own LazyColumn with title and subtitle as the first entry
+    if (tool == PortfolioTool.STUFEN) { RatingChangesPage(state, onOpen); return }
+    if (tool == PortfolioTool.WEISHEITEN) { WisdomPage(state); return }
+    // Always full screen height, so that the sheet does not stop at half height while loading
+    // With merk the scroll position stays when the sheet comes back after an opened page
+    val scroll = if (merk != null) rememberSheetScrollState(merk, "scroll") else rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 32.dp)) {
         Text(S.ptTitle(tool.name), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
         Text(S.ptSubtitle(tool.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(4.dp))
-        WerkzeugKoerper(state, tool, onOpen)
+        ToolBody(state, tool, onOpen)
     }
 }
 
-// Inhalt eines Werkzeugs unter Titel und Unterzeile. gehe wechselt im Buendel auf die Seite eines anderen Werkzeugs.
+// Content of a tool below title and subtitle. gehe switches to the page of another tool within the bundle.
 @Composable
-private fun WerkzeugKoerper(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, gehe: (PortfolioTool) -> Unit = {}) {
+private fun ToolBody(state: AppState, tool: PortfolioTool, onOpen: (String) -> Unit, gehe: (PortfolioTool) -> Unit = {}) {
     when (tool) {
-        PortfolioTool.CHECK -> DepotCheckTool(state, onOpen) { ziel -> gehe(ziel) }
+        PortfolioTool.CHECK -> PortfolioCheckTool(state, onOpen) { ziel -> gehe(ziel) }
         PortfolioTool.DIVERSIFICATION -> DiversificationTool(state, onOpen) { gehe(PortfolioTool.REBALANCE) }
         PortfolioTool.REBALANCE -> RebalanceTool(state, onOpen)
         PortfolioTool.CRASH -> CrashTool(state, onOpen)
-        PortfolioTool.SCENARIO -> SzenarienTool(state, onOpen) {
-            // Der Waehrungsschock steht eingeklappt unten im Crash-Test
+        PortfolioTool.SCENARIO -> ScenarioTool(state, onOpen) {
+            // The currency shock is collapsed at the bottom of the crash test
             aufklappWunsch = CRASH_WAEHRUNG
             gehe(PortfolioTool.CRASH)
         }
         PortfolioTool.PERFORMANCE -> PerformanceTool(state, onOpen)
         PortfolioTool.WEALTH -> WealthTool(state)
-        PortfolioTool.SPARPLAN -> SparplanTool(state)
-        PortfolioTool.WITHDRAWAL -> EntnahmeplanTool(state)
+        PortfolioTool.SPARPLAN -> SavingsPlanningTool(state)
+        PortfolioTool.WITHDRAWAL -> WithdrawalPlanTool(state)
         PortfolioTool.DIVIDENDS -> DividendsTool(state, onOpen)
-        PortfolioTool.OPTIONS -> OptionsrechnerTool(state, onDerivat = { onOpen(DERIVAT_ROUTE + it) })
-        PortfolioTool.STILLHALTER -> StillhalterTool(state, onOpen)
-        PortfolioTool.AUFFAELLIG -> AuffaelligeTool(state, onOpen)
-        PortfolioTool.HAEUSER -> HaeuserRanglisteTool(state)
-        PortfolioTool.MARKT -> MarktSchlagenTool(onOpen)
-        PortfolioTool.HEBEL -> HebelTool(state)
-        PortfolioTool.GRENZE -> GrenzeTool(state)
+        PortfolioTool.OPTIONS -> OptionsCalculatorTool(state, onDerivat = { onOpen(DERIVAT_ROUTE + it) })
+        PortfolioTool.STILLHALTER -> OptionWriterTool(state, onOpen)
+        PortfolioTool.AUFFAELLIG -> UnusualBetsTool(state, onOpen)
+        PortfolioTool.HAEUSER -> BrokerRankingTool(state)
+        PortfolioTool.MARKT -> BeatTheMarketTool(onOpen)
+        PortfolioTool.HEBEL -> LeverageTool(state)
+        PortfolioTool.GRENZE -> FrontierTool(state)
         PortfolioTool.BACKTEST -> BacktestTool(state, onOpen)
-        PortfolioTool.LANGSICHT -> LangeSichtTool()
+        PortfolioTool.LANGSICHT -> LongViewTool()
         PortfolioTool.ROTATION -> RotationTool(state, onOpen)
-        PortfolioTool.FAKTOREN -> FaktorTool(state)
+        PortfolioTool.FAKTOREN -> FactorTool(state)
         PortfolioTool.FINDER, PortfolioTool.STUFEN, PortfolioTool.WEISHEITEN -> {}
     }
 }
 
-// Blatt eines Buendels: Pillenreihe mit den Werkzeugen als Seiten zum Wischen (Depot-Check, Rendite und Ausschuettungen ...).
-// Die zuletzt gewaehlte Seite je Buendel bleibt gemerkt (letzteBuendelSeite), damit sie nach einem geoeffneten Wert wiederkommt.
+// Sheet of a bundle: pill row with the tools as swipeable pages (portfolio check, return and distributions ...).
+// The last selected page per bundle is remembered (letzteBuendelSeite), so that it comes back after an opened security.
 @Composable
-private fun BuendelSeiten(state: AppState, buendel: WerkzeugBuendel, seiten: List<PortfolioTool>, onOpen: (String) -> Unit, start: Int) {
+private fun BundlePages(state: AppState, buendel: WerkzeugBuendel, seiten: List<PortfolioTool>, onOpen: (String) -> Unit, start: Int) {
     val pager = rememberPagerState(initialPage = (letzteBuendelSeite[buendel.schluessel] ?: start).coerceIn(0, seiten.size - 1)) { seiten.size }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { letzteBuendelSeite[buendel.schluessel] = it } }
     val scope = rememberCoroutineScope()
@@ -257,57 +257,57 @@ private fun BuendelSeiten(state: AppState, buendel: WerkzeugBuendel, seiten: Lis
         if (i >= 0) scope.launch { pager.animateScrollToPage(i) }
     }
     Column(Modifier.fillMaxSize()) {
-        Text(buendel.titel(seiten), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
-        val wm = rememberReiterWidgetMenue(state) { i -> app.tryfolio.data.WidgetVorgabe.werkzeug(seiten[i].name) }
-        MitlaufendeReiter(
+        Text(buendel.titleOf(seiten), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
+        val wm = rememberTabWidgetMenu(state) { i -> app.tryfolio.data.WidgetVorgabe.toolDefault(seiten[i].name) }
+        TrackingTabs(
             anzahl = seiten.size,
             pager = pager,
             langDruecken = wm.langDruecken,
-            menue = { i -> wm.menue(i) },
-            titel = { i -> seitenTitel(seiten[i]) },
+            menue = { i -> wm.openTabMenu(i) },
+            titel = { i -> toolPageTitle(seiten[i]) },
             modifier = Modifier.padding(vertical = 12.dp),
         ) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        // Die Analystenstufen laden beim Aufbau aus dem Netz, daher nur die sichtbare Seite aufbauen
+        // The analyst ratings load from the network on setup, so only compose the visible page
         HorizontalPager(
-            state = pager, modifier = Modifier.fillMaxSize().mausWischen(pager),
+            state = pager, modifier = Modifier.fillMaxSize().mouseSwipe(pager),
             beyondViewportPageCount = if (PortfolioTool.STUFEN in seiten) 0 else 1,
         ) { seite ->
             val tool = seiten[seite]
             if (tool == PortfolioTool.STUFEN) {
-                // Eigene Liste mit Kopf, keine Spalte mit Rollbereich darum
-                StufenSeite(state, onOpen, mitTitel = false)
+                // Own list with header, no column with a scroll area around it
+                RatingChangesPage(state, onOpen, mitTitel = false)
             } else if (tool == PortfolioTool.WEISHEITEN) {
-                WeisheitenSeite(state, mitTitel = false)
+                WisdomPage(state, mitTitel = false)
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                 Text(if (tool == PortfolioTool.CHECK) S.ptCheckRulesSub else S.ptSubtitle(tool.name), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(4.dp))
-                WerkzeugKoerper(state, tool, onOpen, gehe)
+                ToolBody(state, tool, onOpen, gehe)
             }
         }
     }
 }
 
-// Hilfen
+// Helpers
 
 private const val DAY_MS = 86_400_000L
 private const val YEAR_MS = 365.25 * 86_400_000.0
 
-// Inflation fuer heutige Kaufkraft: das Ziel der EZB.
+// Inflation for today's purchasing power: the ECB target.
 private const val INFLATION = 2.0
 
-// Runde Zielbetraege ohne ,0, etwa 100 Tsd. EUR oder EUR100k.
+// Round target amounts without ,0, e.g. 100 Tsd. EUR or EUR100k.
 private fun roundAmount(v: Double): String = Fmt.compactEuro(v).replace(Regex("""[,.]0(?=\D|$)"""), "")
 
-// Was auf null rundet, bekommt kein Vorzeichen (kein "−0,0 %") und die Farbe der Null
-private fun rundetAufNull(v: Double, digits: Int = 1): Boolean = Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L
+// What rounds to zero gets no sign (no "−0,0 %") and the color of zero
+private fun roundsDownToZero(v: Double, digits: Int = 1): Boolean = Math.round(abs(v) * Math.pow(10.0, digits.toDouble())) == 0L
 
-private fun signedPct(v: Double, digits: Int = 1): String = (if (rundetAufNull(v, digits)) "" else if (v > 0) "+" else "−") + Fmt.pct(abs(v), digits)
+private fun signedPct(v: Double, digits: Int = 1): String = (if (roundsDownToZero(v, digits)) "" else if (v > 0) "+" else "−") + Fmt.pct(abs(v), digits)
 
-// Abstand zum Vergleich in Prozentpunkten mit Vorzeichen, bei sehr kleinem Abstand ohne.
-internal fun punkteVorzeichen(gap: Double): String = (if (gap > 0.05) "+" else if (gap < -0.05) "−" else "") + Fmt.num(abs(gap), 1)
+// Gap to the benchmark in percentage points with sign, without it if the gap is very small.
+internal fun signedPointsGap(gap: Double): String = (if (gap > 0.05) "+" else if (gap < -0.05) "−" else "") + Fmt.num(abs(gap), 1)
 
-// Aufrunden auf 1, 2 oder 5 mal eine Zehnerpotenz.
+// Round up to 1, 2 or 5 times a power of ten.
 private fun niceCeil(v: Double): Double {
     if (v <= 0) return 1.0
     val p = 10.0.pow(kotlin.math.floor(log10(v)))
@@ -317,11 +317,11 @@ private fun niceCeil(v: Double): Double {
 
 private fun roundTo(v: Double, step: Double): Double = if (step <= 0) v else Math.round(v / step) * step
 
-// Eine Position behaelt ihre Farbe, auch wenn sich die Reihenfolge nach Wert aendert (Farbe nach Schluessel, nicht nach Rang).
+// A position keeps its color even when the order by value changes (color by key, not by rank).
 @Composable
-internal fun positionsFarbe(schluessel: String): Color = AnteilsFarben.folge((schluessel.hashCode() % 7 + 7) % 7)
+internal fun positionColor(schluessel: String): Color = AnteilsFarben.sequenceOf((schluessel.hashCode() % 7 + 7) % 7)
 
-// Monatliche Summe aller laufenden Sparplaene.
+// Monthly total of all running savings plans.
 private fun monthlyFromPlans(plans: List<SavingsPlan>): Double = plans.filter { !it.paused }.sumOf { p ->
     p.amount * when (p.interval) {
         PlanInterval.WEEKLY -> 52.0 / 12.0
@@ -331,7 +331,7 @@ private fun monthlyFromPlans(plans: List<SavingsPlan>): Double = plans.filter { 
     }
 }
 
-// Bezeichnung, Wert des Depots, Wert des Vergleichs, darueber die Spaltenkoepfe.
+// Label, value of the portfolio, value of the benchmark, the column headers above.
 @Composable
 private fun CompareRows(bench: String, rows: List<Triple<String, String, String>>) {
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,7 +343,7 @@ private fun CompareRows(bench: String, rows: List<Triple<String, String, String>
     rows.forEach { (label, a, b) ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Beschriftung(label, style = MaterialTheme.typography.bodyMedium, color = grey, modifier = Modifier.weight(1.2f))
-            // Werte der Vergleichsspalten bleiben in einer Zeile
+            // Values of the comparison columns stay on one line
             Text(a, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             Text(b, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
         }
@@ -359,16 +359,16 @@ private fun Headline(label: String, value: String, sub: String? = null, valueCol
     }
 }
 
-// Vergleich mit dem Markt
+// Comparison with the market
 
-// Thesaurierende ETFs an Xetra (Dividenden stecken im Kurs), Gold, Bitcoin, Tagesgeld ohne Symbol.
+// Accumulating ETFs on Xetra (dividends are in the price), gold, Bitcoin, overnight deposit without symbol.
 private data class Bench(val key: String, val symbol: String?)
 
-// Die Indizes sind dieselben wie in der Kurve des Depotverlaufs (Portfolioverlauf.MASSSTAEBE), dazu Gold, Bitcoin, Tagesgeld.
+// The indices are the same as in the curve of the portfolio history (Portfolioverlauf.MASSSTAEBE), plus gold, Bitcoin, overnight deposit.
 private val BENCHES = app.tryfolio.market.Portfolioverlauf.MASSSTAEBE.map { Bench(it.schluessel, it.symbol) } +
     listOf(Bench("GOLD", "4GLD.DE"), Bench("BITCOIN", "BTC-EUR"), Bench("CASH", null))
 
-// Ergebnis mit demselben Geld fuer das ganze Depot und je Wert. firstPrice ist der Beginn der Kursreihe.
+// Result with the same money for the whole portfolio and per security. firstPrice is the start of the price series.
 private class MoneyResult(val total: PortfolioTools.Replay?, val perKey: Map<String, PortfolioTools.Replay>, val firstPrice: Long?)
 
 private suspend fun loadMoney(state: AppState, bench: Bench, flows: List<PortfolioTools.Flow>, ratePct: Double): MoneyResult {
@@ -377,11 +377,11 @@ private suspend fun loadMoney(state: AppState, bench: Bench, flows: List<Portfol
         val per = flows.groupBy { it.key }.mapNotNull { (k, f) -> PortfolioTools.replayCash(f, ratePct, now)?.let { k to it } }.toMap()
         return MoneyResult(PortfolioTools.replayCash(flows, ratePct, now), per, null)
     }
-    // Ein junges Depot (bis 35 Tage) spielt mit den feinen Kursen der Kurve nach: Mit Tagesschlusskursen traf ein Kauf von
-    // heute den Kurs von heute (Ergebnis genau null) oder den von gestern, je nach Index und Handelszeit
+    // A young portfolio (up to 35 days) replays with the fine prices of the curve: with daily closing prices a purchase from
+    // today hit today's price (result exactly zero) or yesterday's, depending on index and trading hours
     val erster = flows.firstOrNull()?.t ?: now
     val fein = if (now - erster <= 35L * 86_400_000L) {
-        state.benchmarkSeries(bench.symbol, app.tryfolio.data.Range.MAX).map { app.tryfolio.engine.Runde9bLogik.kerzeAlsZeitpreis(it) }
+        state.benchmarkSeries(bench.symbol, app.tryfolio.data.Range.MAX).map { app.tryfolio.engine.Runde9bLogik.candleAsPricePoint(it) }
     } else emptyList()
     val daily = if (fein.size >= 2) fein else state.dailyCloses(bench.symbol)
     if (daily.isEmpty()) return MoneyResult(null, emptyMap(), null)
@@ -391,51 +391,51 @@ private suspend fun loadMoney(state: AppState, bench: Bench, flows: List<Portfol
     return MoneyResult(PortfolioTools.replay(flows, daily, price), per, daily.first().t)
 }
 
-// Teil des Depotverlaufs: abgeschlossene Verkaeufe und dasselbe Geld im Index, ganzes Depot und je Wert.
+// Part of the portfolio history: completed sales and the same money in the index, whole portfolio and per security.
 @Composable
-internal fun MarktVergleichTeile(state: AppState, onOpen: (String) -> Unit) {
-    val account = depotKonto(state)
-    val valuation = depotBewertung(state)
+internal fun MarketComparisonParts(state: AppState, onOpen: (String) -> Unit) {
+    val account = portfolioAccount(state)
+    val valuation = portfolioValuation(state)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
-    // Die Indexwahl bleibt, wenn das Blatt nach einer geoeffneten Seite wiederkommt
-    var benchKey by rememberMerk("analytics-verlauf", "index", "MSCI_WORLD")
+    // The index choice stays when the sheet comes back after an opened page
+    var benchKey by rememberSheetValue("analytics-verlauf", "index", "MSCI_WORLD")
     val flows = remember(account.transactions) { PortfolioTools.flows(account) }
     if (flows.none { it.amount > 0 }) return
 
-    // Abgeschlossene Verkaeufe: Trefferquote, Gewinnfaktor, mittlerer Gewinn und Verlust
-    // Zaehlregel wie im Anlegerprofil und im Handelskalender (Verkaufsbilanz)
-    val verkaeufe = remember(account.transactions.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { app.tryfolio.engine.Verkaufsbilanz.auswerten(account.transactions) }
+    // Completed sales: hit rate, profit factor, average gain and loss
+    // Counting rule as in the investor profile and in the trade calendar (Verkaufsbilanz)
+    val verkaeufe = remember(account.transactions.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) { app.tryfolio.engine.Verkaufsbilanz.evaluate(account.transactions) }
     verkaeufe?.let { v ->
         SectionHeader(S.ptClosedSales)
         val sig = LocalSignal.current
-        // Trefferquote als Balken, durchschnittlicher Gewinn und Verlust als zwei Balken im selben Massstab
+        // Hit rate as a bar, average gain and loss as two bars at the same scale
         ShareBar(S.slTreffer, Fmt.pct(v.trefferquote * 100, 0), v.trefferquote, sig.up)
-        v.gewinnfaktor?.let { InfoWertZeile(S.slGewinnfaktor, Fmt.num(it, 2), S.slGewinnfaktor, S.st("vk.faktor.info")) }
+        v.gewinnfaktor?.let { InfoValueRow(S.slGewinnfaktor, Fmt.num(it, 2), S.slGewinnfaktor, S.st("vk.faktor.info")) }
         val groesse = maxOf(v.mittelGewinn ?: 0.0, abs(v.mittelVerlust ?: 0.0), 0.01)
-        v.mittelGewinn?.let { ShareBar(S.st("vk.gewinn"), verdecktEuro(it), it / groesse, sig.up) }
-        v.mittelVerlust?.let { ShareBar(S.st("vk.verlust"), verdecktEuro(it), abs(it) / groesse, sig.down) }
-        KeyValueRow(S.st("vk.je"), verdecktEuro(v.erwartung), valueColor = sig.forChange(v.erwartung))
-        // Gewinn zu Verlust im Schnitt, bestes und schlechtestes Geschaeft (0.81)
-        app.tryfolio.engine.Geschaeftsextreme.gewinnVerlustVerhaeltnis(v)?.let { InfoWertZeile(auswText("ges.verhaeltnis"), Fmt.num(it, 2), auswText("ges.verhaeltnis"), auswText("ges.verhaeltnis.info")) }
+        v.mittelGewinn?.let { ShareBar(S.st("vk.gewinn"), maskedEuro(it), it / groesse, sig.up) }
+        v.mittelVerlust?.let { ShareBar(S.st("vk.verlust"), maskedEuro(it), abs(it) / groesse, sig.down) }
+        KeyValueRow(S.st("vk.je"), maskedEuro(v.erwartung), valueColor = sig.forChange(v.erwartung))
+        // Gain to loss on average, best and worst trade (0.81)
+        app.tryfolio.engine.Geschaeftsextreme.winLossRatio(v)?.let { InfoValueRow(analysisText("ges.verhaeltnis"), Fmt.num(it, 2), analysisText("ges.verhaeltnis"), analysisText("ges.verhaeltnis.info")) }
         val extreme = remember(account.transactions.size, account.orders.size, Fmt.anzeigeWaehrung, Fmt.anzeigeJeEuro, Fmt.kaufkursStand) {
-            app.tryfolio.engine.Geschaeftsauswertung.auswerten(account.transactions, account.orders)?.let { app.tryfolio.engine.Geschaeftsextreme.auswerten(it.geschaefte) }
+            app.tryfolio.engine.Geschaeftsauswertung.evaluate(account.transactions, account.orders)?.let { app.tryfolio.engine.Geschaeftsextreme.evaluate(it.geschaefte) }
         }
         extreme?.let { x ->
-            fun namen(n: String) = namensKuerzungen(n).sortedByDescending { it.length }.ifEmpty { listOf(n) }
-            NamenWertZeile(auswText("ges.bestes"), namen(x.bestes.name), verdecktSignedEuro(x.bestes.euro), sig.up)
-            NamenWertZeile(auswText("ges.schlechtestes"), namen(x.schlechtestes.name), verdecktSignedEuro(x.schlechtestes.euro), sig.down)
+            fun namesOf(n: String) = nameAbbreviations(n).sortedByDescending { it.length }.ifEmpty { listOf(n) }
+            NamesValueRow(analysisText("ges.bestes"), namesOf(x.bestes.name), maskedSignedEuro(x.bestes.euro), sig.up)
+            NamesValueRow(analysisText("ges.schlechtestes"), namesOf(x.schlechtestes.name), maskedSignedEuro(x.schlechtestes.euro), sig.down)
         }
-        // Ohne Verlust gibt es weder Gewinnfaktor noch schlechtestes Geschaeft
+        // Without a loss there is neither a profit factor nor a worst trade
         if (v.gewinnfaktor == null) Text(
             app.tryfolio.i18n.Runde9bTexte.t("vk.ohneVerlust"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
-        HinweisInfo(S.st("vk.hint", listOf(v.gewinne.toString(), v.anzahl.toString())) + "\n" + S.st("vk.steuer"))
-        GeschaefteAuswertung(account)
+        NoteInfo(S.st("vk.hint", listOf(v.gewinne.toString(), v.anzahl.toString())) + "\n" + S.st("vk.steuer"))
+        TradesAnalysis(account)
     }
-    // Unter fuenf Verkaeufen sagt ein Satz, ab wann der Abschnitt erscheint
+    // Below five sales one sentence says from when the section appears
     if (verkaeufe == null) {
-        val bisher = app.tryfolio.engine.Verkaufsbilanz.ergebnisse(account.transactions).size
+        val bisher = app.tryfolio.engine.Verkaufsbilanz.resultsOf(account.transactions).size
         if (bisher > 0) {
             SectionHeader(S.ptClosedSales)
             Text(
@@ -446,15 +446,15 @@ internal fun MarktVergleichTeile(state: AppState, onOpen: (String) -> Unit) {
         }
     }
 
-    // Jeder Kauf und Verkauf am selben Tag mit einem Index nachgespielt, die Indizes seitenweise wischbar
+    // Every purchase and sale replayed on the same day with an index, the indices swipeable by page
     SectionHeader(S.ptIndexTitle)
     val pager = rememberPagerState(initialPage = BENCHES.indexOfFirst { it.key == benchKey }.coerceAtLeast(0)) { BENCHES.size }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { benchKey = BENCHES[it.coerceIn(0, BENCHES.size - 1)].key } }
     val scope = rememberCoroutineScope()
-    MitlaufendeReiter(BENCHES.size, pager, { i -> S.ptBenchName(BENCHES[i].key) }, Modifier.padding(top = 8.dp, bottom = 4.dp)) { i ->
+    TrackingTabs(BENCHES.size, pager, { i -> S.ptBenchName(BENCHES[i].key) }, Modifier.padding(top = 8.dp, bottom = 4.dp)) { i ->
         scope.launch { pager.animateScrollToPage(i) }
     }
-    // Ergebnisse je Vergleichswert gemerkt, damit beim Umschalten nichts neu laedt und die Hoehe stabil bleibt
+    // Results cached per benchmark so that nothing reloads on switching and the height stays stable
     val cache = remember(account.transactions.size, settings.interestPct) { mutableStateMapOf<String, MoneyResult>() }
     var letzteHoehe by remember { mutableIntStateOf(0) }
     LaunchedEffect(cache, pager.settledPage) {
@@ -467,27 +467,27 @@ internal fun MarktVergleichTeile(state: AppState, onOpen: (String) -> Unit) {
         }
     }
     val dichte = androidx.compose.ui.platform.LocalDensity.current
-    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().mausWischen(pager), verticalAlignment = Alignment.Top) { seite ->
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().mouseSwipe(pager), verticalAlignment = Alignment.Top) { seite ->
         val b = BENCHES[seite]
         val geladen = cache[b.key] != null
         Column(
             Modifier.fillMaxWidth()
                 .heightIn(min = if (geladen) 0.dp else with(dichte) { letzteHoehe.toDp() })
                 .onSizeChanged { if (geladen) letzteHoehe = it.height },
-        ) { IndexVergleich(state, b, flows, onOpen, cache[b.key]) }
+        ) { IndexComparison(state, b, flows, onOpen, cache[b.key]) }
     }
 }
 
-// Eine Seite des Indexvergleichs: dasselbe Geld im gewaehlten Vergleich, ganzes Depot und je Wert.
+// One page of the index comparison: the same money in the selected benchmark, whole portfolio and per security.
 @Composable
-private fun IndexVergleich(state: AppState, bench: Bench, flows: List<PortfolioTools.Flow>, onOpen: (String) -> Unit, money: MoneyResult?) {
-    val account = depotKonto(state)
-    val valuation = depotBewertung(state)
+private fun IndexComparison(state: AppState, bench: Bench, flows: List<PortfolioTools.Flow>, onOpen: (String) -> Unit, money: MoneyResult?) {
+    val account = portfolioAccount(state)
+    val valuation = portfolioValuation(state)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val name = S.ptBenchName(bench.key)
 
-    // Mit demselben Geld: jede Buchung des Depots im Vergleich nachgespielt (Ergebnis kommt gemerkt von aussen)
+    // With the same money: every booking of the portfolio replayed in the benchmark (result comes cached from outside)
     val m = money
     if (m == null) { ToolNote(S.toolLoading); return }
     val invested = flows.filter { it.amount > 0 }.sumOf { it.amount }
@@ -499,38 +499,38 @@ private fun IndexVergleich(state: AppState, bench: Bench, flows: List<PortfolioT
         ToolNote(m.firstPrice?.let { S.ptNoPricesBefore(name, Fmt.date(it)) } ?: S.toolNoData)
         return
     }
-    KeyValueRow(S.ptInvested, verdecktEuro(invested))
-    // Depot und Vergleich als zwei Balken im selben Massstab, das Depot in der Farbe seines Vorsprungs oder Rueckstands
+    KeyValueRow(S.ptInvested, maskedEuro(invested))
+    // Portfolio and benchmark as two bars at the same scale, the portfolio in the color of its lead or lag
     val diff = depotTotal - r.total
     val groesster = maxOf(depotTotal, r.total, 1.0)
-    ShareBar(S.ptDepotToday, verdecktEuro(depotTotal), depotTotal / groesster, signal.forChange(diff))
-    ShareBar(S.ptWith(name), verdecktEuro(r.total), r.total / groesster, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-    KeyValueRow(S.ptDifference, verdecktSignedEuro(diff), valueColor = signal.forChange(diff))
+    ShareBar(S.ptDepotToday, maskedEuro(depotTotal), depotTotal / groesster, signal.forChange(diff))
+    ShareBar(S.ptWith(name), maskedEuro(r.total), r.total / groesster, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+    KeyValueRow(S.ptDifference, maskedSignedEuro(diff), valueColor = signal.forChange(diff))
     val now = System.currentTimeMillis()
-    // Zinsfuss aller Zahlungen zu ihren Zeitpunkten: Kaeufe hinein, Verkaufserloese und Dividenden heraus, am Ende
-    // nur der heutige Bestand. Die Vergleichsanlage mit ihren tatsaechlich erzielten Verkaufsbetraegen.
+    // Internal rate of return of all payments at their times: purchases in, sale proceeds and dividends out, at the end
+    // only today's holdings. The benchmark investment with its actually achieved sale amounts.
     val divFlows = account.transactions.filter { it.type == app.tryfolio.data.TxType.DIVIDEND }
         .map { PortfolioTools.Flow(it.ts, -(it.amount + it.tax), it.posKey) }
     val depotFlows = (flows + divFlows).sortedBy { it.t }
     val start = flows.first { it.amount > 0 }.t
     val proJahr = now - start >= PortfolioTools.JAHR_MS
     val periode = if (proJahr) PortfolioTools.JAHR_MS.toDouble() else (now - start).toDouble()
-    // Unter einem Jahr zaehlt das Ergebnis gegen das eingesetzte Geld (wie die Zeilen je Wert darunter und die
-    // Dollarwerte darueber); der Zinsfuss auf die Zeit seit dem ersten Kauf rechnete spaeter eingezahltes Geld auf die ganze Zeit hoch
-    // und zeigte rund das Dreifache
+    // Below one year the result counts against the money invested (like the rows per security below and the
+    // dollar values above); the internal rate over the time since the first purchase extrapolated later deposits over the whole time
+    // and showed about three times as much
     val a = if (proJahr) PortfolioTools.moneyWeighted(depotFlows, valuation.securities, now, periode)?.let { it * 100 }
-        else app.tryfolio.engine.Runde9bLogik.ergebnisProzent(depotTotal, invested)
+        else app.tryfolio.engine.Runde9bLogik.resultPercent(depotTotal, invested)
     val bb = if (proJahr) PortfolioTools.moneyWeighted(r.flows.ifEmpty { flows }, r.value, now, periode)?.let { it * 100 }
-        else app.tryfolio.engine.Runde9bLogik.ergebnisProzent(r.total, invested)
+        else app.tryfolio.engine.Runde9bLogik.resultPercent(r.total, invested)
     if (a != null && bb != null) CompareRows(name, listOf(Triple(if (proJahr) S.dp("dv.geldgewichtet") else S.result, signedPct(a), signedPct(bb))))
-    // Methode und Begriffe hinter dem Info-Symbol, davor die Kernzeile historisch und hypothetisch
-    HinweisInfo(
+    // Method and terms behind the info icon, before it the key line historical and hypothetical
+    NoteInfo(
         S.ptSameMoneyNote + (if (bench.symbol == null) " " + S.ptCashNote(Fmt.pct(settings.interestPct)) else "") +
             "\n\n" + S.ptDepotToday + ": " + S.ptDepotTodayHint,
-        kurz = hinweisText("hist"),
+        kurz = infoNoteText("hist"),
     )
 
-    // Jeder Einzelwert gegen dasselbe Geld im Vergleich
+    // Each single security against the same money in the benchmark
     val rows = valuation.positions.filter { !it.position.isDerivative }.mapNotNull { vp ->
         val f = flows.filter { it.key == vp.key }
         val inv = f.filter { it.amount > 0 }.sumOf { it.amount }
@@ -544,8 +544,8 @@ private fun IndexVergleich(state: AppState, bench: Bench, flows: List<PortfolioT
     SectionHeader(S.ptSingleTitle(name))
     rows.forEachIndexed { zeile, (vp, own, ref) ->
         val gap = own - ref
-        val points = punkteVorzeichen(gap)
-        if (zeile > 0) Trennlinie()
+        val points = signedPointsGap(gap)
+        if (zeile > 0) SeparatorLine()
         Row(
             Modifier.fillMaxWidth().clickable { onOpen(vp.position.symbol) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -553,43 +553,43 @@ private fun IndexVergleich(state: AppState, bench: Bench, flows: List<PortfolioT
             InstrumentLogo(vp.position.symbol, vp.position.name, size = 36)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                NamenText(vp.position.name, style = MaterialTheme.typography.titleSmall)
+                NameText(vp.position.name, style = MaterialTheme.typography.titleSmall)
                 Text("$name ${signedPct(ref)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Ein Abstand von 0,0 Punkten steht weder vor noch hinter dem Index
-                if (app.tryfolio.engine.Runde9bLogik.gleichauf(gap)) Text(
+                // A gap of 0,0 points is neither ahead of nor behind the index
+                if (app.tryfolio.engine.Runde9bLogik.isTie(gap)) Text(
                     app.tryfolio.i18n.Runde9bTexte.t("gap.gleich"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) else Text(if (gap >= 0) S.ptGapBeats(points) else S.ptGapTrails(points), style = MaterialTheme.typography.bodySmall,
                     color = signal.forChange(gap))
             }
             Spacer(Modifier.width(10.dp))
-            ChangeValue(if (rundetAufNull(own)) 0.0 else own, signedPct(own), style = MaterialTheme.typography.titleSmall)
+            ChangeValue(if (roundsDownToZero(own)) 0.0 else own, signedPct(own), style = MaterialTheme.typography.titleSmall)
         }
     }
 }
 
-// Vermoegensaufbau
+// Wealth building
 
 @Composable
 private fun WealthTool(state: AppState) {
-    val valuation = depotBewertung(state)
-    val account = depotKonto(state)
+    val valuation = portfolioValuation(state)
+    val account = portfolioAccount(state)
     val signal = LocalSignal.current
     val plans = remember(account.plans) { monthlyFromPlans(account.plans) }
     var startMode by rememberSaveable { mutableIntStateOf(0) }
-    // Geldregler in der Anzeigewaehrung: 100 $ statt 110 $ bei einer Sparrate von 100 Euro
-    var monthly by rememberSaveable { mutableFloatStateOf(if (plans > 0) geldReglerAusEuro(plans, 25.0, 3000.0) else geldReglerStart(500.0)) }
+    // Money slider in the display currency: 100 $ instead of 110 $ for a savings rate of 100 euros
+    var monthly by rememberSaveable { mutableFloatStateOf(if (plans > 0) moneySliderFromEuro(plans, 25.0, 3000.0) else moneySliderStart(500.0)) }
     var years by rememberSaveable { mutableFloatStateOf(20f) }
     var ret by rememberSaveable { mutableFloatStateOf(6f) }
     var vol by rememberSaveable { mutableFloatStateOf(15f) }
     var raise by rememberSaveable { mutableFloatStateOf(0f) }
     var real by rememberSaveable { mutableStateOf(false) }
-    var target by rememberSaveable { mutableDoubleStateOf(Fmt.ausEingabe(1_000_000.0)) }
+    var target by rememberSaveable { mutableDoubleStateOf(Fmt.eurosFromInput(1_000_000.0)) }
     var scrub by remember { mutableStateOf<Int?>(null) }
-    // [0.78] Historische Annahmen: 0 eigene Regler, 1 Welt, 2 Land der Einstellungen
-    val hist = rememberHistBasen(state)
+    // [0.78] Historical assumptions: 0 own sliders, 1 World, 2 country of the settings
+    val hist = rememberHistBases(state)
     var annahme by rememberSaveable { mutableIntStateOf(0) }
     var folgen by rememberSaveable { mutableStateOf(false) }
-    // [0.86] Eigene Historie: Monatsrenditen des heutigen Bestands, gezogen mit Zuruecklegen; 0 Annahme, 1 Eigene Historie
+    // [0.86] Own history: monthly returns of today's holdings, drawn with replacement; 0 assumption, 1 own history
     var herkunft by rememberSaveable { mutableIntStateOf(0) }
     val eigenSchluessel = valuation.positions.joinToString("|") { it.position.symbol }
     val eigen by produceState<EigeneHistorie?>(null, eigenSchluessel) {
@@ -598,65 +598,65 @@ private fun WealthTool(state: AppState) {
     }
     val eigenDa = eigen as? EigeneHistorie.Da
     val eigenAn = herkunft == 1 && eigenDa != null
-    val basis = if (eigenAn) null else hist?.basis(annahme)
-    val kenn = remember(basis) { basis?.let { HistorieRechner.kennzahlen(it) } }
-    val retEff = if (eigenAn) eigenDa!!.renditeProzent else kenn?.let { HistorieRechner.nominal(it.rendite, INFLATION) } ?: ret.toDouble()
+    val basis = if (eigenAn) null else hist?.basisOf(annahme)
+    val kenn = remember(basis) { basis?.let { HistorieRechner.metricsFor(it) } }
+    val retEff = if (eigenAn) eigenDa!!.renditeProzent else kenn?.let { HistorieRechner.nominalPercent(it.rendite, INFLATION) } ?: ret.toDouble()
     val volEff = if (eigenAn) eigenDa!!.schwankungProzent else kenn?.schwankung ?: vol.toDouble()
     val folgenAn = remember(basis, folgen, years) {
         basis != null && folgen && HistorieRechner.starts(basis, years.roundToInt()).size >= HistorieRechner.MIN_FAELLE
     }
-    // Eigener Startwert, vorbelegt mit dem Wert der Wertpapiere
-    var eigenerStart by rememberSaveable { mutableFloatStateOf(geldReglerAusEuro(valuation.securities, 1_000.0, 2_000_000.0)) }
+    // Own starting value, prefilled with the value of the securities
+    var eigenerStart by rememberSaveable { mutableFloatStateOf(moneySliderFromEuro(valuation.securities, 1_000.0, 2_000_000.0)) }
     val start = when (startMode) { 0 -> valuation.securities; 1 -> valuation.total; 3 -> eigenerStart.toDouble(); else -> 0.0 }
     val startKey = (start / 100.0).roundToLong()
 
-    // Ergebnis steht oben, die Einstellungen darunter
+    // Result is on top, the settings below
     val einstellungen: @Composable () -> Unit = {
-        // Feste Felder in zwei Spalten, der Betrag steht je Feld in einer eigenen Zeile und bricht nie um
-        val wp = verdecktCompactEuro(valuation.securities)
-        val ges = verdecktCompactEuro(valuation.total)
-        ToolFelder(S.ptStartValue, listOf(
+        // Fixed fields in two columns, the amount is on its own line per field and never wraps
+        val wp = maskedCompactEuro(valuation.securities)
+        val ges = maskedCompactEuro(valuation.total)
+        ToolGrid(S.ptStartValue, listOf(
             S.ptStartSecurities(wp).replace(wp, "\n$wp").trim() to 0,
             S.ptStartTotal(ges).replace(ges, "\n$ges").trim() to 1,
             S.ptStartZero to 2,
             S.ptStartEigen to 3,
         ), startMode, spalten = 2) { startMode = it; scrub = null }
         if (startMode == 3) {
-            GeldSliderRow(S.ptStartValue, eigenerStart, 0f..2_000_000f, 1_000f) { eigenerStart = it; scrub = null }
+            MoneySliderRow(S.ptStartValue, eigenerStart, 0f..2_000_000f, 1_000f) { eigenerStart = it; scrub = null }
         }
-        GeldSliderRow(S.ptMonthlySaving, monthly, 0f..3000f, 25f) { monthly = it; scrub = null }
+        MoneySliderRow(S.ptMonthlySaving, monthly, 0f..3000f, 25f) { monthly = it; scrub = null }
         SliderRow(S.ptHorizon, S.toolYears(years.roundToInt()), years, 1f..50f, 1f) { years = it; scrub = null }
         when (val e = eigen) {
             is EigeneHistorie.Da -> ToolChoice(null, listOf(Historie0112Texte.t("mc.annahme") to 0, Historie0112Texte.t("mc.historie") to 1), herkunft) { herkunft = it; scrub = null }
-            is EigeneHistorie.Kurz -> LbHinweis(Historie0112Texte.t("mc.kurz", e.monate.toString()))
-            EigeneHistorie.Fehlt -> LbHinweis(Historie0112Texte.t("mc.fehlt"))
+            is EigeneHistorie.Kurz -> LbNote(Historie0112Texte.t("mc.kurz", e.monate.toString()))
+            EigeneHistorie.Fehlt -> LbNote(Historie0112Texte.t("mc.fehlt"))
             null -> {}
         }
-        if (!eigenAn) HistAnnahmenWahl(hist, annahme) { annahme = it; scrub = null }
+        if (!eigenAn) HistAssumptionChoice(hist, annahme) { annahme = it; scrub = null }
         if (eigenAn) {
             val d = eigenDa!!
             KeyValueRow(Historie0112Texte.t("mc.rendite"), Fmt.signedPct(d.renditeProzent, 1),
-                hint = Historie0112Texte.t("mc.zeitraum", d.monate.toString(), jahrVon(d.von), jahrVon(d.bis)))
+                hint = Historie0112Texte.t("mc.zeitraum", d.monate.toString(), yearOfMonthIndex(d.von), yearOfMonthIndex(d.bis)))
             KeyValueRow(Historie0112Texte.t("mc.schwankung"), Fmt.pct(d.schwankungProzent, 0))
-        } else if (hist != null && basis != null) HistAnnahmenZeilen(hist, basis, years.roundToInt(), folgen) { folgen = it; scrub = null }
+        } else if (hist != null && basis != null) HistAssumptionRows(hist, basis, years.roundToInt(), folgen) { folgen = it; scrub = null }
         else {
             SliderRow(S.ptPerYear, Fmt.pct(ret.toDouble(), 1), ret, 0f..12f, 0.5f) { ret = it }
             SliderRow(S.toolVolatility, Fmt.pct(vol.toDouble(), 0), vol, 0f..40f, 1f) { vol = it }
         }
         ToolChoice(S.ptRaise, listOf(0f, 1f, 2f, 3f, 5f).map { Fmt.pct(it.toDouble(), 0) to it }, raise) { raise = it }
-        // Historische Renditen sind real: die Betraege stehen dann immer in heutiger Kaufkraft
+        // Historical returns are real: the amounts are then always in today's purchasing power
         if (basis == null) ToggleRow(S.ptRealTerms(Fmt.pct(INFLATION, 0)), real) { real = it }
-        ToolChoice(S.ptTarget, listOf(100_000.0, 250_000.0, 500_000.0, 1_000_000.0, 2_000_000.0, 5_000_000.0).map { Fmt.ausEingabe(it).let { e -> roundAmount(e) to e } }, target) { target = it }
+        ToolChoice(S.ptTarget, listOf(100_000.0, 250_000.0, 500_000.0, 1_000_000.0, 2_000_000.0, 5_000_000.0).map { Fmt.eurosFromInput(it).let { e -> roundAmount(e) to e } }, target) { target = it }
     }
 
     var result by remember { mutableStateOf<PortfolioTools.Projection?>(null) }
     var aufbau by remember { mutableStateOf<HistorieRechner.Aufbau?>(null) }
     LaunchedEffect(startKey, monthly, years, retEff, volEff, raise, real, target, basis, folgenAn, eigenAn) {
         val a = if (folgenAn && basis != null) withContext(Dispatchers.Default) {
-            HistorieRechner.aufbau(basis, startKey * 100.0, monthly.toDouble(), years.roundToInt(), raise.toDouble(), INFLATION, target)
+            HistorieRechner.buildUpPhase(basis, startKey * 100.0, monthly.toDouble(), years.roundToInt(), raise.toDouble(), INFLATION, target)
         } else null
         val r = a?.projektion ?: (if (eigenAn) withContext(Dispatchers.Default) {
-            PortfolioTools.projectHistorie(
+            PortfolioTools.projectHistorical(
                 start = startKey * 100.0, monthly = monthly.toDouble(), years = years.roundToInt(), renditen = eigenDa!!.renditen,
                 raisePct = raise.toDouble(), inflationPct = if (real) INFLATION else 0.0, target = target, check = { ensureActive() },
             )
@@ -673,9 +673,9 @@ private fun WealthTool(state: AppState) {
     val r = result ?: run { einstellungen(); ToolNote(S.toolLoading); return }
     val end = r.years
     val i = scrub?.coerceIn(0, end) ?: end
-    Headline(S.ptInYears(i), verdecktEuro(r.p50[i], 0))
-    KeyValueRow(S.ptWeak, verdecktEuro(r.p10[i], 0))
-    KeyValueRow(S.ptStrong, verdecktEuro(r.p90[i], 0))
+    Headline(S.ptInYears(i), maskedEuro(r.p50[i], 0))
+    KeyValueRow(S.ptWeak, maskedEuro(r.p10[i], 0))
+    KeyValueRow(S.ptStrong, maskedEuro(r.p90[i], 0))
     einstellungen()
     val color = MaterialTheme.colorScheme.onSurface
     FanChart(
@@ -685,29 +685,29 @@ private fun WealthTool(state: AppState) {
         selected = scrub, onScrub = { scrub = it },
     )
     ChartLegend(listOf(S.ptMedian to color, S.ptBandLabel to color.copy(alpha = 0.35f), S.ptPaidIn to MaterialTheme.colorScheme.onSurfaceVariant))
-    KeyValueRow(S.ptPaidIn, verdecktEuro(r.invested[end], 0))
-    KeyValueRow(S.ptGrowth, verdecktEuro(r.p50[end] - r.invested[end], 0))
+    KeyValueRow(S.ptPaidIn, maskedEuro(r.invested[end], 0))
+    KeyValueRow(S.ptGrowth, maskedEuro(r.p50[end] - r.invested[end], 0))
     val a = aufbau
     KeyValueRow(
         S.ptTargetReached(roundAmount(target)),
-        if (a != null) S.hrVon(a.erreicht, a.faelle) else S.ptTargetChance(Fmt.pct(r.targetProbability * 100.0, 0)),
+        if (a != null) S.hrOf(a.erreicht, a.faelle) else S.ptTargetChance(Fmt.pct(r.targetProbability * 100.0, 0)),
     )
     KeyValueRow(S.ptTargetMedian, r.targetYears?.let { S.ptTargetWhen(ceil(it).toInt().coerceAtLeast(1)) } ?: S.ptTargetNever)
     if (a != null) {
-        KeyValueRow(S.hrStartjahre, Fmt.num(a.faelle.toDouble(), 0), hint = S.histZeitraum(a.ersterStart, a.letzterStart))
-        KeyValueRow(S.hrSchlechtStart(a.schlechtStart), verdecktEuro(a.schlechtEnde, 0))
-        KeyValueRow(S.hrBestStart(a.bestStart), verdecktEuro(a.bestEnde, 0))
+        KeyValueRow(S.hrStartjahre, Fmt.num(a.faelle.toDouble(), 0), hint = S.histPeriod(a.ersterStart, a.letzterStart))
+        KeyValueRow(S.hrWorstStart(a.schlechtStart), maskedEuro(a.schlechtEnde, 0))
+        KeyValueRow(S.hrBestStart(a.bestStart), maskedEuro(a.bestEnde, 0))
     }
     if (hist != null && basis != null) {
-        HinweisInfo(histNote(hist, basis, a?.let { HistFolgen(it.ersterStart, it.letzterStart, end) }, S.hrRateInflation(Fmt.pct(INFLATION, 0))), kurz = S.hrNoteEnde)
-    } else if (eigenAn) HinweisInfo(Historie0112Texte.t("mc.note"), kurz = hinweisText("annahmen"))
-    else HinweisInfo(S.ptWealthNote, kurz = hinweisText("annahmen"))
+        NoteInfo(histNote(hist, basis, a?.let { HistFolgen(it.ersterStart, it.letzterStart, end) }, S.hrRateByInflation(Fmt.pct(INFLATION, 0))), kurz = S.hrNoteEnde)
+    } else if (eigenAn) NoteInfo(Historie0112Texte.t("mc.note"), kurz = infoNoteText("annahmen"))
+    else NoteInfo(S.ptWealthNote, kurz = infoNoteText("annahmen"))
 
-    // [0.72] Schwankungsrisiko des heutigen Werts nach einem Jahr, aus derselben Monatsschritt-Rechnung wie oben.
-    // Die Schwankung kommt aus dem Verlauf des echten Depots (Tagesrenditen der letzten drei Jahre, ohne Ein- und
-    // Auszahlungen), solange der Verlauf dafuer reicht; sonst gilt der Regler.
-    // [0.75] Ein fremdes Depot (Person) hat keinen eigenen Verlauf: Dort zaehlen die Kurse seines heutigen Bestands
-    // (die 20 groessten Werte, Wochenrenditen der letzten drei Jahre).
+    // [0.72] Volatility risk of today's value after one year, from the same monthly-step calculation as above.
+    // The volatility comes from the history of the real portfolio (daily returns of the last three years, without
+    // deposits and withdrawals) as long as the history is sufficient; otherwise the slider applies.
+    // [0.75] A foreign portfolio (person) has no history of its own: there the prices of its current holdings count
+    // (the 20 largest securities, weekly returns of the last three years).
     val fremd = LocalFremdesDepot.current
     val bestandSchluessel = valuation.positions.joinToString("|") { it.position.symbol }
     val depotVol by produceState<Double?>(null, account.transactions.size, account.positions.size, bestandSchluessel) {
@@ -718,19 +718,19 @@ private fun WealthTool(state: AppState) {
             if (fremd != null) {
                 val gruppen = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }.groupBy { it.position.symbol }
                     .map { (s, l) -> s to l.sumOf { it.value } }.sortedByDescending { it.second }.take(20)
-                val reihen = coroutineScope { gruppen.map { g -> async { state.positionsGesamt(g.first) } }.awaitAll() }
+                val reihen = coroutineScope { gruppen.map { g -> async { state.positionTotalReturn(g.first) } }.awaitAll() }
                 val mit = gruppen.indices.filter { i -> reihen[i].count { it.t >= seit } >= 120 }
-                withContext(Dispatchers.Default) { PortfolioTools.bestandsSchwankung(mit.map { gruppen[it].second }, mit.map { reihen[it] }, seit) }
+                withContext(Dispatchers.Default) { PortfolioTools.holdingsVolatility(mit.map { gruppen[it].second }, mit.map { reihen[it] }, seit) }
             } else {
                 val parts = state.portfolioParts(Range.MAX)
                 var werte = parts?.raw?.candles?.map { it.t to it.close }.orEmpty()
                 if (valuation.positions.isNotEmpty() && (werte.lastOrNull()?.first ?: 0L) < jetzt - 60_000L) werte = werte + (jetzt to valuation.securities)
-                val mk = uebernahmeKurse(state, account.transactions)
+                val mk = takeoverPrices(state, account.transactions)
                 withContext(Dispatchers.Default) {
-                    // Erst ab 20 Tagen Verlauf zaehlt die Schwankung des Depots; vorher gilt der Regler (nach 40 Minuten
-                    // Depot stand dort 3,9 %, und der Regler blieb ohne Wirkung)
-                    app.tryfolio.engine.Performanceanalyse.berechnen(werte, account.transactions, account.cash, seit, jetzt, marktkurs = mk)
-                        ?.takeIf { app.tryfolio.engine.Runde9bLogik.genugTage(it.von, it.bis) && it.risikoZahlenSichtbar }?.volatilitaet
+                    // The portfolio's volatility counts only from 20 days of history; before that the slider applies (after 40 minutes
+                    // of portfolio 3,9 % was shown there, and the slider had no effect)
+                    app.tryfolio.engine.Performanceanalyse.calculate(werte, account.transactions, account.cash, seit, jetzt, marktkurs = mk)
+                        ?.takeIf { app.tryfolio.engine.Runde9bLogik.hasEnoughDays(it.von, it.bis) && it.risikoZahlenSichtbar }?.volatilitaet
                 }
             }?.takeIf { it > 0.0 && it.isFinite() }?.times(100.0)?.coerceIn(1.0, 80.0)
         }.getOrNull()
@@ -744,54 +744,54 @@ private fun WealthTool(state: AppState) {
     varEs?.let { v ->
         SectionHeader(S.ptVarTitle)
         val basis = startKey * 100.0
-        // Ein Wert je Zeile (Euro), die Spanne als Balken darunter
-        InfoWertZeile(
-            S.ptVar(Fmt.pct(95.0, 0)), verdecktSignedEuro(-v.varAnteil * basis),
+        // One value per row (euros), the range as a bar below
+        InfoValueRow(
+            S.ptVar(Fmt.pct(95.0, 0)), maskedSignedEuro(-v.varAnteil * basis),
             S.ptVar(Fmt.pct(95.0, 0)), S.ptVarHint, LocalSignal.current.down,
         )
         ChangeBar(S.dp("wl.prozentStart"), -v.varAnteil, signedPct(-v.varAnteil * 100.0), LocalSignal.current.down, full = 0.6)
-        InfoWertZeile(
-            S.ptEs(Fmt.pct(95.0, 0)), verdecktSignedEuro(-v.esAnteil * basis),
+        InfoValueRow(
+            S.ptEs(Fmt.pct(95.0, 0)), maskedSignedEuro(-v.esAnteil * basis),
             S.ptEs(Fmt.pct(95.0, 0)), S.ptEsHint, LocalSignal.current.down,
         )
         ChangeBar(S.dp("wl.prozentStart"), -v.esAnteil, signedPct(-v.esAnteil * 100.0), LocalSignal.current.down, full = 0.6)
-        KeyValueRow(S.ptMedian, verdecktSignedEuro(v.medianAnteil * basis), valueColor = LocalSignal.current.forChange(v.medianAnteil))
+        KeyValueRow(S.ptMedian, maskedSignedEuro(v.medianAnteil * basis), valueColor = LocalSignal.current.forChange(v.medianAnteil))
         val dv = depotVol
-        HinweisInfo(
-            if (fremd != null && dv != null) S.ptVarNoteBestand(v.paths, Fmt.pct(dv, 0)) else S.ptVarNote(v.paths, dv?.let { Fmt.pct(it, 0) }),
-            kurz = hinweisText("annahmen"),
+        NoteInfo(
+            if (fremd != null && dv != null) S.ptVarNoteHoldings(v.paths, Fmt.pct(dv, 0)) else S.ptVarNote(v.paths, dv?.let { Fmt.pct(it, 0) }),
+            kurz = infoNoteText("annahmen"),
         )
     }
-    if (basis != null) QuellenAnhang(listOf(histQuelle()))
+    if (basis != null) SourcesAppendix(listOf(histSource()))
 }
 
-// Jahr eines Zeitpunkts in ms als Text (Zeitraum der eigenen Historie)
-private fun jahrVon(ms: Long): String = app.tryfolio.engine.PortfolioBacktest.datum(ms.floorDiv(app.tryfolio.engine.PortfolioBacktest.TAG)).first.toString()
+// Year of a time in ms as text (period of the own history)
+private fun yearOfMonthIndex(ms: Long): String = app.tryfolio.engine.PortfolioBacktest.dateOf(ms.floorDiv(app.tryfolio.engine.PortfolioBacktest.TAG)).first.toString()
 
-// Crash-Test
+// Crash test
 
 internal const val REFERENCE = "^GSPC"
 
-// Tages- und Wochenreihen je Basiswert und fuer den S&P 500, dazu die Betas.
+// Daily and weekly series per underlying and for the S&P 500, plus the betas.
 internal class CrashData(
     val refDaily: List<Candle>,
     val refLong: List<Candle>,
     val daily: Map<String, List<Candle>>,
     val long: Map<String, List<Candle>>,
     val beta: Map<String, Double>,
-    // [0912] Sektor-ETF als Ersatz je Wert, der in einer Krise noch nicht notiert war (Reihen stehen in daily und long)
+    // [0912] Sector ETF as a substitute per security that was not yet listed in a crisis (series are in daily and long)
     val etf: Map<String, String> = emptyMap(),
 )
 
-// Vergleich im Crash-Test: der S&P 500 als Gesamtrendite (Total Return Index), ohne dessen Reihe der Kursindex
+// Benchmark in the crash test: the S&P 500 as total return (Total Return Index), without its series the price index
 internal const val REFERENCE_TR = "^SP500TR"
 
-// Kurse fuer den Crash-Test und seine Widget-Karte: die Werte als Gesamtrendite (Dividenden wiederangelegt), dazu der S&P 500 als
-// Total Return Index. Das Beta der Werte rechnet gegen dieselbe Reihe. Frueher und heutiger Verlauf je Wert werden getrennt
-// gelesen, nur der Vergleich wird zusammengesetzt (PortfolioTools.zusammengesetzt), deshalb kommen beide Teile vom selben Index.
-internal suspend fun crashDatenLaden(state: AppState, symbols: List<String>, jetzt: Long = System.currentTimeMillis()): CrashData = coroutineScope {
-    val d = symbols.map { s -> s to async { state.positionsGesamt(s) } }
-    val l = symbols.map { s -> s to async { state.positionsHistorieGesamt(s) } }
+// Prices for the crash test and its widget card: the securities as total return (dividends reinvested), plus the S&P 500 as
+// Total Return Index. The beta of the securities is computed against the same series. Earlier and current history per security are read
+// separately, only the comparison is stitched together (PortfolioTools.zusammengesetzt), so both parts come from the same index.
+internal suspend fun loadCrashData(state: AppState, symbols: List<String>, jetzt: Long = System.currentTimeMillis()): CrashData = coroutineScope {
+    val d = symbols.map { s -> s to async { state.positionTotalReturn(s) } }
+    val l = symbols.map { s -> s to async { state.positionTotalReturnHistory(s) } }
     val tr = state.dailyCloses(REFERENCE_TR).takeIf { it.size >= 2 }
     val refDaily = tr ?: state.dailyCloses(REFERENCE)
     val refLong = (if (tr != null) state.longHistory(REFERENCE_TR) else emptyList()).ifEmpty { state.longHistory(REFERENCE) }
@@ -799,21 +799,21 @@ internal suspend fun crashDatenLaden(state: AppState, symbols: List<String>, jet
     val long0 = l.associate { (s, a) -> s to a.await() }
     val since = jetzt - 3L * 365L * DAY_MS
     val beta = symbols.mapNotNull { s -> PortfolioTools.beta(daily0[s].orEmpty(), refDaily, since)?.let { s to it } }.toMap()
-    // [0912] Werte, die in einer Krise noch nicht notiert waren, bekommen den Sektor-ETF ihrer Branche als Ersatz
-    val etfJe = symbols.filter { Symbols.typeOf(it) == AssetType.STOCK && KrisenErsatz.hatLuecke(it, daily0, long0) }
-        .map { s -> s to async { sektorEtfFuer(state, s) } }.mapNotNull { (s, a) -> a.await()?.let { s to it } }.toMap()
+    // [0912] Securities that were not yet listed in a crisis get the sector ETF of their sector as a substitute
+    val etfJe = symbols.filter { Symbols.typeOf(it) == AssetType.STOCK && KrisenErsatz.hasHistoryGap(it, daily0, long0) }
+        .map { s -> s to async { etfForSector(state, s) } }.mapNotNull { (s, a) -> a.await()?.let { s to it } }.toMap()
     val neu = etfJe.values.distinct().filter { it !in daily0 }
-    val nd = neu.map { p -> p to async { state.positionsGesamt(p) } }
-    val nl = neu.map { p -> p to async { state.positionsHistorieGesamt(p) } }
+    val nd = neu.map { p -> p to async { state.positionTotalReturn(p) } }
+    val nl = neu.map { p -> p to async { state.positionTotalReturnHistory(p) } }
     val daily = daily0 + nd.associate { (p, a) -> p to a.await() }
     val long = long0 + nl.associate { (p, a) -> p to a.await() }
     CrashData(refDaily, refLong, daily, long, beta, etfJe)
 }
 
-// Sektor-ETF zur Branche eines Werts: Profil (Yahoo), sonst der Sektor aus dem Katalog; null ohne Zuordnung
-private suspend fun sektorEtfFuer(state: AppState, symbol: String): String? {
+// Sector ETF for a security's sector: profile (Yahoo), otherwise the sector from the catalog; null without an assignment
+private suspend fun etfForSector(state: AppState, symbol: String): String? {
     val sektor = runCatching { state.profileFor(symbol)?.sector }.getOrNull()?.takeIf { it.isNotBlank() } ?: Symbols.find(symbol)?.sector
-    return KrisenErsatz.sektorEtf(sektor)
+    return KrisenErsatz.sectorEtfFor(sektor)
 }
 
 internal fun defaultBeta(symbol: String): Double = when (Symbols.typeOf(symbol)) {
@@ -823,15 +823,15 @@ internal fun defaultBeta(symbol: String): Double = when (Symbols.typeOf(symbol))
     else -> 1.0
 }
 
-// Echt, wenn es Kurse gibt, sonst ueber das Beta geschaetzt.
-// [0912] Mit Ersatz ueber die Branche, wenn der Wert damals noch nicht notiert war; true heisst: nicht der eigene Kurs
+// Real if there are prices, otherwise estimated via beta.
+// [0912] With a substitute via the sector if the security was not yet listed then; true means: not its own price
 internal fun moveIn(symbol: String, crash: PortfolioTools.Crash, data: CrashData, refMove: Double): Pair<Double, Boolean> =
     moveInArt(symbol, crash, data, refMove).let { it.bewegung to (it.art != KrisenErsatz.Art.EIGEN) }
 
 internal fun moveInArt(symbol: String, crash: PortfolioTools.Crash, data: CrashData, refMove: Double): KrisenErsatz.Bewegung =
-    KrisenErsatz.bewegung(symbol, crash, data.daily, data.long, data.etf[symbol], refMove, data.beta[symbol] ?: defaultBeta(symbol))
+    KrisenErsatz.reviewMove(symbol, crash, data.daily, data.long, data.etf[symbol], refMove, data.beta[symbol] ?: defaultBeta(symbol))
 
-// Wert einer Position, wenn sich ihr Basiswert um move veraendert. Derivate werden neu bewertet.
+// Value of a position when its underlying changes by move. Derivatives are revalued.
 internal fun shocked(state: AppState, vp: ValuedPosition, move: Double, now: Long): Double {
     val d = vp.position.derivative ?: return vp.value * (1.0 + move)
     if (d.isKnockedOut) return vp.value
@@ -840,30 +840,30 @@ internal fun shocked(state: AppState, vp: ValuedPosition, move: Double, now: Lon
     return if (price.isFinite()) vp.qty * price else vp.value
 }
 
-// Crash-Test mit Wahl zwischen dem echten Depot und einem eigenen Testdepot. Bei fremden Depots entfaellt die Wahl.
+// Crash test with a choice between the real portfolio and an own test portfolio. For foreign portfolios there is no choice.
 @Composable
 private fun CrashTool(state: AppState, onOpen: (String) -> Unit) {
-    if (LocalFremdesDepot.current != null) { CrashRechnung(state, onOpen); return }
+    if (LocalFremdesDepot.current != null) { CrashCalculation(state, onOpen); return }
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val eigenes by state.valuation.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var test by rememberSaveable { mutableStateOf(false) }
     ToolChoice(null, listOf(S.ptCrashMein to false, S.ptCrashTest to true), test) { test = it }
-    if (!test) { CrashRechnung(state, onOpen); return }
-    val eintraege = remember(settings.crashTestdepot) { Testdepot.laden(settings.crashTestdepot) }
+    if (!test) { CrashCalculation(state, onOpen); return }
+    val eintraege = remember(settings.crashTestdepot) { Testdepot.loadFrom(settings.crashTestdepot) }
     val aendern: (List<Testdepot.Eintrag>) -> Unit = { neu ->
-        scope.launch { state.settings.update { it.copy(crashTestdepot = Testdepot.speichern(neu)) } }
+        scope.launch { state.settings.update { it.copy(crashTestdepot = Testdepot.persist(neu)) } }
     }
-    TestdepotEditor(state, eintraege, eigenes.positions, aendern)
+    TestPortfolioEditor(state, eintraege, eigenes.positions, aendern)
     if (eintraege.isEmpty()) { ToolNote(S.ptTestLeer); return }
-    val bewertung = Testdepot.bewertung(eintraege)
-    val fremd = FremdesDepot(S.ptCrashTest, bewertung, Account(positions = bewertung.positions.map { it.position }), heim = app.tryfolio.engine.Regionen.heimWaehrung())
-    CompositionLocalProvider(LocalFremdesDepot provides fremd) { CrashRechnung(state, onOpen, S.ptCrashTest) }
+    val bewertung = Testdepot.valuationOf(eintraege)
+    val fremd = FremdesDepot(S.ptCrashTest, bewertung, Account(positions = bewertung.positions.map { it.position }), heim = app.tryfolio.engine.Regionen.homeCurrency())
+    CompositionLocalProvider(LocalFremdesDepot provides fremd) { CrashCalculation(state, onOpen, S.ptCrashTest) }
 }
 
 @Composable
-private fun CrashRechnung(state: AppState, onOpen: (String) -> Unit, titel: String = S.ptYourDepot) {
-    val valuation = depotBewertung(state)
+private fun CrashCalculation(state: AppState, onOpen: (String) -> Unit, titel: String = S.ptYourDepot) {
+    val valuation = portfolioValuation(state)
     val signal = LocalSignal.current
     val items = valuation.positions.filter { it.value > 0 }
     if (items.isEmpty()) { ToolNote(S.ptNoPositions); return }
@@ -872,16 +872,16 @@ private fun CrashRechnung(state: AppState, onOpen: (String) -> Unit, titel: Stri
     var versuch by remember { mutableIntStateOf(0) }
     LaunchedEffect(symbols, versuch) {
         data = null
-        data = crashDatenLaden(state, symbols)
+        data = loadCrashData(state, symbols)
     }
     val cd = data ?: run { ToolNote(S.toolLoading); return }
     val now = System.currentTimeMillis()
     val total = items.sumOf { it.value }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
-    // [0.75] Ohne Kurse des S&P 500 fehlen die Krisen; ohne Verbindung steht das da, mit Knopf fuer einen neuen Versuch
-    if (cd.refDaily.isEmpty() && cd.refLong.isEmpty() && state.market.ohneVerbindung()) { EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { versuch++ }); return }
-    // Erholung ueber die fruehe Reihe und die Tagesreihe zusammen, damit sie auch nach dem Ende der fruehen Reihe zaehlt
-    val refGesamt = remember(cd) { PortfolioTools.zusammengesetzt(cd.refLong, cd.refDaily) }
+    // [0.75] Without S&P 500 prices the crises are missing; without a connection this is shown, with a button to retry
+    if (cd.refDaily.isEmpty() && cd.refLong.isEmpty() && state.market.isOffline()) { EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { versuch++ }); return }
+    // Recovery via the early series and the daily series together, so that it also counts after the end of the early series
+    val refGesamt = remember(cd) { PortfolioTools.splicedCandles(cd.refLong, cd.refDaily) }
     for (crash in PortfolioTools.CRASHES.asReversed()) {
         val refMove = PortfolioTools.windowReturn(cd.refDaily, crash.from, crash.to) ?: PortfolioTools.windowReturn(cd.refLong, crash.from, crash.to) ?: continue
         var after = 0.0
@@ -903,44 +903,44 @@ private fun CrashRechnung(state: AppState, onOpen: (String) -> Unit, titel: Stri
         val depotMove = if (total > 0) after / total - 1.0 else 0.0
         Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
             var schaetzInfo by remember(crash.key) { mutableStateOf(false) }
-            // Antippen der Ueberschrift erklaert, wie viele Werte geschaetzt sind
+            // Tapping the heading explains how many securities are estimated
             Row(
                 Modifier.fillMaxWidth().then(if (estimated > 0) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { schaetzInfo = true } else Modifier).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(S.ptCrashName(crash.key), style = MaterialTheme.typography.titleMedium)
             }
-            if (schaetzInfo) MarktInfoBlatt(S.ptCrashName(crash.key), app.tryfolio.i18n.Krisen0912Texte.ersatzInfo(nBranche, estimated - nBranche, items.size)) { schaetzInfo = false }
+            if (schaetzInfo) MarketInfoSheet(S.ptCrashName(crash.key), app.tryfolio.i18n.Krisen0912Texte.fallbackInfo(nBranche, estimated - nBranche, items.size)) { schaetzInfo = false }
             Text(S.ptFromTo(Fmt.date(crash.from), Fmt.date(crash.to)), style = MaterialTheme.typography.bodySmall, color = grey,
                 modifier = Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(6.dp))
             ChangeBar(titel, depotMove, signedPct(depotMove * 100), signal.forChange(depotMove))
             ChangeBar(S.ptReference, refMove, signedPct(refMove * 100), grey)
-            KeyValueRow(S.ptCrashVerlust, verdecktSignedMoney(after - total), valueColor = signal.forChange(after - total))
+            KeyValueRow(S.ptCrashVerlust, maskedSignedMoney(after - total), valueColor = signal.forChange(after - total))
             worst?.takeIf { items.size > 1 }?.let { (vp, ch) ->
-                NamenWertZeile(S.ptCrashAmStaerksten, if (vp.position.isDerivative) listOf(vp.position.name) + positionsKandidaten(vp.position.symbol, vp.position.name) else positionsKandidaten(vp.position.symbol, vp.position.name), signedPct(ch * 100), wertFarbe = signal.forChange(ch))
+                NamesValueRow(S.ptCrashAmStaerksten, if (vp.position.isDerivative) listOf(vp.position.name) + positionCandidates(vp.position.symbol, vp.position.name) else positionCandidates(vp.position.symbol, vp.position.name), signedPct(ch * 100), wertFarbe = signal.forChange(ch))
             }
             val rec = PortfolioTools.recoveryDays(refGesamt, crash.from, crash.to)
-            KeyValueRow(S.ptCrashErholung, rec?.let { S.ptDurationKurz(it) } ?: S.ptCrashErholungOffen)
-            // [0912] Je Position in dieser Krise; Ersatz ueber die Branche und Schaetzungen stehen an der Zeile
+            KeyValueRow(S.ptCrashErholung, rec?.let { S.ptDurationShort(it) } ?: S.ptCrashErholungOffen)
+            // [0912] Per position in this crisis; substitute via the sector and estimates are shown on the row
             if (items.size > 1) {
                 val kt = app.tryfolio.i18n.Krisen0912Texte
                 var jeAuf by remember(crash.key) { mutableStateOf(false) }
-                ListenPfeil(jeAuf, label = kt.t("je.positionN", items.size.toString())) { jeAuf = !jeAuf }
+                ListArrow(jeAuf, label = kt.t("je.positionN", items.size.toString())) { jeAuf = !jeAuf }
                 if (jeAuf) jePosition.sortedBy { it.second }.forEachIndexed { zeile, (vp, ch, bw) ->
-                    if (zeile > 0) Trennlinie()
+                    if (zeile > 0) SeparatorLine()
                     val hint = when (bw.art) {
                         KrisenErsatz.Art.EIGEN -> null
                         KrisenErsatz.Art.BRANCHE -> kt.t("art.branche", bw.ersatz.orEmpty())
                         KrisenErsatz.Art.BETA -> kt.t("art.beta", Fmt.num((cd.beta[vp.position.symbol] ?: defaultBeta(vp.position.symbol)).coerceIn(0.0, 3.0), 2))
                     }
-                    NamensZeile(vp.position.name, signedPct(ch * 100), hint = hint, valueColor = signal.forChange(ch), onClick = { onOpen(vp.position.symbol) })
+                    NameRow(vp.position.name, signedPct(ch * 100), hint = hint, valueColor = signal.forChange(ch), onClick = { onOpen(vp.position.symbol) })
                 }
             }
         }
     }
 
-    // Eigenes Szenario: der S&P 500 faellt um x %, jeder Wert folgt mit seinem Beta
+    // Own scenario: the S&P 500 falls by x %, each security follows with its beta
     SectionHeader(S.ptCustomScenario)
     var drop by rememberSaveable { mutableFloatStateOf(20f) }
     SliderRow(S.ptMarketFalls, Fmt.pct(drop.toDouble(), 0), drop, 0f..60f, 5f) { drop = it }
@@ -952,68 +952,68 @@ private fun CrashRechnung(state: AppState, onOpen: (String) -> Unit, titel: Stri
     val after = lines.sumOf { it.third }
     val move = if (total > 0) after / total - 1.0 else 0.0
     ChangeBar(S.ptEstimatedDepot, move, signedPct(move * 100), signal.forChange(move), full = 0.6)
-    // Dasselbe Wort wie in den Krisen darueber, nicht „Unterschied“
-    KeyValueRow(S.ptCrashVerlust, verdecktSignedMoney(after - total), valueColor = signal.forChange(move))
-    // Verkaufte Optionen (negativer Wert) stehen in keiner Zeile: das sagt der Satz, wie in Umschichten und Was waere, wenn
+    // The same word as in the crises above, not „Unterschied“ (difference)
+    KeyValueRow(S.ptCrashVerlust, maskedSignedMoney(after - total), valueColor = signal.forChange(move))
+    // Sold options (negative value) are in no row: the sentence says so, as in rebalancing and What if
     val verkauftAnteil = valuation.positions.filter { it.value < 0 }.sumOf { abs(it.value) }.let { v -> val alle = valuation.positions.sumOf { abs(it.value) }; if (alle > 0) v / alle else 0.0 }
     if (verkauftAnteil > 0.0005) ToolNote(app.tryfolio.i18n.Runde9bTexte.t("crash.ohneOption", Fmt.pct(verkauftAnteil * 100, 0)))
-    // [0.75] Werte ohne gemessenes Beta (zu kurze Kursreihe oder keine Verbindung) folgen einem Richtwert; das steht da
+    // [0.75] Securities without a measured beta (price series too short or no connection) follow a reference value; this is stated
     val crashSymbole = items.map { it.position.symbol }.distinct()
     val ohneBeta = crashSymbole.count { cd.beta[it] == null }
-    if (ohneBeta > 0) ToolNote(S.ptBetaRichtwert(ohneBeta, crashSymbole.size))
+    if (ohneBeta > 0) ToolNote(S.ptBetaEstimate(ohneBeta, crashSymbole.size))
     var alleCrash by remember { mutableStateOf(false) }
     val crashSortiert = lines.sortedBy { it.third - it.first.value }
     (if (alleCrash) crashSortiert else crashSortiert.take(10)).forEachIndexed { zeile, (vp, b, v) ->
         val ch = if (vp.value > 0) v / vp.value - 1.0 else 0.0
-        if (zeile > 0) Trennlinie()
-        NamensZeile(vp.position.name, signedPct(ch * 100), hint = "Beta ${Fmt.num(b, 2)}", valueColor = signal.forChange(ch),
+        if (zeile > 0) SeparatorLine()
+        NameRow(vp.position.name, signedPct(ch * 100), hint = "Beta ${Fmt.num(b, 2)}", valueColor = signal.forChange(ch),
             onClick = { onOpen(vp.position.symbol) })
     }
-    if (crashSortiert.size > 10) ListenPfeil(alleCrash, label = if (alleCrash) S.less else "${S.more} (${crashSortiert.size - 10})") { alleCrash = !alleCrash }
-    // [0.73] Heimatwaehrung steigt oder faellt: nur die Umrechnung der Positionen in Fremdwaehrung
-    AufklappAbschnitt(CRASH_WAEHRUNG, S.ptFxTitel, S.ptFxInfo) { WaehrungsschockInhalt(state, items, onOpen) }
-    ErklaerungAufklappen(S.ptCrashInfo, Modifier.padding(top = 8.dp), titel = S.ptCrashInfoTitel)
-    HinweisInfo(S.ptCrashNote, kurz = hinweisText("modell"))
+    if (crashSortiert.size > 10) ListArrow(alleCrash, label = if (alleCrash) S.less else "${S.more} (${crashSortiert.size - 10})") { alleCrash = !alleCrash }
+    // [0.73] Home currency rises or falls: only the conversion of the positions in foreign currency
+    ExpandableSection(CRASH_WAEHRUNG, S.ptFxTitel, S.ptFxInfo) { CurrencyShockContent(state, items, onOpen) }
+    ExpandableExplanation(S.ptCrashInfo, Modifier.padding(top = 8.dp), titel = S.ptCrashInfoTitel)
+    NoteInfo(S.ptCrashNote, kurz = infoNoteText("modell"))
 }
 
-// Schluessel des Abschnitts Waehrungsschock im Crash-Test; „Was waere, wenn“ fuehrt beim Dollar dorthin.
+// Key of the currency shock section in the crash test; „Was waere, wenn“ (what if) leads there for the dollar.
 internal const val CRASH_WAEHRUNG = "crash-waehrung"
 
-// Schock aus „Was waere, wenn“ fuer den Waehrungsschock: steigt (Heimatwaehrung) und Prozent; wird einmal uebernommen
+// Shock from „Was waere, wenn“ for the currency shock: rises (home currency) and percent; applied once
 internal var waehrungWunsch by mutableStateOf<Pair<Boolean, Float>?>(null)
 
 @Composable
-private fun WaehrungsschockInhalt(state: AppState, items: List<ValuedPosition>, onOpen: (String) -> Unit) {
+private fun CurrencyShockContent(state: AppState, items: List<ValuedPosition>, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
     val quotes by state.quotes.collectAsStateWithLifecycle()
-    // Heimatwaehrung des Depots: beim eigenen die des gewaehlten Landes, bei fremden Depots deren Waehrung (wie im Depot-Check)
-    val heim = Waehrungsschock.code(LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.heimWaehrung())
+    // Home currency of the portfolio: for your own that of the selected country, for foreign portfolios their currency (as in the portfolio check)
+    val heim = Waehrungsschock.code(LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.homeCurrency())
     var steigt by rememberSaveable { mutableStateOf(true) }
     var prozent by rememberSaveable { mutableFloatStateOf(10f) }
     LaunchedEffect(waehrungWunsch) { waehrungWunsch?.let { (s, p) -> steigt = s; prozent = p; waehrungWunsch = null } }
     val schluessel = items.joinToString("|") { it.position.symbol }
-    // Laender der ETFs aus dem gezeigten Depot (bei einer Person aus ihrem Bestand)
+    // Countries of the ETFs from the shown portfolio (for a person from their holdings)
     val etf by produceState<Map<String, Map<String, Double>>?>(null, schluessel) {
-        value = app.tryfolio.market.ohneAbbruch { state.etfLaender(items) }.getOrNull()?.first ?: emptyMap()
+        value = app.tryfolio.market.rethrowCancellation { state.etfCountries(items) }.getOrNull()?.first ?: emptyMap()
     }
-    val name = S.waehrungName(heim)
-    ToolChoice(null, listOf(S.ptFxSteigt(name) to true, S.ptFxFaellt(name) to false), steigt) { steigt = it }
+    val name = S.currencyDisplayName(heim)
+    ToolChoice(null, listOf(S.ptFxRises(name) to true, S.ptFxFalls(name) to false), steigt) { steigt = it }
     SliderRow(S.ptFxUm, Fmt.pct(prozent.toDouble(), 0), prozent, 5f..30f, 5f) { prozent = it }
     val verteilung = etf ?: run { ToolNote(S.toolLoading); return }
     val total = items.sumOf { it.value }
     val schock = (if (steigt) 1 else -1) * prozent / 100.0
     val verteilungen = items.map { vp ->
         val s = vp.position.symbol
-        // Ein Devisenpaar zaehlt wie im Depot-Check als Fremdwaehrung (die Seite, die nicht die Heimat ist)
-        app.tryfolio.engine.Runde9bLogik.waehrungVerteilung(s, quotes[s]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(s)?.currency ?: "EUR", heim) { k -> verteilung[k] }
+        // A currency pair counts as foreign currency as in the portfolio check (the side that is not the home one)
+        app.tryfolio.engine.Runde9bLogik.currencyDistribution(s, quotes[s]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(s)?.currency ?: "EUR", heim) { k -> verteilung[k] }
     }
-    val e = Waehrungsschock.rechnen(items.map { it.value }, verteilungen, heim, schock)
-    if (e.fremdanteil < 0.0005) { ToolNote(S.ptFxKeine(name)); return }
+    val e = Waehrungsschock.calculateIt(items.map { it.value }, verteilungen, heim, schock)
+    if (e.fremdanteil < 0.0005) { ToolNote(S.ptFxNone(name)); return }
     val now = System.currentTimeMillis()
     val nachher = items.mapIndexed { i, vp -> shocked(state, vp, e.bewegung[i], now) }
     val move = if (total > 0) nachher.sum() / total - 1.0 else 0.0
     ChangeBar(S.ptEstimatedDepot, move, signedPct(move * 100), signal.forChange(move), full = 0.3)
-    KeyValueRow(S.ptDifference, verdecktSignedMoney(nachher.sum() - total), valueColor = signal.forChange(move))
+    KeyValueRow(S.ptDifference, maskedSignedMoney(nachher.sum() - total), valueColor = signal.forChange(move))
     ShareBar(S.ptFxFremd, Fmt.pct(e.fremdanteil * 100, 0), e.fremdanteil, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
     var alleFx by remember { mutableStateOf(false) }
     val fxSortiert = items.indices.sortedBy { nachher[it] - items[it].value }
@@ -1022,122 +1022,122 @@ private fun WaehrungsschockInhalt(state: AppState, items: List<ValuedPosition>, 
         val vp = items[i]
         val ch = if (vp.value > 0) nachher[i] / vp.value - 1.0 else 0.0
         if (abs(ch) < 0.00005) return@forEach
-        if (fxZeile++ > 0) Trennlinie()
-        NamensZeile(vp.position.name, signedPct(ch * 100), hint = S.ptFxZeile(Fmt.pct(Waehrungsschock.fremdanteil(verteilungen[i], heim) * 100, 0)),
+        if (fxZeile++ > 0) SeparatorLine()
+        NameRow(vp.position.name, signedPct(ch * 100), hint = S.ptFxLine(Fmt.pct(Waehrungsschock.foreignShare(verteilungen[i], heim) * 100, 0)),
             valueColor = signal.forChange(ch), onClick = { onOpen(vp.position.symbol) })
     }
-    if (fxSortiert.size > 10) ListenPfeil(alleFx, label = if (alleFx) S.less else "${S.more} (${fxSortiert.size - 10})") { alleFx = !alleFx }
+    if (fxSortiert.size > 10) ListArrow(alleFx, label = if (alleFx) S.less else "${S.more} (${fxSortiert.size - 10})") { alleFx = !alleFx }
 }
 
-// Dividendenkalender
+// Dividend calendar
 
 private fun monthLabel(ym: YearMonth): String =
     ym.format(DateTimeFormatter.ofPattern("MMM", app.tryfolio.i18n.I18n.locale)).replace(".", "").take(3)
 
 @Composable
 private fun DividendsTool(state: AppState, onOpen: (String) -> Unit) {
-    val valuation = depotBewertung(state)
-    val account = depotKonto(state)
+    val valuation = portfolioValuation(state)
+    val account = portfolioAccount(state)
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val holdings = valuation.positions.filter {
         !it.position.isDerivative && Symbols.typeOf(it.position.symbol).let { t -> t == AssetType.STOCK || t == AssetType.ETF }
     }
-    val received = account.transactions.filter { it.type == TxType.DIVIDEND }.sumOf { app.tryfolio.engine.VerkaufTagKurs.betrag(it, it.amount) }
-    // [0.81] Hat das Depot nur Werte ohne Dividende (Devisen, Krypto), stimmt "keine Positionen" nicht
+    val received = account.transactions.filter { it.type == TxType.DIVIDEND }.sumOf { app.tryfolio.engine.VerkaufTagKurs.amountFor(it, it.amount) }
+    // [0.81] If the portfolio has only securities without dividends (FX, crypto), "keine Positionen" (no positions) is not right
     if (holdings.isEmpty()) { ToolNote(if (valuation.positions.any { !it.position.isDerivative }) app.tryfolio.i18n.Runde4Texte.t("dv.keineZahler") else S.ptNoPositions); return }
     val key = holdings.joinToString("|") { "${it.key}:${it.qty}" }
     var expected by remember { mutableStateOf<List<PortfolioTools.ExpectedDividend>?>(null) }
     var divVersuch by remember { mutableIntStateOf(0) }
-    // Netz zurueck: Erwartung neu holen
+    // Network back: fetch the expectation again
     val divNetz by state.market.netzZaehler.collectAsStateWithLifecycle()
     LaunchedEffect(key, divVersuch, divNetz) {
         expected = null
         val now = System.currentTimeMillis()
         val sources = coroutineScope {
-            holdings.map { vp -> async { dividendenQuelle(state, vp.key, vp.position.name, vp.position.symbol, vp.qty) } }.awaitAll()
+            holdings.map { vp -> async { dividendSource(state, vp.key, vp.position.name, vp.position.symbol, vp.qty) } }.awaitAll()
         }
         expected = PortfolioTools.expectedDividends(sources, now)
     }
     val list = expected ?: run { ToolNote(S.toolLoading); return }
     val gross = list.sumOf { it.amount }
-    // Ohne Netz keine Aussage "keine Dividenden": Hinweis mit neuem Versuch
-    if (gross < 0.01 && state.market.ohneVerbindung()) { EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { divVersuch++ }); return }
+    // Without a network no statement "keine Dividenden" (no dividends): hint with retry
+    if (gross < 0.01 && state.market.isOffline()) { EmptyHint(S.ohneVerbindung, S.erneutVersuchen to { divVersuch++ }); return }
     if (gross < 0.01) {
         ToolNote(S.ptDivNone)
-        if (received > 0) KeyValueRow(S.ptDivReceived, verdecktEuro(received))
-        HinweisInfo(dividendenNotiz())
+        if (received > 0) KeyValueRow(S.ptDivReceived, maskedEuro(received))
+        NoteInfo(dividendTaxNote())
         return
     }
-    // Stand des laufenden Steuerjahres (im Januar zaehlt der Freibetrag des Vorjahres nicht mehr); ETF-Ertraege nach
-    // Teilfreistellung, Verlusttopf der sonstigen Ertraege angerechnet.
-    // [0.75] Ein fremdes Depot (Person in den USA) zahlt keine deutsche Steuer und hat nicht den Sparerpauschbetrag des
-    // eigenen Kontos: dort brutto, so beschriftet.
-    // [0.78] Zahltag und Betrag nach Steuern je Zahlung wie im Handelskalender (Dividendenerwartung)
+    // Status of the current tax year (in January last year's allowance no longer counts); ETF income after
+    // partial exemption, loss pot of other income offset.
+    // [0.75] A foreign portfolio (person in the USA) pays no German tax and does not have the saver's allowance of
+    // your own account: gross there, labeled as such.
+    // [0.78] Pay date and after-tax amount per payment as in the trade calendar (Dividendenerwartung)
     val fremd = LocalFremdesDepot.current != null
     val zahlungenAlle = remember(list, fremd, account.tax, settings.allowance) {
-        if (fremd) app.tryfolio.engine.Dividendenerwartung.zahlungen(list, null)
-        else app.tryfolio.engine.Dividendenerwartung.fuerKonto(list, account.tax, settings.allowance, System.currentTimeMillis())
+        if (fremd) app.tryfolio.engine.Dividendenerwartung.expectedPayments(list, null)
+        else app.tryfolio.engine.Dividendenerwartung.forAccount(list, account.tax, settings.allowance, System.currentTimeMillis())
     }
-    // [7b] Summe, Monatsbalken, Liste und Rendite zaehlen dieselben Zahlungen: die der zwoelf angezeigten Monate
-    // (eine Zahlung nach dem zwoelften Monat stand bisher in der Summe, aber in keinem Balken)
+    // [7b] Sum, monthly bars, list and yield count the same payments: those of the twelve months shown
+    // (a payment after the twelfth month used to be in the sum but in no bar)
     val zone = ZoneId.systemDefault()
     val first = YearMonth.now()
     val months = (0 until 12).map { first.plusMonths(it.toLong()) }
     val zahlungen = zahlungenAlle.filter { YearMonth.from(Instant.ofEpochMilli(it.zahltag).atZone(zone)) in months }
     val net = zahlungen.sumOf { it.netto }
     val brutto12 = zahlungen.sumOf { it.brutto }
-    Headline(S.ptDivExpected, verdecktEuro(net), if (fremd) S.ptDivBrutto else S.dp("div.vorSteuern", listOf(verdecktEuro(brutto12))))
-    // Wiederanlegen gilt nur fuer das eigene Uebungsdepot (seit 5.92)
-    if (LocalFremdesDepot.current == null && wiederanlageMoeglich(state)) {
+    Headline(S.ptDivExpected, maskedEuro(net), if (fremd) S.ptDivBrutto else S.dp("div.vorSteuern", listOf(maskedEuro(brutto12))))
+    // Reinvestment applies only to your own practice portfolio (since 5.92)
+    if (LocalFremdesDepot.current == null && isReinvestmentPossible(state)) {
         val scope = rememberCoroutineScope()
         ToggleRow(S.wlGlobal, settings.divWiederanlage, S.wlGlobalHinweis) { v -> scope.launch { state.settings.update { it.copy(divWiederanlage = v) } } }
     }
     val sums = months.map { ym -> zahlungen.filter { YearMonth.from(Instant.ofEpochMilli(it.zahltag).atZone(zone)) == ym }.sumOf { it.netto } }
-    // Ein Tipp auf einen Monat zeigt unten nur seine Zahlungen
+    // A tap on a month shows only its payments below
     var monat by rememberSaveable { mutableStateOf<Int?>(null) }
-    DividendenMonate(sums, months.map { monthLabel(it) }, signal.up, Modifier.fillMaxWidth().padding(horizontal = 20.dp), gewaehlt = monat, onWahl = { monat = it })
-    KeyValueRow(if (fremd) S.ptDivPerMonthBrutto else S.ptDivPerMonth, verdecktEuro(net / 12.0))
-    // Die Renditen rechnen mit den Betraegen vor Steuern, die Summe oben ist nach Steuern: die Zeile sagt es
+    DividendMonths(sums, months.map { monthLabel(it) }, signal.up, Modifier.fillMaxWidth().padding(horizontal = 20.dp), gewaehlt = monat, onWahl = { monat = it })
+    KeyValueRow(if (fremd) S.ptDivPerMonthBrutto else S.ptDivPerMonth, maskedEuro(net / 12.0))
+    // The yields use the amounts before tax, the sum at the top is after tax: the row says so
     val vorSteuern = if (fremd) null else app.tryfolio.i18n.Runde9bTexte.t("div.rendite.vor")
     if (valuation.securities > 0) KeyValueRow(S.ptDivYield, Fmt.pct(brutto12 / valuation.securities * 100.0), hint = vorSteuern)
     val invested = valuation.positions.filter { !it.position.isDerivative }.sumOf { it.invested }
     if (invested > 0) KeyValueRow(S.ptDivYieldOnCost, Fmt.pct(brutto12 / invested * 100.0), hint = vorSteuern)
-    DividendenSchneeballZeile(state, holdings, zahlungen, net, brutto12, invested, !fremd && settings.divWiederanlage)
-    if (received > 0) KeyValueRow(S.ptDivReceived, verdecktEuro(received))
+    DividendSnowballRow(state, holdings, zahlungen, net, brutto12, invested, !fremd && settings.divWiederanlage)
+    if (received > 0) KeyValueRow(S.ptDivReceived, maskedEuro(received))
 
     SectionHeader(if (monat != null) app.tryfolio.i18n.Runde9bTexte.t("div.imMonat", monthLabel(months[monat!!.coerceIn(0, 11)])) else S.ptDivNext)
     var alleZahlungen by remember { mutableStateOf(false) }
     val imMonat = monat?.let { m -> zahlungen.filter { YearMonth.from(Instant.ofEpochMilli(it.zahltag).atZone(zone)) == months[m.coerceIn(0, 11)] } } ?: zahlungen
     (if (alleZahlungen || monat != null) imMonat else imMonat.take(6)).forEachIndexed { zeile, e ->
-        if (zeile > 0) Trennlinie()
-        NamensZeile(e.name, verdecktEuro(e.netto), hint = Fmt.dayMonth(e.zahltag))
+        if (zeile > 0) SeparatorLine()
+        NameRow(e.name, maskedEuro(e.netto), hint = Fmt.dayMonth(e.zahltag))
     }
-    if (monat == null && zahlungen.size > 6) ListenPfeil(alleZahlungen, label = if (alleZahlungen) S.less else "${S.more} (${zahlungen.size - 6})") { alleZahlungen = !alleZahlungen }
+    if (monat == null && zahlungen.size > 6) ListArrow(alleZahlungen, label = if (alleZahlungen) S.less else "${S.more} (${zahlungen.size - 6})") { alleZahlungen = !alleZahlungen }
 
     SectionHeader(S.ptDivTop)
     val byKey = zahlungen.groupBy { it.key }.map { (k, v) -> Triple(k, v.first().name, v) }.sortedByDescending { t -> t.third.sumOf { it.netto } }
     byKey.forEach { (k, n, v) ->
         val sum = v.sumOf { it.netto }
         val symbol = holdings.firstOrNull { it.key == k }?.position?.symbol ?: k
-        ShareBar(n, verdecktEuro(sum), if (net > 0) sum / net else 0.0, positionsFarbe(k), onClick = { onOpen(symbol) }, zusatz = S.ptDivTimes(v.size))
+        ShareBar(n, maskedEuro(sum), if (net > 0) sum / net else 0.0, positionColor(k), onClick = { onOpen(symbol) }, zusatz = S.ptDivTimes(v.size))
     }
-    // Dividendentermine aller Werte stehen bei den Bewegungen der Maerkte
+    // Dividend dates of all securities are listed with the market movements
     if (!fremd) NavRow(S.nkDivTitel, S.dp("div.termineUnter")) { onOpen(SEITEN_PRAEFIX + "discover/dividends") }
-    HinweisInfo(if (fremd) S.ptDivNoteBrutto else dividendenNotiz(), kurz = hinweisText("annahmen"))
+    NoteInfo(if (fremd) S.ptDivNoteBrutto else dividendTaxNote(), kurz = infoNoteText("annahmen"))
 }
 
-// [0.88] Dividenden in 5, 10 und 20 Jahren: Fortschreibung der erwarteten Jahresdividende je Wert mit seinem Dividendenwachstum
-// (Annahmen und Deckelung stehen im Antipp-Text), mit und ohne Wiederanlage; die Einstellung des Schalters bestimmt die Reihenfolge.
+// [0.88] Dividends in 5, 10 and 20 years: projection of the expected annual dividend per security with its dividend growth
+// (assumptions and capping are in the tap text), with and without reinvestment; the switch setting determines the order.
 @Composable
-private fun DividendenSchneeballZeile(
+private fun DividendSnowballRow(
     state: AppState, holdings: List<ValuedPosition>, zahlungen: List<app.tryfolio.engine.Dividendenerwartung.Zahlung>,
     net: Double, brutto12: Double, invested: Double, wiederanlage: Boolean,
 ) {
     val z = app.tryfolio.i18n.Zusatz0912Texte
     var offen by rememberSaveable { mutableStateOf(false) }
     var jahre by rememberSaveable { mutableIntStateOf(10) }
-    AufklappZeile(z.t("sb.titel"), z.t("sb.unter"), offen) { offen = !offen }
+    ExpandRow(z.t("sb.titel"), z.t("sb.unter"), offen) { offen = !offen }
     if (!offen) return
     val schluessel = holdings.joinToString("|") { it.key }
     var daten by remember(schluessel) { mutableStateOf<List<app.tryfolio.engine.DividendenSchneeball.Wert>?>(null) }
@@ -1148,9 +1148,9 @@ private fun DividendenSchneeballZeile(
                 val d0 = zahlungen.filter { it.key == vp.key }.sumOf { it.brutto }
                 if (d0 <= 0.0) null else async {
                     val sym = vp.position.symbol
-                    val ev = app.tryfolio.market.ohneAbbruch { state.dividendenVerlauf(sym) }.getOrNull().orEmpty()
-                    val p = app.tryfolio.market.ohneAbbruch { state.profileFor(sym) }.getOrNull()
-                    val w = app.tryfolio.engine.DividendenUeberblick.werte(ev, p?.dividendYield ?: 0.0, p?.payoutRatio ?: 0.0, 0L, 0L, vp.price)
+                    val ev = app.tryfolio.market.rethrowCancellation { state.dividendPastPayments(sym) }.getOrNull().orEmpty()
+                    val p = app.tryfolio.market.rethrowCancellation { state.profileFor(sym) }.getOrNull()
+                    val w = app.tryfolio.engine.DividendenUeberblick.valuesOf(ev, p?.dividendYield ?: 0.0, p?.payoutRatio ?: 0.0, 0L, 0L, vp.price)
                     app.tryfolio.engine.DividendenSchneeball.Wert(
                         d0, vp.value, w?.wachstum5 ?: w?.wachstum, w?.quote ?: p?.payoutRatio?.takeIf { it > 0.0 },
                         p?.earningsGrowth?.takeIf { it != 0.0 },
@@ -1162,7 +1162,7 @@ private fun DividendenSchneeballZeile(
     val liste = daten
     if (liste == null) { ToolNote(S.toolLoading); return }
     val anteil = if (brutto12 > 0.0) (net / brutto12).coerceIn(0.0, 1.0) else 1.0
-    val ergebnis = remember(liste, anteil) { app.tryfolio.engine.DividendenSchneeball.rechnen(liste, listOf(5, 10, 20), anteil) }
+    val ergebnis = remember(liste, anteil) { app.tryfolio.engine.DividendenSchneeball.calculateIt(liste, listOf(5, 10, 20), anteil) }
     if (ergebnis == null) { ToolNote(S.ptDivNone); return }
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp),
@@ -1174,22 +1174,22 @@ private fun DividendenSchneeballZeile(
     val info = z.t("sb.info") + if (ergebnis.begrenzt > 0) "\n" + z.t("sb.begrenzt", ergebnis.begrenzt.toString(), ergebnis.werte.toString()) else ""
     val zeilen = listOf("sb.mit" to punkt.mitWiederanlage, "sb.ohne" to punkt.ohneWiederanlage).let { if (wiederanlage) it else it.reversed() }
     zeilen.forEach { (schl, wert) ->
-        InfoWertZeile(z.t(schl), verdecktEuro(wert, 0), z.t("sb.info.titel"), info)
-        app.tryfolio.engine.DividendenSchneeball.renditeAufKaufpreis(wert, invested)?.let { KeyValueRow(S.ptDivYieldOnCost, Fmt.pct(it)) }
+        InfoValueRow(z.t(schl), maskedEuro(wert, 0), z.t("sb.info.titel"), info)
+        app.tryfolio.engine.DividendenSchneeball.yieldOnCost(wert, invested)?.let { KeyValueRow(S.ptDivYieldOnCost, Fmt.pct(it)) }
     }
 }
 
-// Streuung
+// Diversification
 
 @Composable
 private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUmschichten: () -> Unit = {}) {
     val catalog = remember { Catalog.get() }
-    val valuation = depotBewertung(state)
+    val valuation = portfolioValuation(state)
     val quotes by state.quotes.collectAsStateWithLifecycle()
     val signal = LocalSignal.current
     val items = valuation.positions.filter { it.value > 0 }
     if (items.isEmpty()) { ToolNote(S.ptNoPositions); return }
-    // [0.85] Umschalter zwischen Depot-Streuung und echter Gesamt-Durchschau (X-Ray mit ETF-Vollbestaenden)
+    // [0.85] Toggle between portfolio diversification and true overall look-through (X-Ray with full ETF holdings)
     var xrayAktiv by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
@@ -1199,24 +1199,24 @@ private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUms
         Chip(label = app.tryfolio.i18n.Ausbau085Texte.t("xray.titel"), active = xrayAktiv) { xrayAktiv = true }
     }
     if (xrayAktiv) {
-        DepotDurchschauAnsicht(state = state, onOpen = onOpen)
+        PortfolioLookThroughView(state = state, onOpen = onOpen)
         return
     }
     val total = items.sumOf { it.value }
     val c = PortfolioTools.concentration(items.map { it.value }) ?: return
     val largest = items.maxBy { it.value }
     Spacer(Modifier.height(8.dp))
-    NamenWertZeile(S.largestPosition, positionsKandidaten(largest.position.symbol, largest.position.name), Fmt.pct(c.largest * 100.0, 1))
-    // Anteil der groessten Positionen als Balken
-    if (items.size > 3) ShareBar(S.ptTop3, Fmt.pct(c.top3 * 100.0, 1), c.top3, AnteilsFarben.folge(0))
+    NamesValueRow(S.largestPosition, positionCandidates(largest.position.symbol, largest.position.name), Fmt.pct(c.largest * 100.0, 1))
+    // Share of the largest positions as bars
+    if (items.size > 3) ShareBar(S.ptTop3, Fmt.pct(c.top3 * 100.0, 1), c.top3, AnteilsFarben.sequenceOf(0))
     KeyValueRow(S.ptEffective, S.ptEffectiveValue(Fmt.num(c.effective, 1)))
-    // [0.72] Klumpenrisiko: Anteil der zehn groessten Positionen und Herfindahl-Index
-    if (items.size > 10) ShareBar(S.ptTop10, Fmt.pct(c.top10 * 100.0, 1), c.top10, AnteilsFarben.folge(0))
-    InfoWertZeile(S.ptHhi, Fmt.num(c.hhi, 0), S.ptHhi, S.ptHhiHint, AnteilsFarben.herfindahl(c.hhi))
+    // [0.72] Concentration risk: share of the ten largest positions and Herfindahl index
+    if (items.size > 10) ShareBar(S.ptTop10, Fmt.pct(c.top10 * 100.0, 1), c.top10, AnteilsFarben.sequenceOf(0))
+    InfoValueRow(S.ptHhi, Fmt.num(c.hhi, 0), S.ptHhi, S.ptHhiHint, AnteilsFarben.herfindahlColor(c.hhi))
 
-    fun industryOf(vp: ValuedPosition): String = brancheVon(vp)
+    fun industryOf(vp: ValuedPosition): String = industryOfPosition(vp)
 
-    // Anteile je Gruppe als Balken; hinter den ersten Gruppen steht „Andere“, mit dem Pfeil klappt die ganze Liste auf
+    // Shares per group as bars; after the first groups comes „Andere“ (other), the arrow expands the whole list
     @Composable
     fun groups(title: String, label: (ValuedPosition) -> String, color: Color, limit: Int = 8) {
         SectionHeader(title)
@@ -1224,39 +1224,39 @@ private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUms
         val g = items.groupBy(label).map { (k, v) -> k to v.sumOf { it.value } }.sortedByDescending { it.second }
         val gekuerzt = g.size > limit + 1
         val shown = if (gekuerzt && !alle) g.take(limit) + (S.ptOthers to g.drop(limit).sumOf { it.second }) else g
-        shown.forEachIndexed { i, (k, v) -> ShareBar(k, Fmt.pct(v / total * 100.0, 1), v / total, if (k == S.ptOthers && !alle) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else AnteilsFarben.folge(i)) }
-        if (gekuerzt) ListenPfeil(alle, label = if (alle) S.less else "${S.more} (${g.size - limit})") { alle = !alle }
+        shown.forEachIndexed { i, (k, v) -> ShareBar(k, Fmt.pct(v / total * 100.0, 1), v / total, if (k == S.ptOthers && !alle) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else AnteilsFarben.sequenceOf(i)) }
+        if (gekuerzt) ListArrow(alle, label = if (alle) S.less else "${S.more} (${g.size - limit})") { alle = !alle }
     }
 
-    // Regionen wie im Globus „Mein Depot“ (0.78): Aktien nach Taetigkeitsland samt eigener Laenderwahl, ETFs nach den
-    // Laendern ihres Index. Anteile am zugeordneten Teil des Depots.
+    // Regions as in the „Mein Depot“ (my portfolio) globe (0.78): stocks by country of activity including own country choice, ETFs by the
+    // countries of their index. Shares of the assigned part of the portfolio.
     val fremdesDepot = LocalFremdesDepot.current != null
     val laenderSchluessel = items.sortedByDescending { it.value }.joinToString("|") { "${it.position.symbol}:${it.value.toLong()}" }
     var laender by remember { mutableStateOf<LaenderBilanz?>(null) }
     val herkunftWahl = state.account.collectAsStateWithLifecycle().value.herkunftWahl
     LaunchedEffect(laenderSchluessel, herkunftWahl) {
         laender = null
-        val herkunft = app.tryfolio.market.ohneAbbruch { state.depotHerkunft(items) }.getOrNull() ?: emptyMap()
-        val etf = app.tryfolio.market.ohneAbbruch { state.etfLaender(items) }.getOrNull()
-        val imf = app.tryfolio.market.ohneAbbruch { state.imfDaten() }.getOrNull()
-        val karte = app.tryfolio.market.ohneAbbruch { state.globusKarte() }.getOrNull()
+        val herkunft = app.tryfolio.market.rethrowCancellation { state.portfolioOrigin(items) }.getOrNull() ?: emptyMap()
+        val etf = app.tryfolio.market.rethrowCancellation { state.etfCountries(items) }.getOrNull()
+        val imf = app.tryfolio.market.rethrowCancellation { state.imfData() }.getOrNull()
+        val karte = app.tryfolio.market.rethrowCancellation { state.globeMap() }.getOrNull()
         laender = withContext(Dispatchers.Default) {
-            val sitz = katalogLaender(catalog)
-            val anteile = app.tryfolio.engine.DepotStreuung.anteile(
+            val sitz = catalogCountries(catalog)
+            val anteile = app.tryfolio.engine.DepotStreuung.sharesOf(
                 items.map { Triple(it.position.symbol, it.value, etf?.first?.containsKey(it.position.symbol) == true || Symbols.typeOf(it.position.symbol) == AssetType.ETF) },
                 { s -> herkunft[s]?.land ?: sitz[s] },
                 if (etf != null) { s -> etf.first[s] } else null,
             )
-            val bilanz = app.tryfolio.engine.DepotStreuung.bilanz(anteile, etf?.second.orEmpty(), app.tryfolio.engine.Regionen.aktuell)
+            val bilanz = app.tryfolio.engine.DepotStreuung.balanceOf(anteile, etf?.second.orEmpty(), app.tryfolio.engine.Regionen.aktuell)
             val jahr = java.time.LocalDate.now().year
             val deutsch = app.tryfolio.i18n.I18n.locale.language == "de"
-            // Anteil am Welt-BIP in laufenden Dollar: BIP des Landes durch die Summe aller Laender des IWF-Datensatzes
-            val bipAnteil = imf?.let { app.tryfolio.engine.DepotStreuung.bipAnteile(it, jahr) }.orEmpty()
-            // Depotanteil und BIP-Anteil je Land; a2 aus der Streuung, a3 fuer die IWF-Reihe. Laender ohne IWF-Wert
-            // stehen gesammelt in der Restzeile.
+            // Share of world GDP in current dollars: GDP of the country divided by the sum of all countries of the IMF dataset
+            val bipAnteil = imf?.let { app.tryfolio.engine.DepotStreuung.gdpShares(it, jahr) }.orEmpty()
+            // Portfolio share and GDP share per country; a2 from the diversification, a3 for the IMF series. Countries without an IMF value
+            // are collected in the remainder row.
             var ohneBip = 0.0
             val zeilen = anteile.nachLand.entries.mapNotNull { (a2, anteil) ->
-                val land = karte?.nachA2(a2)
+                val land = karte?.landByA2(a2)
                 val bip = land?.let { bipAnteil[it.a3] }
                 if (land == null || bip == null) { ohneBip += anteil; return@mapNotNull null }
                 LandZeile(land.name(deutsch), anteil, bip)
@@ -1272,70 +1272,70 @@ private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUms
     if (lb == null) ToolNote(S.toolLoading)
     else if (lb.regionen.isEmpty()) ToolNote(S.toolNoData)
     else {
-        lb.regionen.forEach { (r, a) -> ShareBar(S.globusBilanzRegion(r), Fmt.pct(a * 100.0, 1), a, AnteilsFarben.region(r)) }
-        if (lb.ohneLand > 0.005) ToolNote(S.globusBilanzZugeordnet(Fmt.pct((1 - lb.ohneLand) * 100, 0)))
+        lb.regionen.forEach { (r, a) -> ShareBar(S.globusBalanceRegion(r), Fmt.pct(a * 100.0, 1), a, AnteilsFarben.region(r)) }
+        if (lb.ohneLand > 0.005) ToolNote(S.globusBalanceAssigned(Fmt.pct((1 - lb.ohneLand) * 100, 0)))
     }
     groups(S.industries, { industryOf(it) }, MaterialTheme.colorScheme.onSurface)
-    // Waehrungen: Fonds mit Laenderverteilung nach der Waehrung ihrer Laender aufgeloest, sonst Handelswaehrung
+    // Currencies: funds with a country breakdown resolved by the currency of their countries, otherwise trading currency
     val depotSchluessel = items.joinToString("|") { "${it.position.symbol}:${it.value.toLong()}" }
     val etfVerteilung by produceState<Map<String, Map<String, Double>>?>(null, depotSchluessel) {
-        value = app.tryfolio.market.ohneAbbruch { state.etfLaender(items) }.getOrNull()?.first
+        value = app.tryfolio.market.rethrowCancellation { state.etfCountries(items) }.getOrNull()?.first
     }
     SectionHeader(S.ptCurrencies)
-    val heimW = LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.heimWaehrung()
+    val heimW = LocalFremdesDepot.current?.heim ?: app.tryfolio.engine.Regionen.homeCurrency()
     val waehrungen = remember(depotSchluessel, etfVerteilung, quotes, heimW) {
-        app.tryfolio.engine.DepotStreuung.waehrungen(
+        app.tryfolio.engine.DepotStreuung.currencyShares(
             items.map { vp ->
-                Triple(vp.position.symbol, vp.value, (quotes[vp.position.symbol]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(vp.position.symbol)?.currency ?: "EUR").let { app.tryfolio.engine.ExchangeRates.basisWaehrung(it) ?: "EUR" }
-                    // Ein Devisenpaar zaehlt wie in der Faustregel Fremdwaehrung als die Seite ausserhalb der Heimatwaehrung
-                    .let { h -> app.tryfolio.engine.DepotStreuung.postenWaehrung(vp.position.symbol, h, heimW) })
+                Triple(vp.position.symbol, vp.value, (quotes[vp.position.symbol]?.nativeCurrency?.takeIf { it.isNotBlank() } ?: Symbols.find(vp.position.symbol)?.currency ?: "EUR").let { app.tryfolio.engine.ExchangeRates.baseCurrencyOf(it) ?: "EUR" }
+                    // A currency pair counts as the side outside the home currency, as in the foreign-currency rule of thumb
+                    .let { h -> app.tryfolio.engine.DepotStreuung.itemCurrency(vp.position.symbol, h, heimW) })
             },
         ) { s -> etfVerteilung?.get(s) }.entries.sortedByDescending { it.value }
     }
     var alleWaehrungen by remember { mutableStateOf(false) }
     val wGekuerzt = waehrungen.size > 9
     val wGezeigt = if (wGekuerzt && !alleWaehrungen) waehrungen.take(8).map { it.key to it.value } + (S.ptOthers to waehrungen.drop(8).sumOf { it.value }) else waehrungen.map { it.key to it.value }
-    wGezeigt.forEachIndexed { i, (k, v) -> ShareBar(k, Fmt.pct(v / total * 100.0, 1), v / total, if (k == S.ptOthers && !alleWaehrungen) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else AnteilsFarben.folge(i)) }
-    if (wGekuerzt) ListenPfeil(alleWaehrungen, label = if (alleWaehrungen) S.less else "${S.more} (${waehrungen.size - 8})") { alleWaehrungen = !alleWaehrungen }
+    wGezeigt.forEachIndexed { i, (k, v) -> ShareBar(k, Fmt.pct(v / total * 100.0, 1), v / total, if (k == S.ptOthers && !alleWaehrungen) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else AnteilsFarben.sequenceOf(i)) }
+    if (wGekuerzt) ListArrow(alleWaehrungen, label = if (alleWaehrungen) S.less else "${S.more} (${waehrungen.size - 8})") { alleWaehrungen = !alleWaehrungen }
 
-    // [0.72] Laender des Depots (mit ETF-Blick, wie der Globus) gegen den Anteil am Welt-BIP nach Zahlen des IWF,
-    // eingeklappt; die Karte dazu steht im Globus
-    AufklappAbschnitt("streuung-laender-bip", S.ptCountriesBip, S.ptCountriesBipNote) {
+    // [0.72] Countries of the portfolio (with ETF view, like the globe) against the share of world GDP per IMF figures,
+    // collapsed; the corresponding map is in the globe
+    ExpandableSection("streuung-laender-bip", S.ptCountriesBip, S.ptCountriesBipNote) {
         if (lb == null) {
             ToolNote(S.toolLoading)
         } else if (lb.zeilen.isEmpty()) {
             ToolNote(S.toolNoData)
         } else {
-            // Anteile im Massstab 0 bis 100 %, nicht im Verhaeltnis zum groessten Land
+            // Shares on a scale of 0 to 100 %, not relative to the largest country
             val skala = 1.0
             var alleLaender by remember { mutableStateOf(false) }
-            (if (alleLaender) lb.zeilen else lb.zeilen.take(12)).forEach { z -> LandGegenBip(z, skala) }
+            (if (alleLaender) lb.zeilen else lb.zeilen.take(12)).forEach { z -> CountryVersusGdp(z, skala) }
             val weitere = lb.zeilen.drop(12).sumOf { it.depot }
             if (!alleLaender && weitere > 0.005) KeyValueRow(S.ptOthers, Fmt.pct(weitere * 100.0, 1))
-            if (lb.zeilen.size > 12) ListenPfeil(alleLaender, label = if (alleLaender) S.less else "${S.more} (${lb.zeilen.size - 12})") { alleLaender = !alleLaender }
+            if (lb.zeilen.size > 12) ListArrow(alleLaender, label = if (alleLaender) S.less else "${S.more} (${lb.zeilen.size - 12})") { alleLaender = !alleLaender }
             if (lb.ohneBip > 0.005) KeyValueRow(S.ptOhneBip, Fmt.pct(lb.ohneBip * 100.0, 1))
             if (lb.ohneLand > 0.005) KeyValueRow(S.ptOhneLand, Fmt.pct(lb.ohneLand * 100.0, 1))
         }
     }
     if (!fremdesDepot) NavRow(S.dp("st.globus"), S.dp("st.globusUnter")) { onOpen(SEITEN_PRAEFIX + "globus/depot") }
 
-    // Laufende Kosten der ETFs aus derselben Quelle und Rechnung wie die Faustregel im Depot-Check (0.78)
+    // Ongoing ETF costs from the same source and calculation as the rule of thumb in the portfolio check (0.78)
     val etfPosten = items.filter { !it.position.isDerivative && Symbols.typeOf(it.position.symbol) == AssetType.ETF }
     val etfSymbole = etfPosten.map { it.position.symbol }.distinct()
-    val ter by produceState(emptyMap<String, Double>(), etfSymbole) { value = etfKosten(state, etfSymbole) }
-    app.tryfolio.engine.DepotCheck.fondskosten(etfPosten.mapNotNull { vp -> ter[vp.position.symbol]?.let { vp.value to it } })?.let { f ->
+    val ter by produceState(emptyMap<String, Double>(), etfSymbole) { value = etfCosts(state, etfSymbole) }
+    app.tryfolio.engine.DepotCheck.fundCosts(etfPosten.mapNotNull { vp -> ter[vp.position.symbol]?.let { vp.value to it } })?.let { f ->
         KeyValueRow(S.ptEtfCosts, Fmt.pct(f.ter, 2))
-        KeyValueRow(S.dp("st.etfEuro"), verdecktEuro(f.kosten, 0))
+        KeyValueRow(S.dp("st.etfEuro"), maskedEuro(f.kosten, 0))
     }
 
-    // Gleichlauf der groessten Positionen ohne Derivate
+    // Co-movement of the largest positions without derivatives
     val top = items.filter { !it.position.isDerivative }.sortedByDescending { it.value }.distinctBy { it.position.symbol }.take(8)
     if (top.size >= 2) {
         SectionHeader(S.ptCorrelation)
         var matrix by remember { mutableStateOf<Array<Array<Double?>>?>(null) }
         LaunchedEffect(top.joinToString("|") { it.position.symbol }) {
             matrix = null
-            val series = coroutineScope { top.map { vp -> async { state.positionsGesamt(vp.position.symbol) } }.awaitAll() }
+            val series = coroutineScope { top.map { vp -> async { state.positionTotalReturn(vp.position.symbol) } }.awaitAll() }
             val since = System.currentTimeMillis() - 365L * DAY_MS
             matrix = withContext(Dispatchers.Default) {
                 Array(top.size) { i -> Array(top.size) { j -> if (i == j) 1.0 else PortfolioTools.correlation(series[i], series[j], since) } }
@@ -1346,7 +1346,7 @@ private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUms
             val labels = top.map { it.position.symbol.substringBefore('.').substringBefore('-').removePrefix("^") }
             CorrelationGrid(labels, { i, j -> mx[i][j] },
                 Modifier.fillMaxWidth().height((22 + 40 * top.size).dp.coerceAtMost(380.dp)).padding(horizontal = 20.dp, vertical = 8.dp))
-            LegendeLeiste(
+            LegendBar(
                 listOf(
                     LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("kor.gleich"), Kategorie.ocker),
                     LegendeEintrag(app.tryfolio.i18n.DiagrammTexte.t("kor.gegen"), Kategorie.blau),
@@ -1354,18 +1354,18 @@ private fun DiversificationTool(state: AppState, onOpen: (String) -> Unit, onUms
             )
             val pairs = (0 until top.size).flatMap { i -> (i + 1 until top.size).mapNotNull { j -> mx[i][j] } }
             if (pairs.isNotEmpty()) KeyValueRow(S.ptAverage, Fmt.num(pairs.average(), 2))
-            HinweisInfo(S.ptCorrelationNote, kurz = hinweisText("gleichlauf"))
+            NoteInfo(S.ptCorrelationNote, kurz = infoNoteText("gleichlauf"))
         }
     }
-    // [0.73] Rendite und Schwankung der Positionen im Streudiagramm
-    RenditeRisikoStreuung(state, items)
-    // Anteil jeder Position an der Schwankung des Depots (seit 5.91)
-    RisikobeitragTeil(state, items, onUmschichten)
-    HinweisInfo(S.ptDiversificationNote)
+    // [0.73] Return and volatility of the positions in the scatter plot
+    ReturnRiskScatter(state, items)
+    // Share of each position in the portfolio's volatility (since 5.91)
+    RiskContributionPart(state, items, onUmschichten)
+    NoteInfo(S.ptDiversificationNote)
 }
 
-// Branche einer Position fuer die Streuung und das Diversifizieren.
-private fun brancheVon(vp: ValuedPosition): String {
+// Sector of a position for diversification and diversifying.
+private fun industryOfPosition(vp: ValuedPosition): String {
     val s = vp.position.symbol
     val type = Symbols.typeOf(s)
     return when {
@@ -1378,25 +1378,25 @@ private fun brancheVon(vp: ValuedPosition): String {
     }
 }
 
-// Auswahl beim Diversifizieren im Umschichten.
+// Selection when diversifying in rebalancing.
 private enum class DivArt { GLEICH, RISIKO, LAENDER, BRANCHEN, MAX5, MAX10, MAX20 }
 
-private fun divName(a: DivArt): String = when (a) {
+private fun diversificationName(a: DivArt): String = when (a) {
     DivArt.GLEICH -> S.divGleich
     DivArt.RISIKO -> S.divRisiko
     DivArt.LAENDER -> S.divLaenderBip
     DivArt.BRANCHEN -> S.divBranchen
-    DivArt.MAX5 -> S.divHoechstens(5)
-    DivArt.MAX10 -> S.divHoechstens(10)
-    DivArt.MAX20 -> S.divHoechstens(20)
+    DivArt.MAX5 -> S.divAtMost(5)
+    DivArt.MAX10 -> S.divAtMost(10)
+    DivArt.MAX20 -> S.divAtMost(20)
 }
 
-// Laenderverteilung je Positionsschluessel (alpha-2 zu Anteil) wie in der Streuung: Aktien nach Herkunft oder Katalog,
-// Fonds nach ihrer Laenderverteilung.
-private suspend fun divLaender(state: AppState, items: List<ValuedPosition>): Map<String, Map<String, Double>> {
+// Country breakdown per position key (alpha-2 to share) as in the diversification: stocks by origin or catalog,
+// funds by their country breakdown.
+private suspend fun diversificationCountries(state: AppState, items: List<ValuedPosition>): Map<String, Map<String, Double>> {
     val catalog = Catalog.get()
-    val herkunft = app.tryfolio.market.ohneAbbruch { state.depotHerkunft(items) }.getOrNull() ?: emptyMap()
-    val etf = app.tryfolio.market.ohneAbbruch { state.etfLaender(items) }.getOrNull()
+    val herkunft = app.tryfolio.market.rethrowCancellation { state.portfolioOrigin(items) }.getOrNull() ?: emptyMap()
+    val etf = app.tryfolio.market.rethrowCancellation { state.etfCountries(items) }.getOrNull()
     return items.associate { vp ->
         val sym = vp.position.symbol
         val verteilung = etf?.first?.get(sym)
@@ -1409,42 +1409,42 @@ private suspend fun divLaender(state: AppState, items: List<ValuedPosition>): Ma
     }
 }
 
-// Welt-BIP-Anteil je Land (alpha-2) fuer die gegebenen Laender; Laender ohne IWF-Wert fehlen.
-private suspend fun divBip(state: AppState, laender: Set<String>): Map<String, Double> {
-    val imf = app.tryfolio.market.ohneAbbruch { state.imfDaten() }.getOrNull() ?: return emptyMap()
-    val karte = app.tryfolio.market.ohneAbbruch { state.globusKarte() }.getOrNull() ?: return emptyMap()
-    val anteil = app.tryfolio.engine.DepotStreuung.bipAnteile(imf, java.time.LocalDate.now().year)
-    return laender.mapNotNull { a2 -> karte.nachA2(a2)?.let { l -> anteil[l.a3]?.let { a2 to it } } }.toMap()
+// World GDP share per country (alpha-2) for the given countries; countries without an IMF value are missing.
+private suspend fun diversificationGdp(state: AppState, laender: Set<String>): Map<String, Double> {
+    val imf = app.tryfolio.market.rethrowCancellation { state.imfData() }.getOrNull() ?: return emptyMap()
+    val karte = app.tryfolio.market.rethrowCancellation { state.globeMap() }.getOrNull() ?: return emptyMap()
+    val anteil = app.tryfolio.engine.DepotStreuung.gdpShares(imf, java.time.LocalDate.now().year)
+    return laender.mapNotNull { a2 -> karte.landByA2(a2)?.let { l -> anteil[l.a3]?.let { a2 to it } } }.toMap()
 }
 
-// Umschichten
+// Rebalancing
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
-    val valuation = depotBewertung(state)
+    val valuation = portfolioValuation(state)
     val signal = LocalSignal.current
     val items = valuation.positions.filter { !it.position.isDerivative && it.value > 0 }.sortedByDescending { it.value }
     if (items.size < 2) { ToolNote(S.ptNeedTwo); return }
-    DerivateAusgelassen(valuation.positions)
-    // [0.75] Zielgewichte je Positionsschluessel, gemerkt fuer die Menge der Positionen: Aendert sich nur die
-    // Reihenfolge nach Wert (Kurse laufen weiter), bleiben die eingestellten Gewichte stehen.
-    val keys = PortfolioTools.positionsMenge(items.map { it.key })
+    DerivativesOmitted(valuation.positions)
+    // [0.75] Target weights per position key, remembered for the set of positions: if only the
+    // order by value changes (prices keep moving), the set weights stay.
+    val keys = PortfolioTools.positionSetKey(items.map { it.key })
     val total = items.sumOf { it.value }
-    // [0.76] Gespeicherte Zielgewichte und Kategorien
+    // [0.76] Stored target weights and categories
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val gebundenesGuthaben = state.account.collectAsStateWithLifecycle().value.gebunden
-    val kstand = remember(settings.kategorien) { Kategorien.lesen(settings.kategorien) }
+    val kstand = remember(settings.kategorien) { Kategorien.readFrom(settings.kategorien) }
     val weightMap = remember(keys, kstand.positionsziele.isNotEmpty()) {
         mutableStateMapOf<String, Float>().apply {
-            Kategorien.startGewichte(kstand, items.map { it.key to it.value }).forEach { (k, v) -> put(k, v.toFloat()) }
+            Kategorien.initialWeights(kstand, items.map { it.key to it.value }).forEach { (k, v) -> put(k, v.toFloat()) }
         }
     }
     val weights = items.map { weightMap[it.key] ?: 0f }
-    // Ziele gelten als gesetzt, sobald sie gespeichert sind oder hier geaendert wurden; vorher stehen sie auf dem heutigen Stand
+    // Targets count as set once they are stored or were changed here; before that they are at today's state
     var eigeneZiele by rememberSaveable { mutableStateOf(false) }
     val zieleGesetzt = eigeneZiele || kstand.positionsziele.isNotEmpty()
-    // Vorschlag mit gleichem Risikoanteil aus der Streuung einmal uebernehmen
+    // Apply the proposal with equal risk share from the diversification once
     LaunchedEffect(keys, risikoVorschlag) {
         val v = risikoVorschlag ?: return@LaunchedEffect
         items.forEach { vp -> v[vp.key]?.let { weightMap[vp.key] = (it * 100.0).toFloat() } }
@@ -1452,49 +1452,49 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
         risikoVorschlag = null
     }
     var sell by rememberSaveable { mutableStateOf(true) }
-    // Auswahl in runden Zahlen der Anzeigewaehrung; money ist der Euro-Gegenwert
-    var money by rememberSaveable { mutableDoubleStateOf(Fmt.ausEingabe(1_000.0)) }
+    // Selection in round numbers of the display currency; money is the euro equivalent
+    var money by rememberSaveable { mutableDoubleStateOf(Fmt.eurosFromInput(1_000.0)) }
     var eigenerBetrag by rememberSaveable { mutableStateOf("") }
-    // Bargeld und Steuer gibt es nur im eigenen Depot; ein fremdes (Person) hat hier weder Guthaben noch Einstand
+    // Cash and tax exist only in your own portfolio; a foreign one (person) has neither balance nor cost basis here
     val fremd = LocalFremdesDepot.current != null
     val cash = if (fremd) 0.0 else state.withdrawable()
 
     var jeKat by rememberSaveable { mutableStateOf(false) }
-    ToolFelder(null, listOf(S.katJeWert to false, S.katJeKategorie to true), jeKat, spalten = 2) { jeKat = it }
-    ToolFelder(null, listOf(S.ptModeRebalance to true, S.ptModeBuyOnly to false), sell, spalten = 2) { sell = it }
-    // Schwelle: erst umschichten, wenn ein Baustein weiter vom Ziel liegt (Umschichtschwelle)
+    ToolGrid(null, listOf(S.katJeWert to false, S.katJeKategorie to true), jeKat, spalten = 2) { jeKat = it }
+    ToolGrid(null, listOf(S.ptModeRebalance to true, S.ptModeBuyOnly to false), sell, spalten = 2) { sell = it }
+    // Threshold: rebalance only when a building block is further from the target (rebalancing threshold)
     var schwelle by rememberSaveable { mutableStateOf(false) }
-    if (sell) ToolFelder(null, listOf(S.umJede to false, S.umAbSchwelle to true), schwelle, spalten = 2) { schwelle = it }
+    if (sell) ToolGrid(null, listOf(S.umJede to false, S.umAbSchwelle to true), schwelle, spalten = 2) { schwelle = it }
     val mitSchwelle = sell && schwelle
     if (!sell) {
-        val options = listOf(500.0, 1_000.0, 2_500.0, 5_000.0, 10_000.0).map { Fmt.rund(it, 0) to Fmt.ausEingabe(it) } +
-            // Mit gebundenem Guthaben (verkaufte Option) steht „Frei“ da: das Guthaben auf der Startseite ist groesser
+        val options = listOf(500.0, 1_000.0, 2_500.0, 5_000.0, 10_000.0).map { Fmt.rounded(it, 0) to Fmt.eurosFromInput(it) } +
+            // With reserved funds (sold option) „Frei“ (free) is shown: the balance on the home page is larger
             (if (cash >= 1.0) listOf(
-                (if (!fremd && gebundenesGuthaben > 0.005) app.tryfolio.i18n.Runde9bTexte.t("cash.frei", verdecktCompactEuro(cash)) else S.ptCash(verdecktCompactEuro(cash))) to roundTo(cash, 0.01),
+                (if (!fremd && gebundenesGuthaben > 0.005) app.tryfolio.i18n.Runde9bTexte.t("cash.frei", maskedCompactEuro(cash)) else S.ptCash(maskedCompactEuro(cash))) to roundTo(cash, 0.01),
             ) else emptyList())
         ToolChoice(S.ptNewMoney, options, money) { eigenerBetrag = ""; money = it }
-        // Der frei eingetippte Betrag gilt erst nach 300 ms Ruhe: die Zeilen darunter bauen sich nicht bei jeder Ziffer neu auf
+        // The freely typed amount only applies after 300 ms of rest: the rows below do not rebuild on every digit
         LaunchedEffect(eigenerBetrag) {
             val v = eigenerBetrag.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@LaunchedEffect
             kotlinx.coroutines.delay(300)
-            money = Fmt.ausEingabe(v)
+            money = Fmt.eurosFromInput(v)
         }
-        // [0.88] Frei eingetippter Betrag neben den festen Stufen (in der Anzeigewaehrung, ganze Betraege)
+        // [0.88] Freely typed amount next to the fixed steps (in the display currency, whole amounts)
         OutlinedTextField(
             value = eigenerBetrag,
             onValueChange = { v -> eigenerBetrag = v.filter { it.isDigit() }.take(9) },
             singleLine = true, label = { Text(app.tryfolio.i18n.Zusatz0912Texte.t("um.betrag")) }, suffix = { Text(Fmt.eingabeSymbol) },
-            visualTransformation = remember { TausenderTransformation(tausenderTrenner()) },
+            visualTransformation = remember { TausenderTransformation(thousandsSeparator()) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(Radius.field), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp),
         )
     }
-    if (jeKat) { RebalanceKategorien(state, items, kstand, sell, if (sell) 0.0 else money, fremd, mitSchwelle, onOpen); return }
-    val bausteine = if (mitSchwelle) Umschichtschwelle.anteile(items.map { it.value }, weights.map { it.toDouble() }) else emptyList()
-    val rahmen = Umschichtschwelle.imRahmen(bausteine)
-    val noetig = Umschichtschwelle.noetig(bausteine)
+    if (jeKat) { RebalanceCategories(state, items, kstand, sell, if (sell) 0.0 else money, fremd, mitSchwelle, onOpen); return }
+    val bausteine = if (mitSchwelle) Umschichtschwelle.sharesOf(items.map { it.value }, weights.map { it.toDouble() }) else emptyList()
+    val rahmen = Umschichtschwelle.isWithinBand(bausteine)
+    val noetig = Umschichtschwelle.isNeeded(bausteine)
     var blatt by remember { mutableStateOf<String?>(null) }
-    if (zieleGesetzt && mitSchwelle) SchwellenKern(noetig)
+    if (zieleGesetzt && mitSchwelle) ThresholdSummary(noetig)
     val scope = rememberCoroutineScope()
     var divOffen by remember { mutableStateOf(false) }
     var divStatus by remember { mutableStateOf<String?>(null) }
@@ -1509,18 +1509,18 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
             divStatus = null
             eigeneZiele = true
             val ziele = items.associate { it.key to (weightMap[it.key] ?: 0f).toDouble() }
-            scope.launch { state.settings.update { it.copy(kategorien = Kategorien.schreiben(Kategorien.zieleSpeichern(Kategorien.lesen(it.kategorien), ziele))) } }
-            // Rueckmeldung beim Speichern
+            scope.launch { state.settings.update { it.copy(kategorien = Kategorien.writeOut(Kategorien.saveTargets(Kategorien.readFrom(it.kategorien), ziele))) } }
+            // Feedback on saving
             divStatus = app.tryfolio.i18n.Runde9bTexte.t("ziele.gespeichert")
         }
         if (kstand.positionsziele.isNotEmpty()) Chip(S.ptSavedTargets, false) {
             divStatus = null
             eigeneZiele = true
-            Kategorien.startGewichte(kstand, items.map { it.key to it.value }).forEach { (k, v) -> weightMap[k] = v.toFloat() }
+            Kategorien.initialWeights(kstand, items.map { it.key to it.value }).forEach { (k, v) -> weightMap[k] = v.toFloat() }
         }
-        // Gespeicherte Ziele lassen sich loeschen
+        // Stored targets can be deleted
         if (kstand.positionsziele.isNotEmpty()) Chip(app.tryfolio.i18n.Runde9bTexte.t("ziele.loeschen"), false) {
-            scope.launch { state.settings.update { it.copy(kategorien = Kategorien.schreiben(Kategorien.zieleSpeichern(Kategorien.lesen(it.kategorien), emptyMap()))) } }
+            scope.launch { state.settings.update { it.copy(kategorien = Kategorien.writeOut(Kategorien.saveTargets(Kategorien.readFrom(it.kategorien), emptyMap()))) } }
             divStatus = app.tryfolio.i18n.Runde9bTexte.t("ziele.geloescht")
         }
     }
@@ -1532,24 +1532,24 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
             Column {
                 DivArt.entries.forEach { art ->
                     Text(
-                        divName(art), style = MaterialTheme.typography.bodyLarge,
+                        diversificationName(art), style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().clickable {
                             divOffen = false
                             scope.launch {
                                 divStatus = S.divLaedt
-                                val werte = items.map { Diversifizieren.Wert(it.key, it.value, branche = brancheVon(it)) }
+                                val werte = items.map { Diversifizieren.Wert(it.key, it.value, branche = industryOfPosition(it)) }
                                 val ziel: Map<String, Double>? = when (art) {
-                                    DivArt.GLEICH -> Diversifizieren.gleich(werte)
-                                    DivArt.BRANCHEN -> Diversifizieren.branchen(werte)
-                                    DivArt.MAX5 -> Diversifizieren.hoechstens(werte, 0.05)
-                                    DivArt.MAX10 -> Diversifizieren.hoechstens(werte, 0.10)
-                                    DivArt.MAX20 -> Diversifizieren.hoechstens(werte, 0.20)
-                                    DivArt.RISIKO -> app.tryfolio.market.ohneAbbruch { risikoGleichgewicht(state, items) }.getOrNull()
+                                    DivArt.GLEICH -> Diversifizieren.isSameAs(werte)
+                                    DivArt.BRANCHEN -> Diversifizieren.sectorsOf(werte)
+                                    DivArt.MAX5 -> Diversifizieren.cappedWeights(werte, 0.05)
+                                    DivArt.MAX10 -> Diversifizieren.cappedWeights(werte, 0.10)
+                                    DivArt.MAX20 -> Diversifizieren.cappedWeights(werte, 0.20)
+                                    DivArt.RISIKO -> app.tryfolio.market.rethrowCancellation { riskParityWeights(state, items) }.getOrNull()
                                     DivArt.LAENDER -> {
-                                        val land = divLaender(state, items)
-                                        val bip = divBip(state, land.values.flatMap { it.keys }.toSet())
+                                        val land = diversificationCountries(state, items)
+                                        val bip = diversificationGdp(state, land.values.flatMap { it.keys }.toSet())
                                         withContext(Dispatchers.Default) {
-                                            Diversifizieren.laenderBip(items.map { Diversifizieren.Wert(it.key, it.value, land[it.key].orEmpty()) }, bip)
+                                            Diversifizieren.countryGdpWeights(items.map { Diversifizieren.Wert(it.key, it.value, land[it.key].orEmpty()) }, bip)
                                         }
                                     }
                                 }
@@ -1557,7 +1557,7 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
                                 else {
                                     items.forEach { weightMap[it.key] = ((ziel[it.key] ?: 0.0) * 100.0).toFloat() }
                                     eigeneZiele = true
-                                    // Ein Satz sagt, nach welchem Prinzip die Ziele gesetzt wurden
+                                    // One sentence says by which principle the targets were set
                                     divStatus = app.tryfolio.i18n.Runde9bTexte.t("div." + art.name)
                                 }
                             }
@@ -1571,8 +1571,8 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
     val newMoney = if (sell) 0.0 else money
     val trades = PortfolioTools.rebalance(items.map { it.key to it.value }, weights.map { it.toDouble() }, newMoney, sell)
         .let { if (mitSchwelle) Umschichtschwelle.orders(it, noetig) else it }
-    // Beim Umschichten gelten Reste unter 0,1 % des Depots (mindestens 1 EUR) als passend: die Gewichte stammen vom
-    // Oeffnen, die Kurse laufen weiter. Beim reinen Kaufen wird nur das Neugeld verteilt, dort zaehlt jeder Euro.
+    // When rebalancing, remainders below 0.1 % of the portfolio (at least 1 EUR) count as fitting: the weights date from
+    // opening, the prices keep moving. When only buying, only the new money is distributed, there every euro counts.
     val klein = if (sell) max(1.0, total * 0.001) else 1.0
     val sumW = weights.sum().takeIf { it > 0f } ?: 1f
     SectionHeader(S.ptTargetWeights)
@@ -1580,32 +1580,32 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
         val t = trades[i]
         val now = vp.value / total * 100.0
         val goal = weights[i] / sumW * 100.0
-        // Innerhalb der Schwelle: gedaempft, mit Vermerk
+        // Within the threshold: muted, with a note
         val imRahmen = mitSchwelle && rahmen.getOrNull(i) == true
         val auftrag = abs(t.amount) >= klein
-        // Beim reinen Zukaufen wird ein Wert ueber dem Ziel nicht verkauft: das steht da statt "passt"
+        // When only buying more, a security above its target is not sold: that is shown instead of "passt" (fits)
         val ueber = !sell && zieleGesetzt && !auftrag && t.value - t.target >= max(klein, total * 0.001)
         val gedaempft = MaterialTheme.colorScheme.onSurfaceVariant
         val (text, color) = when {
-            // Ohne Ziele steht „kein Ziel“ nur unter dem Balken, nicht noch einmal oben rechts
+            // Without targets „kein Ziel“ (no target) is only below the bar, not again at the top right
             !zieleGesetzt -> "" to gedaempft
-            t.amount >= klein -> S.ptBuyAmount(verdecktEuro(t.amount, 0)) to if (imRahmen) gedaempft else signal.up
-            t.amount <= -klein -> S.ptSellAmount(verdecktEuro(-t.amount, 0)) to if (imRahmen) gedaempft else signal.down
+            t.amount >= klein -> S.ptBuyAmount(maskedEuro(t.amount, 0)) to if (imRahmen) gedaempft else signal.up
+            t.amount <= -klein -> S.ptSellAmount(maskedEuro(-t.amount, 0)) to if (imRahmen) gedaempft else signal.down
             imRahmen -> S.umRahmen to gedaempft
             ueber -> app.tryfolio.i18n.Leistung0912Texte.t("um.uebergew") to signal.warn
             else -> S.ptOnTarget to gedaempft
         }
-        if (i > 0) Trennlinie()
-        ZielZeile(
+        if (i > 0) SeparatorLine()
+        TargetRow(
             kopf = { m -> Column(m) {
-                NamenText(vp.position.name, style = MaterialTheme.typography.titleSmall)
-                // Ist irgendein Baustein ausserhalb der Schwelle, schichtet das ganze Depot um: der Wert im Rahmen zieht mit
+                NameText(vp.position.name, style = MaterialTheme.typography.titleSmall)
+                // If any building block is outside the threshold, the whole portfolio is rebalanced: the value within the band moves along
                 if (zieleGesetzt && imRahmen && auftrag) Text(app.tryfolio.i18n.Runde9bTexte.t("um.rahmenMit"), style = MaterialTheme.typography.bodySmall, color = gedaempft)
                 if (ueber) Text(app.tryfolio.i18n.Leistung0912Texte.t("um.uebergew.hint"), style = MaterialTheme.typography.bodySmall, color = gedaempft)
             } },
             logo = { InstrumentLogo(vp.position.symbol, vp.position.name, size = 32) },
             rechts = text, rechtsFarbe = color, ist = now, ziel = if (zieleGesetzt) goal else null,
-            balkenFarbe = positionsFarbe(vp.key), onClick = { blatt = vp.key },
+            balkenFarbe = positionColor(vp.key), onClick = { blatt = vp.key },
         )
     }
     if (zieleGesetzt) {
@@ -1615,10 +1615,10 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
     blatt?.let { k ->
         val vp = items.first { it.key == k }
         val a = vp.value / total * 100.0
-        ZielBlatt(
+        TargetSheet(
             vp.position.name, a, if (zieleGesetzt) weights[items.indexOf(vp)] / sumW * 100.0 else null,
             onSet = { v ->
-                val neu = Kategorien.verteilen(items.associate { it.key to (weightMap[it.key] ?: 0f) / sumW * 100.0 }, k, v)
+                val neu = Kategorien.distributeByDay(items.associate { it.key to (weightMap[it.key] ?: 0f) / sumW * 100.0 }, k, v)
                 neu.forEach { (key, z) -> weightMap[key] = z.toFloat() }
                 eigeneZiele = true
             },
@@ -1626,14 +1626,14 @@ private fun RebalanceTool(state: AppState, onOpen: (String) -> Unit) {
         )
     }
     if (zieleGesetzt) {
-        RebalanceSumme(state, items, trades, klein, weights.map { it.toDouble() }, fremd, nurZukauf = !sell)
-        StuecklisteUmschichten(items, trades, klein, onOpen)
+        RebalanceTotal(state, items, trades, klein, weights.map { it.toDouble() }, fremd, nurZukauf = !sell)
+        BillOfMaterialsRebalance(items, trades, klein, onOpen)
     }
 }
 
-// Kernzeile zur Schwelle: ob ein Baustein ausserhalb liegt.
+// Key line on the threshold: whether a building block is outside.
 @Composable
-private fun SchwellenKern(noetig: Boolean) {
+private fun ThresholdSummary(noetig: Boolean) {
     val signal = LocalSignal.current
     Text(
         if (noetig) S.umNoetig else S.umAllesImRahmen, style = MaterialTheme.typography.titleMedium, color = if (noetig) signal.warn else signal.up,
@@ -1641,47 +1641,47 @@ private fun SchwellenKern(noetig: Boolean) {
     )
 }
 
-// [0.76] Umschichten je Kategorie: Ist und Ziel je Kategorie, Orders je Position, darunter das Bearbeiten.
+// [0.76] Rebalancing by category: actual and target per category, orders per position, below that editing.
 @Composable
-private fun RebalanceKategorien(state: AppState, items: List<ValuedPosition>, gespeichert: KategorienStand, sell: Boolean, neuesGeld: Double, fremd: Boolean, mitSchwelle: Boolean, onOpen: (String) -> Unit) {
+private fun RebalanceCategories(state: AppState, items: List<ValuedPosition>, gespeichert: KategorienStand, sell: Boolean, neuesGeld: Double, fremd: Boolean, mitSchwelle: Boolean, onOpen: (String) -> Unit) {
     val signal = LocalSignal.current
     val scope = rememberCoroutineScope()
     val total = items.sumOf { it.value }
-    // Ohne gespeicherten Stand gilt der Startvorschlag nach Anlageklasse und wird beim ersten Oeffnen gespeichert.
-    val vorschlag = remember(items.map { it.key }) { Kategorien.vorschlag(items.map { Kategorien.Wert(it.key, it.value, S.assetClass(classOf(it))) }) }
+    // Without a stored state the starting proposal by asset class applies and is stored on first opening.
+    val vorschlag = remember(items.map { it.key }) { Kategorien.suggestionFor(items.map { Kategorien.Wert(it.key, it.value, S.assetClass(classOf(it))) }) }
     val stand = if (gespeichert.vorgeschlagen) gespeichert else vorschlag
     LaunchedEffect(gespeichert.vorgeschlagen) {
         if (!gespeichert.vorgeschlagen) state.settings.update { s ->
-            val alt = Kategorien.lesen(s.kategorien)
-            if (alt.vorgeschlagen) s else s.copy(kategorien = Kategorien.schreiben(vorschlag.copy(positionsziele = alt.positionsziele)))
+            val alt = Kategorien.readFrom(s.kategorien)
+            if (alt.vorgeschlagen) s else s.copy(kategorien = Kategorien.writeOut(vorschlag.copy(positionsziele = alt.positionsziele)))
         }
     }
     var bearbeiten by rememberSaveable { mutableStateOf(false) }
     val aendern: ((KategorienStand) -> KategorienStand) -> Unit = { f ->
         scope.launch {
             state.settings.update { s ->
-                val alt = Kategorien.lesen(s.kategorien)
-                s.copy(kategorien = Kategorien.schreiben(f(if (alt.vorgeschlagen) alt else vorschlag.copy(positionsziele = alt.positionsziele))))
+                val alt = Kategorien.readFrom(s.kategorien)
+                s.copy(kategorien = Kategorien.writeOut(f(if (alt.vorgeschlagen) alt else vorschlag.copy(positionsziele = alt.positionsziele))))
             }
         }
     }
-    val plan = Kategorien.plan(stand, items.map { it.key to it.value }, neuesGeld, sell, S.katOhne)
-    // Schwelle: Bausteine sind die Kategorien mit Ziel
-    val noetig = !mitSchwelle || Umschichtschwelle.noetig(plan.zeilen.filter { it.id != null }.map { it.ist to it.ziel })
+    val plan = Kategorien.planOf(stand, items.map { it.key to it.value }, neuesGeld, sell, S.katOhne)
+    // Threshold: building blocks are the categories with a target
+    val noetig = !mitSchwelle || Umschichtschwelle.isNeeded(plan.zeilen.filter { it.id != null }.map { it.ist to it.ziel })
     val trades = if (mitSchwelle) Umschichtschwelle.orders(plan.orders, noetig) else plan.orders
     val klein = if (sell) max(1.0, total * 0.001) else 1.0
     val zieleGesetzt = stand.zieleGesetzt
     var blatt by remember { mutableStateOf<String?>(null) }
-    // Ohne Ziele kein eigener Hinweis: Die Ziele stehen direkt in den Zeilen und unter Zielgewichte
-    if (zieleGesetzt && mitSchwelle) SchwellenKern(noetig)
+    // Without targets no separate hint: the targets are directly in the rows and under target weights
+    if (zieleGesetzt && mitSchwelle) ThresholdSummary(noetig)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp)) {
         Chip(S.katBearbeiten, bearbeiten) { bearbeiten = !bearbeiten }
     }
     SectionHeader(S.katTitel)
     plan.zeilen.forEachIndexed { zi, z ->
-        // Vorzeichen in Handelsrichtung wie bei den Orders: zu viel = Minus (verkaufen, rot), zu wenig = Plus (kaufen, gruen)
+        // Signs in trade direction as for the orders: too much = minus (sell, red), too little = plus (buy, green)
         val euro = -z.abweichungEuro
-        val imRahmen = mitSchwelle && z.id != null && Umschichtschwelle.imRahmen(z.ist, z.ziel)
+        val imRahmen = mitSchwelle && z.id != null && Umschichtschwelle.isWithinBand(z.ist, z.ziel)
         val farbe = when {
             z.id == null || imRahmen || abs(euro) < klein -> MaterialTheme.colorScheme.onSurfaceVariant
             euro > 0 -> signal.up
@@ -1690,33 +1690,33 @@ private fun RebalanceKategorien(state: AppState, items: List<ValuedPosition>, ge
         val rechts = when {
             !zieleGesetzt || z.id == null -> ""
             imRahmen -> S.umRahmen
-            // Abstand zum Ziel in Euro in Handelsrichtung, mit denselben Woertern wie bei den Positionen darunter (Runde 9b, 1506);
-            // der Anteil steht unter dem Balken als Ist und Ziel
-            euro >= 1 -> S.ptBuyAmount(verdecktEuro(euro, 0))
-            euro <= -1 -> S.ptSellAmount(verdecktEuro(-euro, 0))
+            // Gap to target in euros in trade direction, with the same words as for the positions below (round 9b, 1506);
+            // the share is below the bar as actual and target
+            euro >= 1 -> S.ptBuyAmount(maskedEuro(euro, 0))
+            euro <= -1 -> S.ptSellAmount(maskedEuro(-euro, 0))
             else -> S.ptOnTarget
         }
-        if (zi > 0) Trennlinie()
-        ZielZeile(
+        if (zi > 0) SeparatorLine()
+        TargetRow(
             kopf = { m -> Text(z.name.ifBlank { "–" }, style = MaterialTheme.typography.titleSmall, modifier = m) },
             logo = null, rechts = rechts, rechtsFarbe = if (zieleGesetzt) farbe else MaterialTheme.colorScheme.onSurfaceVariant,
             ist = z.ist * 100.0, ziel = if (zieleGesetzt && z.id != null) z.ziel * 100.0 else null,
-            balkenFarbe = AnteilsFarben.folge(zi), onClick = { if (z.id != null) blatt = z.id },
+            balkenFarbe = AnteilsFarben.sequenceOf(zi), onClick = { if (z.id != null) blatt = z.id },
         )
     }
     if (zieleGesetzt) {
-        // Summe der Kaeufe und Verkaeufe auch bei den Kategorien (Gleichstand mit den Positionen darunter)
+        // Sum of purchases and sales also for the categories (consistent with the positions below)
         val katKauf = plan.zeilen.filter { it.id != null }.sumOf { (-it.abweichungEuro).takeIf { e -> e >= klein } ?: 0.0 }
         val katVerkauf = plan.zeilen.filter { it.id != null }.sumOf { (it.abweichungEuro).takeIf { e -> e >= klein } ?: 0.0 }
-        KeyValueRow(S.ptBuys, verdecktEuro(katKauf, 0))
-        KeyValueRow(S.ptSells, verdecktEuro(katVerkauf, 0))
+        KeyValueRow(S.ptBuys, maskedEuro(katKauf, 0))
+        KeyValueRow(S.ptSells, maskedEuro(katVerkauf, 0))
     }
-    if (zieleGesetzt) KeyValueRow(S.katSumme, Fmt.pct(Kategorien.summeZiele(stand), 1), valueColor = if (abs(Kategorien.summeZiele(stand) - 100.0) < 0.15) signal.up else signal.warn)
+    if (zieleGesetzt) KeyValueRow(S.katSumme, Fmt.pct(Kategorien.targetSum(stand), 1), valueColor = if (abs(Kategorien.targetSum(stand) - 100.0) < 0.15) signal.up else signal.warn)
     blatt?.let { id ->
         plan.zeilen.firstOrNull { it.id == id }?.let { z ->
-            ZielBlatt(
+            TargetSheet(
                 z.name.ifBlank { "–" }, z.ist * 100.0, if (zieleGesetzt) stand.kategorien.firstOrNull { it.id == id }?.ziel else null,
-                onSet = { v -> aendern { s -> Kategorien.zielVerteilen(s, id, v) } },
+                onSet = { v -> aendern { s -> Kategorien.distributeTarget(s, id, v) } },
                 onDismiss = { blatt = null },
             )
         }
@@ -1726,11 +1726,11 @@ private fun RebalanceKategorien(state: AppState, items: List<ValuedPosition>, ge
         val t = trades[i]
         val (text, color) = when {
             !zieleGesetzt -> S.umKeinZiel to MaterialTheme.colorScheme.onSurfaceVariant
-            t.amount >= klein -> S.ptBuyAmount(verdecktEuro(t.amount, 0)) to signal.up
-            t.amount <= -klein -> S.ptSellAmount(verdecktEuro(-t.amount, 0)) to signal.down
+            t.amount >= klein -> S.ptBuyAmount(maskedEuro(t.amount, 0)) to signal.up
+            t.amount <= -klein -> S.ptSellAmount(maskedEuro(-t.amount, 0)) to signal.down
             else -> S.ptOnTarget to MaterialTheme.colorScheme.onSurfaceVariant
         }
-        if (i > 0) Trennlinie()
+        if (i > 0) SeparatorLine()
         Row(
             Modifier.fillMaxWidth().clickable { onOpen(vp.position.symbol) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1738,7 +1738,7 @@ private fun RebalanceKategorien(state: AppState, items: List<ValuedPosition>, ge
             InstrumentLogo(vp.position.symbol, vp.position.name, size = 32)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                NamenText(vp.position.name, style = MaterialTheme.typography.titleSmall)
+                NameText(vp.position.name, style = MaterialTheme.typography.titleSmall)
                 Text(
                     stand.kategorien.firstOrNull { it.id == stand.zuordnung[vp.key] }?.name?.ifBlank { null } ?: S.katOhne,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1749,22 +1749,22 @@ private fun RebalanceKategorien(state: AppState, items: List<ValuedPosition>, ge
         }
     }
     if (zieleGesetzt) {
-        RebalanceSumme(state, items, trades, klein, trades.map { it.target }, fremd)
-        StuecklisteUmschichten(items, trades, klein, onOpen)
+        RebalanceTotal(state, items, trades, klein, trades.map { it.target }, fremd)
+        BillOfMaterialsRebalance(items, trades, klein, onOpen)
     }
-    if (bearbeiten) KategorienEditor(stand, items, aendern)
+    if (bearbeiten) CategoryEditor(stand, items, aendern)
 }
 
-// Kategorien anlegen, umbenennen, Ziel aendern, loeschen und Positionen zuordnen.
+// Create, rename, change target, delete categories and assign positions.
 @Composable
-private fun KategorienEditor(stand: KategorienStand, items: List<ValuedPosition>, aendern: ((KategorienStand) -> KategorienStand) -> Unit) {
+private fun CategoryEditor(stand: KategorienStand, items: List<ValuedPosition>, aendern: ((KategorienStand) -> KategorienStand) -> Unit) {
     SectionHeader(S.katBearbeiten)
     stand.kategorien.forEach { k ->
         var name by remember(k.id) { mutableStateOf(k.name) }
-        var ziel by remember(k.id) { mutableStateOf(zahlText(k.ziel)) }
+        var ziel by remember(k.id) { mutableStateOf(csvNumber(k.ziel)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = name, onValueChange = { v -> name = v.take(40); aendern { s -> Kategorien.umbenennen(s, k.id, name) } },
+                value = name, onValueChange = { v -> name = v.take(40); aendern { s -> Kategorien.renameEntry(s, k.id, name) } },
                 singleLine = true, label = { Text(S.katName) }, shape = RoundedCornerShape(Radius.field), modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
@@ -1773,50 +1773,50 @@ private fun KategorienEditor(stand: KategorienStand, items: List<ValuedPosition>
                 onValueChange = { v ->
                     ziel = v.filter { it.isDigit() || it == ',' || it == '.' }.take(6)
                     val z = ziel.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    aendern { s -> Kategorien.zielSetzen(s, k.id, z) }
+                    aendern { s -> Kategorien.setCategoryTarget(s, k.id, z) }
                 },
                 singleLine = true, label = { Text(S.katZiel) }, shape = RoundedCornerShape(Radius.field), modifier = Modifier.width(110.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
             androidx.compose.material3.Icon(
                 androidx.compose.material.icons.Icons.Filled.Close, S.delete, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.textKlick(12.dp) { aendern { s -> Kategorien.loeschen(s, k.id) } }.padding(horizontal = 12.dp, vertical = 8.dp).size(24.dp),
+                modifier = Modifier.textClick(12.dp) { aendern { s -> Kategorien.deleteItem(s, k.id) } }.padding(horizontal = 12.dp, vertical = 8.dp).size(24.dp),
             )
         }
     }
-    KeyValueRow(S.katSumme, Fmt.pct(Kategorien.summeZiele(stand), 1))
+    KeyValueRow(S.katSumme, Fmt.pct(Kategorien.targetSum(stand), 1))
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-        Chip(S.katNeu, false) { aendern { s -> Kategorien.neu(s, S.katEine + " " + (s.kategorien.size + 1), 0.0) } }
+        Chip(S.katNeu, false) { aendern { s -> Kategorien.createNew(s, S.katEine + " " + (s.kategorien.size + 1), 0.0) } }
     }
     SectionHeader(S.katPositionen)
     items.forEach { vp ->
         var offen by remember { mutableStateOf(false) }
         val aktuell = stand.kategorien.firstOrNull { it.id == stand.zuordnung[vp.key] }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            NamenText(vp.position.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            NameText(vp.position.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(12.dp))
             Box(Modifier.widthIn(max = 160.dp)) {
                 Text(
                     aktuell?.name?.ifBlank { null } ?: S.katOhne, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End,
-                    modifier = Modifier.textKlick(0.dp) { offen = true }.padding(vertical = 4.dp),
+                    modifier = Modifier.textClick(0.dp) { offen = true }.padding(vertical = 4.dp),
                 )
                 DropdownMenu(expanded = offen, onDismissRequest = { offen = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     stand.kategorien.forEach { k ->
-                        DropdownMenuItem(text = { Text(k.name.ifBlank { "–" }) }, onClick = { offen = false; aendern { s -> Kategorien.zuordnen(s, vp.key, k.id) } })
+                        DropdownMenuItem(text = { Text(k.name.ifBlank { "–" }) }, onClick = { offen = false; aendern { s -> Kategorien.assignSymbols(s, vp.key, k.id) } })
                     }
-                    DropdownMenuItem(text = { Text(S.katOhne) }, onClick = { offen = false; aendern { s -> Kategorien.zuordnen(s, vp.key, null) } })
+                    DropdownMenuItem(text = { Text(S.katOhne) }, onClick = { offen = false; aendern { s -> Kategorien.assignSymbols(s, vp.key, null) } })
                 }
             }
         }
     }
 }
 
-// Auf eine Stelle gerundet: 6,6000000000000005 und 26,65236051502146 standen im Zielfeld
-private fun zahlText(z: Double): String = app.tryfolio.engine.Runde9bLogik.zahlEingabe(z, Fmt.decimalSep)
+// Rounded to one decimal: 6,6000000000000005 and 26,65236051502146 appeared in the target field
+private fun csvNumber(z: Double): String = app.tryfolio.engine.Runde9bLogik.numberAsInput(z, Fmt.decimalSep)
 
-// Summen unter den Orders: Kaeufe, Verkaeufe, Orders mit Gebuehren, Steuer, Abweichung vorher und nachher.
+// Sums below the orders: purchases, sales, orders with fees, tax, deviation before and after.
 @Composable
-private fun RebalanceSumme(state: AppState, items: List<ValuedPosition>, trades: List<PortfolioTools.Trade>, klein: Double, zielGewichte: List<Double>, fremd: Boolean, nurZukauf: Boolean = false) {
+private fun RebalanceTotal(state: AppState, items: List<ValuedPosition>, trades: List<PortfolioTools.Trade>, klein: Double, zielGewichte: List<Double>, fremd: Boolean, nurZukauf: Boolean = false) {
     val buys = trades.filter { it.amount >= klein }.sumOf { it.amount }
     val sells = -trades.filter { it.amount <= -klein }.sumOf { it.amount }
     val orders = trades.count { abs(it.amount) >= klein }
@@ -1830,15 +1830,15 @@ private fun RebalanceSumme(state: AppState, items: List<ValuedPosition>, trades:
     val afterValues = items.mapIndexed { i, vp -> vp.value + (trades[i].amount.takeIf { abs(it) >= klein } ?: 0.0) }
     val after = PortfolioTools.deviation(afterValues, zielGewichte)
     Spacer(Modifier.height(8.dp))
-    KeyValueRow(S.ptBuys, verdecktEuro(buys, 0))
-    KeyValueRow(S.ptSells, verdecktEuro(sells, 0))
-    KeyValueRow(S.ptOrdersFees(orders, verdecktEuro(orders * Trading.FEE, 0)), "")
-    if (tax > 0) KeyValueRow(S.ptTaxEstimate, verdecktEuro(tax))
+    KeyValueRow(S.ptBuys, maskedEuro(buys, 0))
+    KeyValueRow(S.ptSells, maskedEuro(sells, 0))
+    KeyValueRow(S.ptOrdersFees(orders, maskedEuro(orders * Trading.FEE, 0)), "")
+    if (tax > 0) KeyValueRow(S.ptTaxEstimate, maskedEuro(tax))
     KeyValueRow(S.ptDeviation, S.st("an.wechsel", listOf(Fmt.pct(before * 100.0, 1), Fmt.pct(after * 100.0, 1))))
-    // [0.88] Beim Zukaufen: welcher Wert danach am weitesten vom Ziel liegt
+    // [0.88] When buying more: which security is then furthest from its target
     if (nurZukauf) {
         val z = app.tryfolio.i18n.Zusatz0912Texte
-        val rest = PortfolioTools.restAbweichung(items.map { it.key to it.value }, zielGewichte, trades.map { if (abs(it.amount) >= klein) it else it.copy(amount = 0.0) })
+        val rest = PortfolioTools.remainingDeviation(items.map { it.key to it.value }, zielGewichte, trades.map { if (abs(it.amount) >= klein) it else it.copy(amount = 0.0) })
         if (rest != null) {
             val name = items.firstOrNull { it.key == rest.key }?.position?.name.orEmpty()
             val wert = when {
@@ -1851,17 +1851,17 @@ private fun RebalanceSumme(state: AppState, items: List<ValuedPosition>, trades:
     }
 }
 
-// [0.72] Laender des Depots gegen ihren Anteil am Welt-BIP
+// [0.72] Countries of the portfolio against their share of world GDP
 private class LandZeile(val name: String, val depot: Double, val bip: Double)
 
-// regionen: Anteile am zugeordneten Teil des Depots, groesste zuerst
+// regionen: shares of the assigned part of the portfolio, largest first
 private class LaenderBilanz(
     val zeilen: List<LandZeile>, val ohneLand: Double, val ohneBip: Double,
     val regionen: List<Pair<app.tryfolio.engine.DepotStreuung.Region, Double>> = emptyList(),
 )
 
-// Sitzland je Kuerzel aus dem Katalog, dieselben Listen wie beim Globus „Mein Depot“.
-internal fun katalogLaender(k: Catalog.Data): Map<String, String> {
+// Country of domicile per ticker from the catalog, the same lists as for the „Mein Depot“ globe.
+internal fun catalogCountries(k: Catalog.Data): Map<String, String> {
     val aus = HashMap<String, String>()
     k.aktien.forEach { if (it.c.isNotBlank()) aus[it.s] = it.c }
     k.basiswerte.forEach { if (it.c.isNotBlank()) aus.putIfAbsent(it.s, it.c) }
@@ -1869,19 +1869,19 @@ internal fun katalogLaender(k: Catalog.Data): Map<String, String> {
     return aus
 }
 
-// Laufende Kosten (TER in Prozent pro Jahr) je ETF: aus der Durchschau, sonst aus dem Katalog. Eine Quelle fuer die
-// Faustregel im Depot-Check und die Zeile auf der Seite Streuung.
-internal suspend fun etfKosten(state: AppState, symbole: List<String>): Map<String, Double> {
+// Ongoing costs (TER in percent per year) per ETF: from the look-through, otherwise from the catalog. One source for the
+// rule of thumb in the portfolio check and the row on the diversification page.
+internal suspend fun etfCosts(state: AppState, symbole: List<String>): Map<String, Double> {
     val katalog = withContext(Dispatchers.IO) { Catalog.get() }
     return symbole.mapNotNull { s ->
-        val ter = app.tryfolio.market.ohneAbbruch { state.etfBestand(s) }.getOrNull()?.ter ?: katalog.etfs.firstOrNull { it.s == s }?.ter
+        val ter = app.tryfolio.market.rethrowCancellation { state.etfHoldings(s) }.getOrNull()?.ter ?: katalog.etfs.firstOrNull { it.s == s }?.ter
         ter?.let { s to it }
     }.toMap()
 }
 
-// Zeile mit einem Namen, der umbrechen darf, und einem Wert, der nie umbricht; hint steht klein unter dem Namen.
+// Row with a name that may wrap and a value that never wraps; hint is small below the name.
 @Composable
-private fun NamensZeile(name: String, wert: String, hint: String? = null, valueColor: Color? = null, onClick: (() -> Unit)? = null) {
+private fun NameRow(name: String, wert: String, hint: String? = null, valueColor: Color? = null, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1895,18 +1895,18 @@ private fun NamensZeile(name: String, wert: String, hint: String? = null, valueC
     }
 }
 
-// Eine Zeile: Land, Balken fuer den Depotanteil, Strich beim BIP-Anteil, rechts der Abstand in Prozentpunkten.
+// One row: country, bar for the portfolio share, tick at the GDP share, on the right the gap in percentage points.
 @Composable
-private fun LandGegenBip(z: LandZeile, skala: Double) {
+private fun CountryVersusGdp(z: LandZeile, skala: Double) {
     val signal = LocalSignal.current
     val bahn = MaterialTheme.colorScheme.surfaceContainerHigh
     val strich = MaterialTheme.colorScheme.onSurface
-    // Name links und Abstand rechts in einer Zeile (der Name darf umbrechen, der Wert nie), darunter der Balken
+    // Name left and gap right in one line (the name may wrap, the value never), the bar below
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(z.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
-            Text(punkteVorzeichen((z.depot - z.bip) * 100.0), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
+            Text(signedPointsGap((z.depot - z.bip) * 100.0), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
                 color = if (z.depot >= z.bip) signal.up else signal.down, textAlign = TextAlign.End)
         }
         Canvas(Modifier.fillMaxWidth().padding(top = 4.dp).height(14.dp)) {
@@ -1921,82 +1921,82 @@ private fun LandGegenBip(z: LandZeile, skala: Double) {
     }
 }
 
-// [0.72] Sparplan-Rueckblick: was dieselbe monatliche Rate in einer Anlage seit einem Jahr gebracht haette.
-// Dieselben Anlagen wie im Vergleich des Depotverlaufs (auch MSCI ACWI, Nasdaq 100, Schwellenlaender), ohne Tagesgeld
+// [0.72] Savings plan look back: what the same monthly rate would have yielded in an investment since a year ago.
+// The same investments as in the comparison of the portfolio history (also MSCI ACWI, Nasdaq 100, emerging markets), without overnight deposit
 private val SPARPLAN_ANLAGEN = BENCHES.filter { it.symbol != null }
 
 @Composable
-private fun SparplanTool(state: AppState) {
+private fun SavingsPlanningTool(state: AppState) {
     val signal = LocalSignal.current
     var anlageKey by rememberSaveable { mutableStateOf("MSCI_WORLD") }
-    var rate by rememberSaveable { mutableFloatStateOf(geldReglerStart(200.0)) }
+    var rate by rememberSaveable { mutableFloatStateOf(moneySliderStart(200.0)) }
     val heutesJahr = remember { java.time.LocalDate.now().year }
     val jahre = remember(heutesJahr) { listOf(heutesJahr - 10, heutesJahr - 8, heutesJahr - 5, heutesJahr - 3, heutesJahr - 1).distinct() }
     var abJahr by rememberSaveable { mutableIntStateOf(jahre.first()) }
 
-    // Ergebnis steht oben, die Einstellungen darunter
+    // Result is on top, the settings below
     val einstellungen: @Composable () -> Unit = {
         ToolChoice(S.ptSparAnlage, SPARPLAN_ANLAGEN.map { S.ptBenchName(it.key) to it.key }, anlageKey) { anlageKey = it }
         ToolChoice(S.ptSparSeit, jahre.map { "$it" to it }, abJahr) { abJahr = it }
-        GeldSliderRow(S.ptMonthlySaving, rate, 25f..2000f, 25f) { rate = it }
+        MoneySliderRow(S.ptMonthlySaving, rate, 25f..2000f, 25f) { rate = it }
     }
 
     var ergebnis by remember { mutableStateOf<Analysis.PlanMitErtraegen?>(null) }
     var leer by remember { mutableStateOf(false) }
-    // Kurse und Ausschuettungen der Anlage fuer die Abschnitte zum Einstieg
+    // Prices and distributions of the investment for the sections on entry
     var reihe by remember { mutableStateOf<Pair<List<Candle>, List<app.tryfolio.market.MarketApi.DividendEvent>>?>(null) }
-    val einstieg = rememberEinstiegWahl()
+    val einstieg = rememberEntryChoice()
     val settings by state.settingsFlow.collectAsStateWithLifecycle()
     val anlage = SPARPLAN_ANLAGEN.first { it.key == anlageKey }
     LaunchedEffect(anlageKey, abJahr, rate) {
         ergebnis = null; leer = false; reihe = null
         val symbol = anlage.symbol ?: return@LaunchedEffect
-        // Tageskurse und Ausschuettungen wie im Vergleich je Wertpapier
+        // Daily prices and distributions as in the per-security comparison
         val (daily, divs) = coroutineScope {
             val k = async { state.dailyCloses(symbol) }
-            val d = async { app.tryfolio.market.ohneAbbruch { state.market.dividendHistory(symbol) }.getOrNull() ?: emptyList() }
+            val d = async { app.tryfolio.market.rethrowCancellation { state.market.dividendHistory(symbol) }.getOrNull() ?: emptyList() }
             k.await() to d.await()
         }
         if (daily.isEmpty()) { leer = true; return@LaunchedEffect }
         reihe = daily to divs
         val price = state.quotes.value[symbol]?.price?.takeIf { it > 0 && it.isFinite() }
         val ab = java.time.LocalDate.of(abJahr, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        ergebnis = withContext(Dispatchers.Default) { Analysis.sparplanMitErtraegen(daily, divs, rate.toDouble(), ab, price) }
+        ergebnis = withContext(Dispatchers.Default) { Analysis.savingsPlanWithIncome(daily, divs, rate.toDouble(), ab, price) }
         if (ergebnis == null) leer = true
     }
     val e = ergebnis ?: run { einstellungen(); ToolNote(if (leer) S.ptSparKeineDaten else S.toolLoading); return }
     val r = e.plan
     val name = S.ptBenchName(anlageKey)
-    // Beginnt die Kursreihe spaeter als gewaehlt, steht hier der tatsaechliche Beginn
+    // If the price series starts later than selected, the actual start is shown here
     val beginn = YearMonth.from(Instant.ofEpochMilli(e.beginn).atZone(java.time.ZoneId.systemDefault()))
-    Headline(S.ptSparValue, verdecktEuro(r.value, 0), S.ptSparMonths(r.executions, name, Fmt.monthYear(beginn)))
+    Headline(S.ptSparValue, maskedEuro(r.value, 0), S.ptSparMonths(r.executions, name, Fmt.monthYear(beginn)))
     einstellungen()
-    KeyValueRow(S.ptInvested, verdecktEuro(r.invested, 0))
-    KeyValueRow(S.ptGrowth, verdecktSignedEuro(r.gain, 0), valueColor = signal.forChange(r.gain))
-    // Geldgewichtete Rendite aller Monatsraten bis heute, ab einem Jahr
+    KeyValueRow(S.ptInvested, maskedEuro(r.invested, 0))
+    KeyValueRow(S.ptGrowth, maskedSignedEuro(r.gain, 0), valueColor = signal.forChange(r.gain))
+    // Money-weighted return of all monthly installments until today, from one year on
     r.perYear?.let { KeyValueRow(S.ptSparIrr, signedPct(it)) }
-    KeyValueRow(S.ptSparLump, verdecktEuro(e.einmal, 0), hint = S.ptSparLumpHint)
+    KeyValueRow(S.ptSparLump, maskedEuro(e.einmal, 0), hint = S.ptSparLumpHint)
     if (e.einmal > 0 && r.value > 0) Text(
-        if (r.value >= e.einmal) S.ptSparLumpSparplan(verdecktSignedEuro(r.value - e.einmal, 0)) else S.ptSparLumpEinmal(verdecktSignedEuro(e.einmal - r.value, 0)),
+        if (r.value >= e.einmal) S.ptSavingsVsLumpPlan(maskedSignedEuro(r.value - e.einmal, 0)) else S.ptSavingsVsLumpOnce(maskedSignedEuro(e.einmal - r.value, 0)),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
     )
-    VergleichsChart(
+    ComparisonChart(
         linien = listOf(
             Linie(S.ptInvested, r.investedPath, MaterialTheme.colorScheme.onSurfaceVariant),
             Linie(name, r.path, MaterialTheme.colorScheme.primary),
         ),
-        format = verdecktEuroFormat(0),
+        format = maskedEuroFormatter(0),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         datumKopf = false,
     )
-    HinweisInfo(S.ptSparNote, kurz = hinweisText("hist"))
-    reihe?.let { (daily, divs) -> EinstiegAbschnitte(name, daily, divs, rate.toDouble(), settings.spreadStockBps.toDouble(), einstieg) }
+    NoteInfo(S.ptSparNote, kurz = infoNoteText("hist"))
+    reihe?.let { (daily, divs) -> EntrySections(name, daily, divs, rate.toDouble(), settings.spreadStockBps.toDouble(), einstieg) }
 }
 
-// Ist (gefuellt) und Ziel (Marke) als Balken: die Marke steht beim Zielanteil, ohne Ziel bleibt nur der Ist-Balken.
+// Actual (filled) and target (mark) as a bar: the mark is at the target share, without a target only the actual bar remains.
 @Composable
-private fun ZielBalken(ist: Double, ziel: Double?, farbe: Color, modifier: Modifier = Modifier) {
+private fun TargetBar(ist: Double, ziel: Double?, farbe: Color, modifier: Modifier = Modifier) {
     val spur = MaterialTheme.colorScheme.surfaceVariant
     val marke = MaterialTheme.colorScheme.onSurface
     Canvas(modifier.fillMaxWidth().height(14.dp)) {
@@ -2013,10 +2013,10 @@ private fun ZielBalken(ist: Double, ziel: Double?, farbe: Color, modifier: Modif
     }
 }
 
-// Zeile der Zielliste: Name (optional mit Logo) und Aussage rechts, darunter der Balken Ist mit Marke Ziel, darunter
-// links der Ist-Anteil und rechts das Ziel oder "kein Ziel". Ein Tipp oeffnet das Eingabeblatt fuers Ziel.
+// Row of the target list: name (optionally with logo) and statement on the right, below it the actual bar with target mark, below that
+// the actual share on the left and on the right the target or "kein Ziel". A tap opens the input sheet for the target.
 @Composable
-private fun ZielZeile(
+private fun TargetRow(
     kopf: @Composable (Modifier) -> Unit, logo: (@Composable () -> Unit)?, rechts: String, rechtsFarbe: Color,
     ist: Double, ziel: Double?, balkenFarbe: Color, onClick: () -> Unit,
 ) {
@@ -2027,7 +2027,7 @@ private fun ZielZeile(
             Spacer(Modifier.width(12.dp))
             if (rechts.isNotEmpty()) Text(rechts, style = MaterialTheme.typography.titleSmall, color = rechtsFarbe, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         }
-        ZielBalken(ist, ziel, balkenFarbe, Modifier.padding(top = 6.dp))
+        TargetBar(ist, ziel, balkenFarbe, Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth()) {
             Text(Fmt.pct(ist, 1), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             Spacer(Modifier.weight(1f))
@@ -2039,13 +2039,13 @@ private fun ZielZeile(
     }
 }
 
-// Eingabeblatt fuer ein Ziel in Prozent: Regler und Zahl; jede Aenderung gilt sofort.
+// Input sheet for a target in percent: slider and number; every change applies immediately.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ZielBlatt(titel: String, ist: Double, ziel: Double?, onSet: (Double) -> Unit, onDismiss: () -> Unit) {
+private fun TargetSheet(titel: String, ist: Double, ziel: Double?, onSet: (Double) -> Unit, onDismiss: () -> Unit) {
     var wert by remember { mutableDoubleStateOf((ziel ?: ist).coerceIn(0.0, 100.0)) }
-    var text by remember { mutableStateOf(zahlText(roundTo(wert, 0.1))) }
-    fun uebernehmen(v: Double) { wert = v.coerceIn(0.0, 100.0); onSet(roundTo(wert, 0.1)) }
+    var text by remember { mutableStateOf(csvNumber(roundTo(wert, 0.1))) }
+    fun takeOver(v: Double) { wert = v.coerceIn(0.0, 100.0); onSet(roundTo(wert, 0.1)) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -2057,13 +2057,13 @@ private fun ZielBlatt(titel: String, ist: Double, ziel: Double?, onSet: (Double)
             Text(S.umJetzt + " " + Fmt.pct(ist, 1), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ToolSlider(wert.toFloat(), { v -> uebernehmen(v.toDouble()); text = zahlText(roundTo(wert, 0.1)) }, 0f..100f, modifier = Modifier.weight(1f))
+                ToolSlider(wert.toFloat(), { v -> takeOver(v.toDouble()); text = csvNumber(roundTo(wert, 0.1)) }, 0f..100f, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v ->
                         text = v.filter { it.isDigit() || it == ',' || it == '.' }.take(5)
-                        text.replace(',', '.').toDoubleOrNull()?.let { uebernehmen(it) }
+                        text.replace(',', '.').toDoubleOrNull()?.let { takeOver(it) }
                     },
                     singleLine = true, label = { Text(S.umZiel + " %") }, shape = RoundedCornerShape(Radius.field),
                     modifier = Modifier.width(110.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

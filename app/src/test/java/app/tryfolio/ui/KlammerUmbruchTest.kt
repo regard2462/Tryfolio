@@ -6,29 +6,29 @@ import org.junit.Test
 class KlammerUmbruchTest {
 
     @Test
-    fun klammerinhaltWirdGebunden() {
+    fun parenthesisContentIsBound() {
         assertEquals(
             "Schulden 60 % des Eigenkapitals (höchstens 80 %)",
-            KlammerUmbruch.binden("Schulden 60 % des Eigenkapitals (höchstens 80 %)"),
+            KlammerUmbruch.bindBrackets("Schulden 60 % des Eigenkapitals (höchstens 80 %)"),
         )
     }
 
     @Test
-    fun textOhneKlammerBleibt() {
-        assertEquals("Ohne Klammer hier", KlammerUmbruch.binden("Ohne Klammer hier"))
+    fun textWithoutParenthesisStays() {
+        assertEquals("Ohne Klammer hier", KlammerUmbruch.bindBrackets("Ohne Klammer hier"))
     }
 
     @Test
-    fun langeOderOffeneKlammerBleibt() {
+    fun longOrOpenParenthesisStays() {
         val lang = "Text (" + "wort ".repeat(12) + "ende)"
-        assertEquals(lang, KlammerUmbruch.binden(lang))
-        assertEquals("a (b c", KlammerUmbruch.binden("a (b c"))
-        assertEquals("a (b\nc d)", KlammerUmbruch.binden("a (b\nc d)"))
+        assertEquals(lang, KlammerUmbruch.bindBrackets(lang))
+        assertEquals("a (b c", KlammerUmbruch.bindBrackets("a (b c"))
+        assertEquals("a (b\nc d)", KlammerUmbruch.bindBrackets("a (b\nc d)"))
     }
 
     @Test
-    fun mehrereKlammernUndVerschachtelung() {
-        assertEquals("a (b c) d (e f)", KlammerUmbruch.binden("a (b c) d (e f)"))
-        assertEquals("x (a (b c))", KlammerUmbruch.binden("x (a (b c))"))
+    fun severalAndNestedParentheses() {
+        assertEquals("a (b c) d (e f)", KlammerUmbruch.bindBrackets("a (b c) d (e f)"))
+        assertEquals("x (a (b c))", KlammerUmbruch.bindBrackets("x (a (b c))"))
     }
 }

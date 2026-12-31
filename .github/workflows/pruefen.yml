@@ -1,6 +1,6 @@
-# Prüfen ohne Veröffentlichung: kompiliert Android (Debug-APK nur im Lauf, nicht hochgeladen), die Web-Fassung und
-# führt die Tests des gemeinsamen Codes aus. Läuft nur von Hand (Actions → Prüfen → Run workflow). Veröffentlicht nichts;
-# es legt nur zwei Bibliotheken für Testläufe ohne Google-Zugang auf dem Branch testbibliotheken ab.
+# Checking without publishing: compiles Android (debug APK only in the run, not uploaded), the web version and
+# runs the tests of the shared code. Runs only manually (Actions → Prüfen → Run workflow). Publishes nothing;
+# it only puts two libraries for test runs without Google access on the branch testbibliotheken.
 name: Prüfen
 
 on:
@@ -30,15 +30,15 @@ jobs:
       - name: Tests
         run: ./gradlew --no-daemon :desktop:test
 
-      # Protokoll der Oberflächen-Rundgänge ins Log, auch wenn ein Test hängt oder scheitert (seit 4.8)
+      # Log of the UI tours into the log, even if a test hangs or fails (since 4.8)
       - name: Rundgang-Protokoll
         if: always()
         run: |
           for f in desktop/build/testbilder/*.txt; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done
           true
 
-      # Für Testläufe ohne Zugang zu Googles Maven-Server (seit 4.6): androidx.collection und androidx.annotation auf dem
-      # Branch testbibliotheken (nur diese Dateien, jedes Mal ersetzt), wie die APK auf dem Branch apk
+      # For test runs without access to Google's Maven server (since 4.6): androidx.collection and androidx.annotation on the
+      # branch testbibliotheken (only these files, replaced every time), like the APK on the branch apk
       - name: Bibliotheken für Tests ohne Google-Zugang
         if: always()
         env:

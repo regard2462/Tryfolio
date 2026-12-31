@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Korrekturen aus Runde 13, Teil b. Ein Schluessel je Text, Platzhalter {0}, {1}; der Test vergleicht beide Sprachen.
+// Texts of the corrections from round 13, part b. One key per text, placeholders {0}, {1}; the test compares both languages.
 internal object Runde13bTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,7 +13,7 @@ internal object Runde13bTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "rs.zurueck" to "Dein Depot: heutige Mischung, über den Zeitraum zurückgerechnet",

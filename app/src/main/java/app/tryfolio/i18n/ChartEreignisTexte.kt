@@ -2,7 +2,7 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte zu den Ereignissen im Chart: Schalter, Blatt am Marker, Sprung-Erklaerer. Ein Schluessel je Text, Platzhalter {0}.
+// Texts on the events in the chart: switches, sheet on the marker, jump explainer. One key per text, placeholders {0}.
 internal object ChartEreignisTexte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -13,7 +13,7 @@ internal object ChartEreignisTexte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "pille" to "Ereignisse im Chart",

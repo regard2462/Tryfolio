@@ -1,6 +1,6 @@
-# Wertpapiergeschäfte des US-Senats als Schnappschuss für die App (assets/copytrading/senat.json).
-# Dieser Lauf holt die Daten auf einem Rechner von GitHub, gestartet von Hand. Das
-# Ergebnis liegt als Artefakt „senat“ vor und wird vor einer neuen Fassung in die App übernommen.
+# Securities trades of the US Senate as a snapshot for the app (assets/copytrading/senat.json).
+# This run fetches the data on a GitHub machine, started manually. The
+# result is available as the artifact „senat“ and is adopted into the app before a new version.
 name: Senat
 
 on:

@@ -2,8 +2,8 @@ package app.tryfolio.i18n
 
 import app.tryfolio.data.Lang
 
-// Texte der Kunden und Lieferanten aus den 10-K-Berichten (0.83), Zeilen der Karte Verflechtungen und Blatt zur Verbindung.
-// Ein Schlüssel je Text, Platzhalter {0}, {1}.
+// Texts of the customers and suppliers from the 10-K reports (0.83), lines of the Verflechtungen card and sheet on the connection.
+// One key per text, placeholders {0}, {1}.
 internal object Verflechtung083Texte {
 
     fun text(deutsch: Boolean, key: String, vararg w: String): String {
@@ -14,7 +14,7 @@ internal object Verflechtung083Texte {
 
     fun t(key: String, vararg w: String): String = text(I18n.lang == Lang.DE, key, *w)
 
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "label.kunde" to "Kunde laut 10-K, automatisch erkannt",

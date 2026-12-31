@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-# Baut drei gebuendelte Dateien (app/src/main/assets/globus/ und daten/globus/, byte-gleich):
+# Builds three bundled files (app/src/main/assets/globus/ and daten/globus/, byte-identical):
 #
-#   institutionen.json  Infokarten globaler Institutionen (UN, WHO, IWF, ...). Texte, Sitz, Gruendung, Leitung und Termine stehen in
-#                       institutionen-seed.json (von Hand nach den Webseiten der Institutionen). Mitglieder: UN, IWF, Weltbank (IBRD),
-#                       WTO, WHO, BIZ aus dem CIA World Factbook (gemeinfrei, "International organization participation", nur
-#                       Vollmitglieder), die uebrigen Mitgliederlisten stehen in der Seed-Datei (offizielle Seiten, Stand dort).
-#   boersen.json        je Land: Marktklasse (MSCI, von Hand), Boersensystem (boersen-seed.json), Skalen zu Rechtsstaat, Korruption,
-#                       liberaler Demokratie und Meinungsfreiheit (V-Dem v16, CC BY-SA 4.0, ueber Our World in Data), Unabhaengigkeit der
-#                       Zentralbank (CBIE nach Romelli 2022, Harvard Dataverse, CC0).
-#   parteien.json       je Land: Regierungsparteien (von Hand, regierung.json, mit Stand) und Parteipositionen: Chapel Hill Expert Survey
-#                       (Europa 2024, Lateinamerika 2020), ParlGov (CC0, Expertenumfragen, zeitlich fest) nur fuer Laender ohne CHES,
-#                       Global Party Survey 2019 (Norris, CC0, rund 160 Laender) fuer alle Parteien, die diese Quellen nicht abdecken.
-#                       Einparteiensysteme (Spalte "Parteiensystem" der Wikipedia-Liste, "One-party") tragen das Feld s = "ein".
+#   institutionen.json  info cards of global institutions (UN, WHO, IMF, ...). Texts, seat, founding, leadership and dates are in
+#                       institutionen-seed.json (by hand from the institutions' websites). Members: UN, IMF, World Bank (IBRD),
+#                       WTO, WHO, BIS from the CIA World Factbook (public domain, "International organization participation", only
+#                       full members), the other member lists are in the seed file (official pages, date there).
+#   boersen.json        per country: market class (MSCI, by hand), exchange system (boersen-seed.json), scales for rule of law, corruption,
+#                       liberal democracy and freedom of expression (V-Dem v16, CC BY-SA 4.0, via Our World in Data), independence of the
+#                       central bank (CBIE after Romelli 2022, Harvard Dataverse, CC0).
+#   parteien.json       per country: governing parties (by hand, regierung.json, with date) and party positions: Chapel Hill Expert Survey
+#                       (Europe 2024, Latin America 2020), ParlGov (CC0, expert surveys, fixed in time) only for countries without CHES,
+#                       Global Party Survey 2019 (Norris, CC0, about 160 countries) for all parties these sources do not cover.
+#                       One-party systems (column "Parteiensystem" of the Wikipedia list, "One-party") carry the field s = "ein".
 #
-#   python tools/politik/institutionen.py --roh ORDNER_FACTBOOK --cache ORDNER_DOWNLOADS   bauen
-#   python tools/politik/institutionen.py --nur luecken --cache ORDNER_DOWNLOADS            nur leere Felder von boersen.json fuellen
+#   python tools/politik/institutionen.py --roh ORDNER_FACTBOOK --cache ORDNER_DOWNLOADS   build
+#   python tools/politik/institutionen.py --nur luecken --cache ORDNER_DOWNLOADS            only fill empty fields of boersen.json
 #                                                                                           (boersenluecken.py, boersen-luecken-seed.json)
-#   python tools/politik/institutionen.py --selbsttest                                      Auswertung an Beispielen pruefen
+#   python tools/politik/institutionen.py --selbsttest                                      check the evaluation on examples
 #
-# Abruf nur, wenn eine Datei im Zwischenspeicher fehlt. Bei 403 oder 429 bricht das Werkzeug ab, ohne zu
-# wiederholen. User-Agent wie bei bauen.py, nie E-Mail oder Namen.
+# Fetch only if a file is missing from the cache. On 403 or 429 the tool aborts without
+# retrying. User agent as in bauen.py, never e-mail or names.
 
 import argparse
 import csv
@@ -36,10 +36,10 @@ import urllib.request
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
-import bauen  # noqa: E402  (Factbook-Lader und Hilfen)
-import korrekturen  # noqa: E402  (Handkorrekturen Globus Teil A)
-import boersenliste  # noqa: E402  (Boersenlisten, Weltbank, Zeitzone)
-import boersenluecken  # noqa: E402  (Luecken: Chinn-Ito, ISO 10383, IANA, EU-Regeln, Handelszeiten mit Beleg)
+import bauen  # noqa: E402  (Factbook loader and helpers)
+import korrekturen  # noqa: E402  (manual corrections Globe part A)
+import boersenliste  # noqa: E402  (exchange lists, World Bank, time zone)
+import boersenluecken  # noqa: E402  (gaps: Chinn-Ito, ISO 10383, IANA, EU rules, trading hours with evidence)
 
 UA = os.environ.get(
     "POLITIK_UA",
@@ -57,19 +57,19 @@ QUELLEN = {
     "ches24": "https://github.com/chesdata/chesdata.github.io/releases/download/ches-europe/CHES_2024_final_v2.csv",
     "chesla": "https://github.com/chesdata/chesdata.github.io/releases/download/ches-la/ches_la_2020_aggregate_level_v01.csv",
     "parlgov": "https://parlgov.org/data/parlgov-development_csv-utf-8/view_party.csv",
-    # Global Party Survey 2019 (Norris, Harvard Dataverse, CC0 1.0), Parteiebene, Datei 3788852 der Version 2.1
+    # Global Party Survey 2019 (Norris, Harvard Dataverse, CC0 1.0), party level, file 3788852 of version 2.1
     "gps": "https://dataverse.harvard.edu/api/access/datafile/3788852",
     "wiki": "https://en.wikipedia.org/api/rest_v1/page/html/List_of_ruling_political_parties_by_country",
 }
 WIKI_SEITE = "https://en.wikipedia.org/wiki/List_of_ruling_political_parties_by_country"
-# Namen der Wikipedia-Liste, die vom Namen der Karte abweichen
+# Names of the Wikipedia list that deviate from the name of the map
 WIKI_ALIAS = {
     "china prc": "CHN", "congo": "COG", "dr congo": "COD", "timor leste": "TLS", "korea dprk": "PRK", "korea rok": "KOR",
     "micronesia": "FSM", "united states": "USA", "taiwan republic of china": "TWN", "palestine": "PSE", "kosovo": "KOS",
     "sahrawi arab democratic republic": "ESH",
 }
-# Verknuepfung der Namen der Wikipedia-Liste mit den Namen der Sitzverteilung in politik.json, wo Namen und Abkuerzungen nicht
-# zusammenpassen: (Land, Name der Liste normiert) -> Namen in politik.json. Nur die Zuordnung der Namen, nichts ueber Regierungen.
+# Linking the names of the Wikipedia list with the names of the seat distribution in politik.json where names and abbreviations do not
+# match: (country, name of the list normalized) -> names in politik.json. Only the assignment of names, nothing about governments.
 LINK = {
     ("ARG", "la libertad avanzacreo"): ["Freedom Advances (LLA)"],
     ("BEL", "le"): ["LES ENGAGÉS"],
@@ -91,7 +91,7 @@ LINK = {
 }
 KEINE_PARTEI = ("independents", "non partisan", "nonpartisan", "none", "no political parties", "monarchy", "military")
 
-# Laendernummern der CHES-Europa-Welle (Codebuch 2024)
+# Country numbers of the CHES Europe wave (codebook 2024)
 CHES_LAENDER = {
     1: "BEL", 2: "DNK", 3: "DEU", 4: "GRC", 5: "ESP", 6: "FRA", 7: "IRL", 8: "ITA", 10: "NLD", 11: "GBR", 12: "PRT", 13: "AUT",
     14: "FIN", 16: "SWE", 20: "BGR", 21: "CZE", 22: "EST", 23: "HUN", 24: "LVA", 25: "LTU", 26: "POL", 27: "ROU", 28: "SVK",
@@ -102,7 +102,7 @@ CHES_LA_NAMEN = {
     "UY": "URY", "VE": "VEN",
 }
 PARLGOV_LAENDER = {"JPN", "CAN", "AUS", "NZL", "ISR"}
-# Parteien, deren Namen im Factbook nicht zur CHES-Abkuerzung passen: (Land, Kernname normiert) -> Abkuerzung der CHES
+# Parties whose names in the Factbook do not fit the CHES abbreviation: (country, core name normalized) -> CHES abbreviation
 ALIAS = {
     ("GBR", "labour party"): "LAB", ("GBR", "conservative party"): "CONS", ("GBR", "liberal democrats"): "LIBDEM",
     ("DEU", "green party"): "Grunen", ("DEU", "left party"): "DL", ("TUR", "justice and development party"): "AKP",
@@ -115,9 +115,9 @@ ALIAS = {
     ("ITA", "five star movement"): "MS5", ("NLD", "ja21"): "JA21",
 }
 
-# Woerter, die beim Namensvergleich der Parteien nichts unterscheiden
+# Words that distinguish nothing when comparing party names
 NAMEN_FUELL = {"party", "of", "the", "for", "and", "de", "la", "le", "el", "partido", "parti", "partei", "movement", "front"}
-# Ein Wort allein reicht beim Teilmengen-Vergleich nicht (Republican Party gegen Republican Force)
+# A single word is not enough in the subset comparison (Republican Party versus Republican Force)
 GPS_JAHR = 2019
 
 
@@ -126,7 +126,7 @@ def namen_woerter(n):
 
 
 def gps_zeilen(rohtext):
-    """Global Party Survey (Parteiebene): ISO alpha-3 -> Zeilen mit Name, Kuerzel und den Skalen V4 (Wirtschaft) und V11 (Steuern)."""
+    """Global Party Survey (party level): ISO alpha-3 -> rows with name, abbreviation and the scales V4 (economy) and V11 (taxes)."""
     aus = {}
     for r in csv.DictReader(io.StringIO(rohtext), delimiter="\t"):
         iso = (r.get("ISO") or "").strip()
@@ -136,10 +136,10 @@ def gps_zeilen(rohtext):
 
 
 def passende_gps(a3, name, zeilen, benutzt=()):
-    """Zeile des Global Party Survey zu einem Parteinamen der Sitzverteilung, sonst None. Kuerzel oder Name gleich, sonst Woerter
-    gleich oder (bei mindestens zwei unterscheidenden Woertern und hoechstens einem Zusatzwort) der kuerzere Name steckt im
-    laengeren. Namen mit Sitzzahlen in Klammern sind Sammeleintraege mehrerer Parteien und bekommen nichts. Eine Zeile gilt je Land
-    nur fuer einen Namen (benutzt: schon vergebene Zeilen)."""
+    """Row of the Global Party Survey for a party name of the seat distribution, otherwise None. Abbreviation or name equal, otherwise words
+    equal or (with at least two distinguishing words and at most one extra word) the shorter name is contained in the
+    longer one. Names with seat counts in parentheses are collective entries of several parties and get nothing. One row applies per country
+    only to one name (benutzt: rows already assigned)."""
     if re.search(r"\(\d+\)", name):
         return None
     zeilen = [r for r in zeilen if id(r) not in benutzt]
@@ -247,10 +247,10 @@ def lesen_seed(name):
         return json.load(f)
 
 
-# ------------------------------------------------------------ Factbook: Mitglieder
+# ------------------------------------------------------------ Factbook: members
 
 def teile_organisationen(text):
-    # "ADB (nonregional member), AfDB, EU, ..." -> Liste (Kuerzel, Zusatz oder None); Kommas in Klammern trennen nicht
+    # "ADB (nonregional member), AfDB, EU, ..." -> list (abbreviation, suffix or None); commas inside parentheses do not separate
     aus, cur, tiefe = [], "", 0
     for ch in text or "":
         if ch == "(":
@@ -272,7 +272,7 @@ def teile_organisationen(text):
 
 
 def vollmitglieder(factbook, kuerzel):
-    # Nur Eintraege ohne Zusatz (Beobachter, Partner, Kandidaten und Zusaetze wie "Chinese Taipei" zaehlen nicht mit)
+    # Only entries without suffix (observers, partners, candidates and suffixes such as "Chinese Taipei" do not count)
     aus = []
     for a3, daten in factbook.items():
         text = bauen.feld(daten.get("Government", {}), "International organization participation")
@@ -284,7 +284,7 @@ def vollmitglieder(factbook, kuerzel):
 
 
 def laender_mit_behoerde(art):
-    # Laender mit einer Behoerde dieser Art in behoerden.json (Wertpapieraufsichten stammen aus der Mitgliederliste der IOSCO)
+    # Countries with an agency of this type in behoerden.json (securities supervisors come from the IOSCO member list)
     with open(os.path.join(HIER, "behoerden.json"), "r", encoding="utf-8") as f:
         d = json.load(f)["l"]
     return sorted(a3 for a3, liste in d.items() if any(b.get("k") == art for b in liste))
@@ -312,10 +312,10 @@ def institutionen(factbook, heute):
     return {"v": 1, "stand": heute, "q": seed["q"], "o": aus}
 
 
-# ------------------------------------------------------------ V-Dem ueber Our World in Data
+# ------------------------------------------------------------ V-Dem via Our World in Data
 
 def letzte_werte(csv_bytes, spalte_wert=3):
-    # OWID: Entity, Code, Year, Wert, ...; je Code das letzte Jahr mit Wert (nur ISO alpha-3, keine Regionen)
+    # OWID: Entity, Code, Year, value, ...; per code the last year with a value (only ISO alpha-3, no regions)
     aus = {}
     lauf = csv.reader(io.StringIO(csv_bytes.decode("utf-8-sig")))
     next(lauf)
@@ -368,11 +368,11 @@ def cbie(cache):
     return aus
 
 
-# ------------------------------------------------------------ Boersen
+# ------------------------------------------------------------ Exchanges
 
 def boersen_aus_politik():
-    # Laender ohne eigene Angaben: Hauptboerse (erste Boerse) und Aufsicht (Wertpapier-, sonst Finanzaufsicht) aus den Behoerden
-    # in politik.json (Mitgliederlisten von ISO 10383 und IOSCO)
+    # Countries without own data: main exchange (first exchange) and supervisor (securities, otherwise financial supervision) from the agencies
+    # in politik.json (member lists of ISO 10383 and IOSCO)
     with open(os.path.join(repo(), "app", "src", "main", "assets", "globus", "politik.json"), "r", encoding="utf-8") as f:
         pol = json.load(f)["l"]
 
@@ -396,7 +396,7 @@ FELDER_HAND = ("n", "o", "z", "a", "s", "si", "ls", "az", "at")
 
 
 def luecken_kontext(cache, karte):
-    # Weitere offene Quellen fuer leere Felder (boersenluecken.py); alles aus dem Zwischenspeicher, Abruf nur bei fehlender Datei
+    # Further open sources for empty fields (boersenluecken.py); everything from the cache, fetch only if a file is missing
     seed = lesen_seed("boersen-luecken-seed.json")
     laender = json.load(open(os.path.join(repo(), "app", "src", "main", "assets", "globus", "laender.json"), "r", encoding="utf-8"))["c"]
     a2 = {c[0].lower(): c[1] for c in laender}
@@ -449,7 +449,7 @@ def boersen(vd, cb, heute, factbook, cache):
         for a3 in seed["ftse"][k]:
             ftse[a3] = k
     mitliste = boersen_aus_politik()
-    # Wikipedia-Listen (je Seite einmal), Weltbank, regionale Boersen
+    # Wikipedia lists (each page once), World Bank, regional exchanges
     texte = {}
     for datei, seite in boersenliste.WIKI_LISTEN.items():
         texte[datei] = holen(boersenliste.WIKI_REST + seite, cache, datei).decode("utf-8")
@@ -484,7 +484,7 @@ def boersen(vd, cb, heute, factbook, cache):
         elif a3 in mitliste:
             b = dict(mitliste[a3])
             b["q"] = {f: "pol" for f in b}
-            # Nennt die Liste eine deutlich groessere Boerse (mehr gelistete Firmen) als die der Mitgliederliste, steht diese
+            # If the list names a clearly larger exchange (more listed companies) than that of the member list, the former is used
             r = boersenliste.haupt(wiki.get(a3, []))
             if r is not None and r.get("f"):
                 kn = boersenliste.norm(b["n"])
@@ -500,7 +500,7 @@ def boersen(vd, cb, heute, factbook, cache):
                 b["o"] = r["g"]
                 b["q"]["o"] = "wp"
         if a3 in regional and a3 not in seed["laender"]:
-            # Regionale Boerse: Name der regionalen Boerse, Aufsicht nur, wenn die Mitgliederlisten eine nennen
+            # Regional exchange: name of the regional exchange, supervisor only if the member lists name one
             aufsicht = (b or {}).get("s")
             b = {"n": regional[a3], "rg": 1, "q": {"n": "wp"}}
             if aufsicht:
@@ -522,7 +522,7 @@ def boersen(vd, cb, heute, factbook, cache):
         if m:
             e["m"] = m
         if b is None and not m:
-            # Keine Boerse in den Listen, keine Weltbank-Werte: keine eigene Boerse
+            # No exchange in the lists, no World Bank values: no own exchange
             e["x"] = 1
         if a3 in vd:
             e["u"] = vd[a3]
@@ -536,8 +536,8 @@ def boersen(vd, cb, heute, factbook, cache):
 
 
 def luecken_anwenden(cache):
-    # Nur die Luecken des vorhandenen boersen.json mit den weiteren offenen Quellen fuellen (kein Netz ausser fuer fehlende Dateien
-    # im Zwischenspeicher, keine Neuberechnung der uebrigen Felder); Felder mit Wert bleiben unveraendert, das Ergebnis ist wiederholbar
+    # Fill only the gaps of the existing boersen.json with the further open sources (no network except for missing files
+    # in the cache, no recalculation of the other fields); fields with a value remain unchanged, the result is repeatable
     pfad = os.path.join(repo(), "app", "src", "main", "assets", "globus", "boersen.json")
     with open(pfad, "r", encoding="utf-8") as f:
         datei = json.load(f)
@@ -556,7 +556,7 @@ def abdeckung_felder(pfad):
 
 
 def abdeckung(datei):
-    # Zahl der Laender je Feld (Nenner: alle Laender der Karte ohne unbewohnte Gebiete)
+    # Number of countries per field (denominator: all countries of the map without uninhabited territories)
     karte = bauen.karten_namen()
     alle = [a for a in karte if a not in boersenliste.KEIN_LAND]
     l = datei["l"]
@@ -577,7 +577,7 @@ def abdeckung(datei):
     return z
 
 
-# ------------------------------------------------------------ Parteien
+# ------------------------------------------------------------ Parties
 
 def kern_name(n):
     return norm(re.sub(r"\([^)]*\)", "", n))
@@ -595,7 +595,7 @@ def abkuerzungen(n):
 
 
 def ches_blocks(text, ids):
-    # Namen der Parteien aus dem Codebuch (pdftotext -raw): je Partei-ID der Text bis zur naechsten
+    # Names of the parties from the codebook (pdftotext -raw): per party ID the text up to the next one
     text = text[text.find("COUNTRY PARTY_ID PARTY"):]
     bloecke, cur = {}, None
     for zeile in text.split("\n"):
@@ -736,8 +736,8 @@ def parteien(cache, roh_factbook, heute):
         if system[a3] == "ein":
             aus.setdefault(a3, {})["s"] = "ein"
     print("Global Party Survey: %d Parteien zusaetzlich mit Position, Einparteiensysteme: %s" % (gps_zahl, sorted(k for k, v in system.items() if v == "ein")))
-    # Abgleich mit der Handliste (regierung.json): Wikipedia gilt, Abweichungen stehen im Protokoll. Laender ohne Wikipedia-Eintrag
-    # behalten die Handliste.
+    # Comparison with the manual list (regierung.json): Wikipedia applies, deviations are in the log. Countries without a Wikipedia entry
+    # keep the manual list.
     for a3, hand in sorted(reg["laender"].items()):
         w = aus.get(a3, {}).get("r", [])
         hm = {m for h in hand for m in ([h["m"]] if isinstance(h.get("m"), str) else h.get("m", []))}
@@ -762,10 +762,10 @@ def parteien(cache, roh_factbook, heute):
     }
 
 
-# ------------------------------------------------------------ Regierungsparteien aus Wikipedia
+# ------------------------------------------------------------ Governing parties from Wikipedia
 
 def karten_index():
-    # Alle Zeilen der Karte (ein Land kann mehrere haben, z. B. AUS mit Inselgebieten): englischer Name -> ISO alpha-3
+    # All rows of the map (one country can have several, e.g. AUS with island territories): English name -> ISO alpha-3
     with open(os.path.join(repo(), "app", "src", "main", "assets", "globus", "laender.json"), "r", encoding="utf-8") as f:
         d = json.load(f)
     idx = {}
@@ -804,7 +804,7 @@ def oberste_komma(text):
 
 
 def wiki_regierung(roh):
-    """Tabellen der Liste auswerten: ISO alpha-3 -> Liste der regierenden Parteien (Text vor der Trennlinie, dem fett gesetzten Teil)."""
+    """Evaluate the tables of the list: ISO alpha-3 -> list of the governing parties (text before the separator line, the bold part)."""
     roh = re.sub(r"data-mw(?:-i18n)?='[^']*'", "", roh)
     stand = (re.findall(r'<meta property="dc:modified" content="(\d{4}-\d{2}-\d{2})', roh) or [""])[0]
     idx = karten_index()
@@ -816,7 +816,7 @@ def wiki_regierung(roh):
             continue
         for z in zeilen[1:]:
             zellen = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", z, re.S)
-            # Vier Zellen: Name, Parteiensystem, Regierung, Wahl. Fuenf: Kopfzeile eines Mutterlandes, dessen Daten in der Hauptliste stehen.
+            # Four cells: name, party system, government, election. Five: header row of a mother country whose data is in the main list.
             if len(zellen) != 4:
                 continue
             namen = re.findall(r"<a [^>]*>([^<]+)</a>", zellen[0])
@@ -833,7 +833,7 @@ def wiki_regierung(roh):
 
 
 def wiki_system(roh):
-    """Spalte "Parteiensystem" der Liste: ISO alpha-3 -> "ein" bei One-party (Einparteiensystem), sonst "andere"."""
+    """Column "Parteiensystem" of the list: ISO alpha-3 -> "ein" for One-party (one-party system), otherwise "andere"."""
     roh = re.sub(r"data-mw(?:-i18n)?='[^']*'", "", roh)
     idx = karten_index()
     aus = {}
@@ -853,7 +853,7 @@ def wiki_system(roh):
 
 
 def politik_treffer(partei, namen, a3=None):
-    """Namen der Sitzverteilung in politik.json, die zu einer Partei der Wikipedia-Liste gehoeren (Abkuerzungen oder Name)."""
+    """Names of the seat distribution in politik.json that belong to a party of the Wikipedia list (abbreviations or name)."""
     ab = abkuerzungen(partei)
     kern = kern_name(partei)
     treffer = [n for n in LINK.get((a3, norm(partei)), []) if n in namen]
@@ -870,7 +870,7 @@ def politik_treffer(partei, namen, a3=None):
     return treffer
 
 
-# ------------------------------------------------------------ Hauptablauf
+# ------------------------------------------------------------ Main flow
 
 def bauen_alles(roh, cache, nur=None):
     if nur == "luecken":
@@ -933,7 +933,7 @@ def selbsttest():
     assert passende_gps("PHL", "Lakas-CMD party (103), National Unity Party (NUP) (32)", gz.get("PHL", [])) is None
     assert position_gps(gz["USA"][0]) == {"y": 2019, "q": "gps", "ec": 8.2, "sv": 7.2}
     assert position_gps({"V4_Scale": "", "V11": "NA"}) is None
-    # Boersenlisten: Zeilenverbund, Zahlen, Zeitzone, Weltbank, regionale Mitglieder
+    # Exchange lists: row spans, numbers, time zone, World Bank, regional members
     html_text = ("<table><tr><th>Economy</th><th>Exchange</th><th>Listings</th></tr>"
                  "<tr><td rowspan=2>Kenya</td><td>Nairobi Securities Exchange *</td><td>1,162<sup>[1]</sup></td></tr>"
                  "<tr><td>Kenya Commodity Exchange</td><td></td></tr>"
@@ -960,7 +960,7 @@ def selbsttest():
     assert boersenliste.zeitzone_land("KEN", {"Government": {"Capital": {"time difference": {"text": "UTC+3 (8 hours ahead)"}}}}) == "UTC+3"
     assert "IND" in boersenliste.WB_DOPPELT_GEZAEHLT
     assert sorted(boersenliste.bvmac_mitglieder("<p>La BVMAC dessert les marchés du Cameroun, de la République centrafricaine, du Tchad.</p>")) == ["CAF", "CMR", "TCD"]
-    # Luecken: Zugang nach Chinn-Ito, EU-Regeln, Zeitzone aus IANA, Betreiber aus ISO 10383, Beleg-Pruefung
+    # Gaps: access after Chinn-Ito, EU rules, time zone from IANA, operator from ISO 10383, evidence check
     assert boersenluecken.zugang_aus_index(1.0, 2023)[0] == "o" and boersenluecken.zugang_aus_index(0.42, 2023)[0] == "b"
     assert boersenluecken.zugang_aus_index(0.16, 2023)[0] == "k" and "0,16" in boersenluecken.zugang_aus_index(0.16, 2023)[1]["de"]
     assert boersenluecken.eu_regeln("PRT")[1] == 2 and boersenluecken.eu_regeln("USA") is None

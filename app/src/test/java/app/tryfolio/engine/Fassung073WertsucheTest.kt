@@ -8,103 +8,103 @@ import app.tryfolio.engine.Wertsuche.Herkunft
 import org.junit.Assert.*
 import org.junit.Test
 
-// Wertpapiersuche (0.73): ISIN und WKN erkennen, Pruefziffer, Rangfolge der Vorschlaege, Plaetze, veraltete Antworten
+// Security search (0.73): recognize ISIN and WKN, check digit, ranking of the suggestions, venues, outdated responses
 class Fassung073WertsucheTest {
 
-    // Auszuege echter Antworten der Yahoo-Suche (q=IE00BK5BQT80 und q=SAP SE) und von OpenFIGI (ID_ISIN DE0007164600)
+    // Excerpts of real responses of the Yahoo search (q=IE00BK5BQT80 and q=SAP SE) and of OpenFIGI (ID_ISIN DE0007164600)
     private val yahooIsin = """{"quotes": [{"exchange": "LSE", "shortname": "VANGUARD FUNDS PLC VANGUARD FTS", "quoteType": "ETF", "symbol": "VWRA.L", "exchDisp": "London", "longname": "Vanguard FTSE All-World UCITS ETF USD Accumulation"}, {"exchange": "STU", "shortname": "Vanguard FTSE All-World UCITS E", "quoteType": "MUTUALFUND", "symbol": "IE00BK5BQT80.SG", "exchDisp": "Stuttgart"}]}"""
     private val yahooSap = """{"quotes": [{"shortname": "SAP  SE", "quoteType": "EQUITY", "symbol": "SAP", "exchDisp": "NYSE", "longname": "SAP SE"}, {"shortname": "SAP SE                        I", "quoteType": "EQUITY", "symbol": "SAP.DE", "exchDisp": "XETRA", "longname": "SAP SE"}, {"shortname": "SAP SE                        I", "quoteType": "EQUITY", "symbol": "SAP.F", "exchDisp": "Frankfurt", "longname": "SAP SE"}, {"shortname": "SAP SE", "quoteType": "EQUITY", "symbol": "SAPGF", "exchDisp": "OTC Markets", "longname": "SAP SE"}, {"shortname": "SAP SE", "quoteType": "OPTION", "symbol": "SAP261204C00195000", "exchDisp": "OPR"}, {"shortname": "SAP SE", "quoteType": "ETF", "symbol": "SAPH", "exchDisp": "NYSEArca", "longname": "SAP SE ADRhedged"}]}"""
     private val figiSap = """[{"data":[{"figi":"BBG000BDTGP4","name":"SAP SE","ticker":"SAP","exchCode":"SW","compositeFIGI":"BBG000BDTGP4","securityType":"Common Stock","marketSector":"Equity"},{"figi":"BBG000BG7DY8","name":"SAP SE","ticker":"SAP","exchCode":"GR","compositeFIGI":"BBG000BG7DY8","securityType":"Common Stock","marketSector":"Equity"},{"figi":"BBG000BG7FG3","name":"SAP SE","ticker":"SAP","exchCode":"GF","securityType":"Common Stock","marketSector":"Equity"},{"figi":"BBG000X","name":"SAP SE","ticker":"SAPGF","exchCode":"US","securityType":"Common Stock","marketSector":"Equity"},{"figi":"BBG000Y","name":"SAP SE","ticker":"SAPNOK","exchCode":"EO","securityType":"Common Stock","marketSector":"Equity"}]}]"""
 
-    // ------------------------------------------------------------ Erkennung
+    // ------------------------------------------------------------ Detection
 
     @Test
-    fun pruefzifferEchterIsin() {
+    fun checkDigitOfRealIsins() {
         listOf(
             "DE0007164600", "US0378331005", "US67066G1040", "GB0002634946", "CH0012005267", "JP3633400001",
             "US86800U3023", "IE00B4L5Y983", "KYG875721634", "DE000A0S9GB0", "DE000BASF111",
-        ).forEach { assertTrue(it, Wertsuche.pruefzifferOk(it)) }
+        ).forEach { assertTrue(it, Wertsuche.isCheckDigitValid(it)) }
         listOf("DE0007164601", "US0378331006", "DE000A0S9GB1", "DE000716460", "DE00071646000", "1E0007164600", "DE000716460A")
-            .forEach { assertFalse(it, Wertsuche.pruefzifferOk(it)) }
+            .forEach { assertFalse(it, Wertsuche.isCheckDigitValid(it)) }
     }
 
     @Test
-    fun vollstaendigeIsinMitLeerzeichenKleinbuchstabenUndUmbruch() {
+    fun completeIsinWithSpacesLowercaseAndLineBreak() {
         for (roh in listOf("DE0007164600", "de0007164600", " DE0007164600 ", "DE0007164600\n", "DE00 0716 4600", "DE 0007164600\r\n", "de-0007164600")) {
-            val e = Wertsuche.auswerten(roh)
+            val e = Wertsuche.evaluate(roh)
             assertEquals(roh, Art.ISIN, e.art)
             assertEquals("DE0007164600", e.kennung)
         }
-        assertEquals("DE 0007164600", Wertsuche.auswerten("DE   0007164600\n").begriff)
+        assertEquals("DE 0007164600", Wertsuche.evaluate("DE   0007164600\n").begriff)
     }
 
     @Test
-    fun falschePruefzifferTeilEingabeUndWkn() {
-        assertEquals(Art.ISIN_PRUEFZIFFER, Wertsuche.auswerten("DE0007164601").art)
-        assertEquals(Art.ISIN_PRUEFZIFFER, Wertsuche.auswerten("US86800U1044").art)
-        assertEquals(Art.ISIN_TEIL, Wertsuche.auswerten("DE000716").art)
-        assertEquals(Art.ISIN_TEIL, Wertsuche.auswerten("de0007164").art)
-        assertEquals(Art.ISIN_TEIL, Wertsuche.auswerten("US86800U10").art)
-        assertEquals(Art.WKN, Wertsuche.auswerten("716460").art)
-        assertEquals(Art.WKN, Wertsuche.auswerten("a1ewww").art)
-        assertEquals("A1EWWW", Wertsuche.auswerten("a1ewww").kennung)
+    fun wrongCheckDigitPartialInputAndWkn() {
+        assertEquals(Art.ISIN_PRUEFZIFFER, Wertsuche.evaluate("DE0007164601").art)
+        assertEquals(Art.ISIN_PRUEFZIFFER, Wertsuche.evaluate("US86800U1044").art)
+        assertEquals(Art.ISIN_TEIL, Wertsuche.evaluate("DE000716").art)
+        assertEquals(Art.ISIN_TEIL, Wertsuche.evaluate("de0007164").art)
+        assertEquals(Art.ISIN_TEIL, Wertsuche.evaluate("US86800U10").art)
+        assertEquals(Art.WKN, Wertsuche.evaluate("716460").art)
+        assertEquals(Art.WKN, Wertsuche.evaluate("a1ewww").art)
+        assertEquals("A1EWWW", Wertsuche.evaluate("a1ewww").kennung)
     }
 
     @Test
-    fun namenUndKuerzelSindKeineKennung() {
+    fun namesAndTickersAreNoIdentifier() {
         listOf("sm", "SMCI", "SAP.DE", "Apple", "Deutsche Telekom", "Münchener Rück", "BTC-EUR", "Microsoft", "iShares Core", "Ab 12", "", "  ", "VOW3.DE", "Berkshire Hathaway")
-            .forEach { assertEquals(it, Art.TEXT, Wertsuche.auswerten(it).art) }
+            .forEach { assertEquals(it, Art.TEXT, Wertsuche.evaluate(it).art) }
     }
 
-    // ------------------------------------------------------------ Falten und Stufen
+    // ------------------------------------------------------------ Folding and levels
 
     @Test
-    fun umlauteUndEszettGegenAeOeUeSs() {
-        assertEquals("muenchener rueck", Wertsuche.faltenAe("Münchener Rück"))
-        assertEquals("strasse", Wertsuche.faltenAe("Straße"))
-        assertEquals("munchener ruck", Wertsuche.faltenOhne("Münchener Rück"))
+    fun umlautsAndSharpSAgainstDigraphs() {
+        assertEquals("muenchener rueck", Wertsuche.foldUmlautsExpanded("Münchener Rück"))
+        assertEquals("strasse", Wertsuche.foldUmlautsExpanded("Straße"))
+        assertEquals("munchener ruck", Wertsuche.foldUmlautsBare("Münchener Rück"))
         for (frage in listOf("Münchener", "Muenchener", "munchener", "MÜNCHENER RÜCK", "Muenchener Rueck")) {
-            assertNotNull(frage, Wertsuche.stufe(frage, "MUV2.DE", "Münchener Rück"))
+            assertNotNull(frage, Wertsuche.levelOf(frage, "MUV2.DE", "Münchener Rück"))
         }
         for (frage in listOf("Münchener", "Muenchener", "MÜNCHENER RÜCK", "Muenchener Rueck")) {
-            assertNotNull(frage, Wertsuche.stufe(frage, "MUV2.DE", "MUENCHENER RUECKVERS.-GES. AG N"))
+            assertNotNull(frage, Wertsuche.levelOf(frage, "MUV2.DE", "MUENCHENER RUECKVERS.-GES. AG N"))
         }
-        assertNotNull(Wertsuche.stufe("Boerse", "DB1.DE", "Deutsche Börse"))
-        assertNotNull(Wertsuche.stufe("Börse", "DB1.DE", "Deutsche Boerse AG"))
-        assertNotNull(Wertsuche.stufe("Strasse", "X", "Große Straße"))
+        assertNotNull(Wertsuche.levelOf("Boerse", "DB1.DE", "Deutsche Börse"))
+        assertNotNull(Wertsuche.levelOf("Börse", "DB1.DE", "Deutsche Boerse AG"))
+        assertNotNull(Wertsuche.levelOf("Strasse", "X", "Große Straße"))
     }
 
     @Test
-    fun netzbegriffFaltetUmlauteUndKuerzelVariante() {
-        assertEquals("deutsche boerse", Wertsuche.netzBegriff("Deutsche Börse"))
-        assertEquals("muenchener rueck", Wertsuche.netzBegriff("  Münchener Rück "))
-        assertEquals("sap.de", Wertsuche.netzBegriff("sap.de"))
-        assertEquals("super micro", Wertsuche.netzBegriff("super micro"))
-        assertEquals("bitcoin", Wertsuche.netzBegriff("Bitcoin"))
-        assertEquals("SAP.DE", Wertsuche.kuerzelVariante("sap de"))
-        assertEquals("SAP.DE", Wertsuche.kuerzelVariante("SAP DE "))
-        assertEquals("SAP.F", Wertsuche.kuerzelVariante("sap f"))
-        assertNull(Wertsuche.kuerzelVariante("sap.de"))
-        assertNull(Wertsuche.kuerzelVariante("super micro"))
-        assertNull(Wertsuche.kuerzelVariante("sap"))
+    fun webQueryFoldsUmlautsAndTickerVariant() {
+        assertEquals("deutsche boerse", Wertsuche.networkTerm("Deutsche Börse"))
+        assertEquals("muenchener rueck", Wertsuche.networkTerm("  Münchener Rück "))
+        assertEquals("sap.de", Wertsuche.networkTerm("sap.de"))
+        assertEquals("super micro", Wertsuche.networkTerm("super micro"))
+        assertEquals("bitcoin", Wertsuche.networkTerm("Bitcoin"))
+        assertEquals("SAP.DE", Wertsuche.tickerVariant("sap de"))
+        assertEquals("SAP.DE", Wertsuche.tickerVariant("SAP DE "))
+        assertEquals("SAP.F", Wertsuche.tickerVariant("sap f"))
+        assertNull(Wertsuche.tickerVariant("sap.de"))
+        assertNull(Wertsuche.tickerVariant("super micro"))
+        assertNull(Wertsuche.tickerVariant("sap"))
     }
 
     @Test
-    fun stufenPraefixWortanfangEnthalten() {
-        assertEquals(0, Wertsuche.stufe("sm", "SMCI", "Super Micro Computer"))
-        assertEquals(0, Wertsuche.stufe("sup", "SMCI", "Super Micro Computer"))
-        assertEquals(1, Wertsuche.stufe("micro", "SMCI", "Super Micro Computer"))
-        assertEquals(2, Wertsuche.stufe("icro", "SMCI", "Super Micro Computer"))
-        assertNull(Wertsuche.stufe("icro", "SMCI", "Super Micro Computer", mitEnthalten = false))
-        assertNull(Wertsuche.stufe("xyz", "SMCI", "Super Micro Computer"))
-        assertEquals(0, Wertsuche.stufe("sap.de", "SAP.DE", "SAP"))
-        assertEquals(0, Wertsuche.stufe("sap de", "SAP.DE", "SAP"))
-        assertEquals(0, Wertsuche.stufe("super mi", "SMCI", "Super Micro Computer"))
-        // Ein Zeichen enthaelt keine Zufallstreffer mitten im Wort
-        assertNull(Wertsuche.stufe("m", "SAP.DE", "SAP"))
+    fun tiersPrefixWordStartContains() {
+        assertEquals(0, Wertsuche.levelOf("sm", "SMCI", "Super Micro Computer"))
+        assertEquals(0, Wertsuche.levelOf("sup", "SMCI", "Super Micro Computer"))
+        assertEquals(1, Wertsuche.levelOf("micro", "SMCI", "Super Micro Computer"))
+        assertEquals(2, Wertsuche.levelOf("icro", "SMCI", "Super Micro Computer"))
+        assertNull(Wertsuche.levelOf("icro", "SMCI", "Super Micro Computer", mitEnthalten = false))
+        assertNull(Wertsuche.levelOf("xyz", "SMCI", "Super Micro Computer"))
+        assertEquals(0, Wertsuche.levelOf("sap.de", "SAP.DE", "SAP"))
+        assertEquals(0, Wertsuche.levelOf("sap de", "SAP.DE", "SAP"))
+        assertEquals(0, Wertsuche.levelOf("super mi", "SMCI", "Super Micro Computer"))
+        // A character contains no chance hits in the middle of a word
+        assertNull(Wertsuche.levelOf("m", "SAP.DE", "SAP"))
     }
 
-    // ------------------------------------------------------------ Rangfolge
+    // ------------------------------------------------------------ Ranking
 
     private val katalogListe = listOf(
         Instrument("SMR", "NuScale Power", AssetType.STOCK, "USD"),
@@ -117,7 +117,7 @@ class Fassung073WertsucheTest {
     )
 
     @Test
-    fun verlaufErscheintSchonBeimErstenZeichenVorDemKatalog() {
+    fun historyAppearsFromFirstCharacterBeforeCatalog() {
         val verlauf = listOf(
             Suchverlauf.Eintrag("SMCI", "Super Micro Computer", 3, 1000),
             Suchverlauf.Eintrag("AAPL", "Apple", 1, 2000),
@@ -132,7 +132,7 @@ class Fassung073WertsucheTest {
     }
 
     @Test
-    fun eigeneNachStufeDannHerkunftUndAktualitaet() {
+    fun ownByTierThenOriginAndRecency() {
         val verlauf = listOf(
             Suchverlauf.Eintrag("SMR", "NuScale Power", 1, 100),
             Suchverlauf.Eintrag("SMCI", "Super Micro Computer", 1, 300),
@@ -143,13 +143,13 @@ class Fassung073WertsucheTest {
         val depot = listOf("SMTC" to "Semtech")
         val watch = listOf("SMH" to "VanEck Semiconductor ETF", "ZZZ" to "Super Micro Daneben")
         val e = Wertsuche.eigene("sm", verlauf, depot, watch)
-        // Praefix vor Wortanfang; im Praefix Verlauf (juengster zuerst), Depot, Watchlist
+        // Prefix before word start; within prefix history (latest first), portfolio, watchlist
         assertEquals(listOf("SMCI", "SM", "SMR", "SMTC", "SMH", "XYZ"), e.map { it.symbol })
         assertEquals(listOf(0, 0, 0, 0, 0, 1), e.map { it.stufe })
     }
 
     @Test
-    fun eigeneWerteOhneDoppelteUndBegrenzt() {
+    fun ownAssetsWithoutDuplicatesAndLimited() {
         val verlauf = listOf(Suchverlauf.Eintrag("SMCI", "Super Micro Computer", 1, 5))
         val e = Wertsuche.eigene("smci", verlauf, listOf("SMCI" to "Super Micro Computer"), listOf("SMCI" to "Super Micro Computer"))
         assertEquals(1, e.size)
@@ -161,45 +161,45 @@ class Fassung073WertsucheTest {
     }
 
     @Test
-    fun katalogPraefixVorWortanfangVorEnthalten() {
-        val e = Wertsuche.auswerten("sm")
-        val k = Wertsuche.katalog(e, katalogListe).map { it.symbol }
-        // Praefix von Kuerzel oder Name (SMR, SMCI, S92.DE ueber „SMA Solar“, SN.L ueber „Smith“), dann Wortanfang (MSMX)
+    fun catalogPrefixBeforeWordStartBeforeContains() {
+        val e = Wertsuche.evaluate("sm")
+        val k = Wertsuche.searchCatalog(e, katalogListe).map { it.symbol }
+        // Prefix of ticker or name (SMR, SMCI, S92.DE via „SMA Solar“, SN.L via „Smith“), then word start (MSMX)
         assertEquals(setOf("SMR", "SMCI", "S92.DE", "SN.L"), k.take(4).toSet())
         assertEquals("MSMX", k[4])
         assertEquals(5, k.size)
-        // Kuerzel-Praefix vor Namens-Praefix
+        // Ticker prefix before name prefix
         assertTrue(k.indexOf("SMCI") < k.indexOf("S92.DE"))
         assertTrue(k.indexOf("SMR") < k.indexOf("SN.L"))
     }
 
     @Test
-    fun katalogGenauesKuerzelStehtVorangeStellt() {
+    fun catalogExactTickerIsPlacedFirst() {
         val liste = listOf(Instrument("SAPX", "Alpha", AssetType.STOCK), Instrument("SAP.DE", "SAP", AssetType.STOCK), Instrument("SAP", "SAP ADR", AssetType.STOCK))
-        assertEquals("SAP", Wertsuche.katalog(Wertsuche.auswerten("sap"), liste).first().symbol)
-        assertEquals("SAP.DE", Wertsuche.katalog(Wertsuche.auswerten("SAP.DE"), liste).first().symbol)
-        assertEquals("SAP.DE", Wertsuche.katalog(Wertsuche.auswerten("sap de"), liste).first().symbol)
+        assertEquals("SAP", Wertsuche.searchCatalog(Wertsuche.evaluate("sap"), liste).first().symbol)
+        assertEquals("SAP.DE", Wertsuche.searchCatalog(Wertsuche.evaluate("SAP.DE"), liste).first().symbol)
+        assertEquals("SAP.DE", Wertsuche.searchCatalog(Wertsuche.evaluate("sap de"), liste).first().symbol)
     }
 
     @Test
-    fun katalogFindetIsinGanzUndTeilweise() {
+    fun catalogFindsIsinFullAndPartial() {
         for (roh in listOf("DE0007164600", "de00 0716 4600", "DE000716", "DE0007164")) {
-            val k = Wertsuche.katalog(Wertsuche.auswerten(roh), katalogListe)
+            val k = Wertsuche.searchCatalog(Wertsuche.evaluate(roh), katalogListe)
             assertEquals(roh, listOf("SAP.DE"), k.map { it.symbol })
         }
-        assertEquals(listOf("EUNL.DE"), Wertsuche.katalog(Wertsuche.auswerten("IE00B4L5Y983"), katalogListe).map { it.symbol })
-        assertTrue(Wertsuche.katalog(Wertsuche.auswerten("US0378331005"), katalogListe).isEmpty())
+        assertEquals(listOf("EUNL.DE"), Wertsuche.searchCatalog(Wertsuche.evaluate("IE00B4L5Y983"), katalogListe).map { it.symbol })
+        assertTrue(Wertsuche.searchCatalog(Wertsuche.evaluate("US0378331005"), katalogListe).isEmpty())
     }
 
     @Test
-    fun gesamtreihenfolgeVerlaufVorKatalogVorNetz() {
+    fun overallOrderHistoryBeforeCatalogBeforeWeb() {
         val verlauf = listOf(Suchverlauf.Eintrag("SMCI", "Super Micro Computer", 1, 5))
         val eigene = Wertsuche.eigene("sm", verlauf, emptyList(), emptyList())
-        val katalog = Wertsuche.katalog(Wertsuche.auswerten("sm"), katalogListe)
+        val katalog = Wertsuche.searchCatalog(Wertsuche.evaluate("sm"), katalogListe)
             .map { Wertsuche.Vorschlag(it.symbol, it.name, Herkunft.KATALOG, 0) }
-        val netz = MarketApi.suchtreffer(yahooSap).map { Wertsuche.Vorschlag(it.symbol, it.name, Herkunft.NETZ, 0) } +
+        val netz = MarketApi.parseSearchResults(yahooSap).map { Wertsuche.Vorschlag(it.symbol, it.name, Herkunft.NETZ, 0) } +
             Wertsuche.Vorschlag("SMR", "NuScale Power", Herkunft.NETZ, 0)
-        val alle = Wertsuche.mischen(eigene, katalog, netz)
+        val alle = Wertsuche.blendColors(eigene, katalog, netz)
         assertEquals("SMCI", alle[0].symbol)
         assertEquals(Herkunft.VERLAUF, alle[0].herkunft)
         assertEquals(1, alle.count { it.symbol == "SMCI" })
@@ -210,102 +210,102 @@ class Fassung073WertsucheTest {
         assertTrue(alle.take(ersteNetz).all { it.herkunft != Herkunft.NETZ })
     }
 
-    // ------------------------------------------------------------ Plaetze
+    // ------------------------------------------------------------ Venues
 
     @Test
-    fun yahooAntwortenWerdenGelesen() {
-        val sap = MarketApi.suchtreffer(yahooSap)
-        // Option fällt heraus
+    fun yahooResponsesAreParsed() {
+        val sap = MarketApi.parseSearchResults(yahooSap)
+        // Option is dropped
         assertEquals(listOf("SAP", "SAP.DE", "SAP.F", "SAPGF", "SAPH"), sap.map { it.symbol })
         assertEquals("SAP SE", sap[1].name)
         assertEquals("XETRA", sap[1].exchange)
-        val isin = MarketApi.suchtreffer(yahooIsin)
+        val isin = MarketApi.parseSearchResults(yahooIsin)
         assertEquals(listOf("VWRA.L", "IE00BK5BQT80.SG"), isin.map { it.symbol })
-        assertTrue(MarketApi.suchtreffer("kein json").isEmpty())
-        assertTrue(MarketApi.suchtreffer("""{"finance":{"error":"x"}}""").isEmpty())
+        assertTrue(MarketApi.parseSearchResults("kein json").isEmpty())
+        assertTrue(MarketApi.parseSearchResults("""{"finance":{"error":"x"}}""").isEmpty())
     }
 
     @Test
-    fun plaetzeHeimatboerseDannHauptboerseDannUsDannRest() {
-        val treffer = MarketApi.suchtreffer(yahooSap)
-        // Deutsche Nutzer: Xetra vorn, dann Hauptboerse des Landes (hier ebenfalls .DE), dann US, Rest in Quellenfolge
-        assertEquals(listOf("SAP.DE", "SAP", "SAPGF", "SAPH", "SAP.F"), Wertsuche.plaetzeOrdnen(treffer, "DE0007164600", "").map { it.symbol })
-        // Nutzer in der Schweiz: SIX gibt es hier nicht; Hauptboerse des ISIN-Landes (Xetra) bleibt vorn
-        assertEquals("SAP.DE", Wertsuche.plaetzeOrdnen(treffer, "DE0007164600", "CH").first().symbol)
-        // US-Nutzer mit deutscher ISIN: US-Notierung vor Xetra, wenn die Heimat gilt
-        assertEquals("SAP", Wertsuche.plaetzeOrdnen(treffer, "DE0007164600", "US").first().symbol)
-        // Fonds mit der ISIN als Kuerzel ganz hinten
-        val fonds = MarketApi.suchtreffer(yahooIsin).reversed()
-        assertEquals(listOf("VWRA.L", "IE00BK5BQT80.SG"), Wertsuche.plaetzeOrdnen(fonds, "IE00BK5BQT80", "").map { it.symbol })
+    fun venuesHomeThenMainThenUsThenRest() {
+        val treffer = MarketApi.parseSearchResults(yahooSap)
+        // German users: Xetra first, then the country's main exchange (here also .DE), then US, rest in source order
+        assertEquals(listOf("SAP.DE", "SAP", "SAPGF", "SAPH", "SAP.F"), Wertsuche.orderListings(treffer, "DE0007164600", "").map { it.symbol })
+        // Users in Switzerland: SIX is not available here; the main exchange of the ISIN country (Xetra) stays first
+        assertEquals("SAP.DE", Wertsuche.orderListings(treffer, "DE0007164600", "CH").first().symbol)
+        // US user with German ISIN: US listing before Xetra if home applies
+        assertEquals("SAP", Wertsuche.orderListings(treffer, "DE0007164600", "US").first().symbol)
+        // Funds with the ISIN as ticker all the way at the back
+        val fonds = MarketApi.parseSearchResults(yahooIsin).reversed()
+        assertEquals(listOf("VWRA.L", "IE00BK5BQT80.SG"), Wertsuche.orderListings(fonds, "IE00BK5BQT80", "").map { it.symbol })
     }
 
     @Test
-    fun zusatzUndHeimat() {
-        assertEquals(".DE", Wertsuche.zusatz("SAP.DE"))
-        assertEquals(".L", Wertsuche.zusatz("BT-A.L"))
-        assertEquals("", Wertsuche.zusatz("AAPL"))
-        assertEquals("", Wertsuche.zusatz("BRK-B"))
-        assertEquals("?", Wertsuche.zusatz("^GDAXI"))
-        assertEquals(".DE", Wertsuche.heimatZusatz(""))
-        assertEquals(".SW", Wertsuche.heimatZusatz("ch"))
-        assertEquals("", Wertsuche.heimatZusatz("US"))
-        assertNull(Wertsuche.heimatZusatz("ZZ"))
+    fun suffixAndHome() {
+        assertEquals(".DE", Wertsuche.extrasOf("SAP.DE"))
+        assertEquals(".L", Wertsuche.extrasOf("BT-A.L"))
+        assertEquals("", Wertsuche.extrasOf("AAPL"))
+        assertEquals("", Wertsuche.extrasOf("BRK-B"))
+        assertEquals("?", Wertsuche.extrasOf("^GDAXI"))
+        assertEquals(".DE", Wertsuche.homeSuffix(""))
+        assertEquals(".SW", Wertsuche.homeSuffix("ch"))
+        assertEquals("", Wertsuche.homeSuffix("US"))
+        assertNull(Wertsuche.homeSuffix("ZZ"))
     }
 
     // ------------------------------------------------------------ OpenFIGI
 
     @Test
-    fun figiAntwortUndKandidaten() {
-        val e = WertsucheFigi.lesen(figiSap)
+    fun figiResponseAndCandidates() {
+        val e = WertsucheFigi.readFrom(figiSap)
         assertEquals(5, e.size)
         assertEquals("SAP", e[1].ticker)
         assertEquals("GR", e[1].boerse)
-        // Heimat des Nutzers (Deutschland) zuerst, dann US, dann Schweiz und Frankfurt; EO (Fremdwaehrung) fehlt
-        assertEquals(listOf("SAP.DE", "SAPGF", "SAP.SW", "SAP.F"), WertsucheFigi.kandidaten(e, "DE0007164600", ""))
-        assertEquals("SAPGF", WertsucheFigi.kandidaten(e, "DE0007164600", "US").first())
-        assertEquals(2, WertsucheFigi.kandidaten(e, "DE0007164600", "", max = 2).size)
+        // Home of the user (Germany) first, then US, then Switzerland and Frankfurt; EO (foreign currency) is missing
+        assertEquals(listOf("SAP.DE", "SAPGF", "SAP.SW", "SAP.F"), WertsucheFigi.candidatesFor(e, "DE0007164600", ""))
+        assertEquals("SAPGF", WertsucheFigi.candidatesFor(e, "DE0007164600", "US").first())
+        assertEquals(2, WertsucheFigi.candidatesFor(e, "DE0007164600", "", max = 2).size)
     }
 
     @Test
-    fun figiOhneTrefferWarnungFehlerUndMuell() {
-        assertTrue(WertsucheFigi.lesen("""[{"warning":"No identifier found."}]""").isEmpty())
-        assertTrue(WertsucheFigi.lesen("""{"error":"Too many requests"}""").isEmpty())
-        assertTrue(WertsucheFigi.lesen("").isEmpty())
-        assertTrue(WertsucheFigi.lesen("""[{"data":[{"name":"X","ticker":"A"}]}]""").isEmpty())
+    fun figiWithoutHitsWarningErrorAndGarbage() {
+        assertTrue(WertsucheFigi.readFrom("""[{"warning":"No identifier found."}]""").isEmpty())
+        assertTrue(WertsucheFigi.readFrom("""{"error":"Too many requests"}""").isEmpty())
+        assertTrue(WertsucheFigi.readFrom("").isEmpty())
+        assertTrue(WertsucheFigi.readFrom("""[{"data":[{"name":"X","ticker":"A"}]}]""").isEmpty())
     }
 
     @Test
-    fun figiKuerzelFuerHongkongKanadaUndKlassenaktien() {
-        assertEquals("0700.HK", WertsucheFigi.yahooKuerzel(WertsucheFigi.Eintrag("700", "HK", "Tencent", "Common Stock")))
-        assertEquals("BRK-B", WertsucheFigi.yahooKuerzel(WertsucheFigi.Eintrag("BRK/B", "US", "Berkshire", "Common Stock")))
-        assertEquals("BT-A.L", WertsucheFigi.yahooKuerzel(WertsucheFigi.Eintrag("BT/A", "LN", "BT", "Common Stock")))
-        assertEquals("7203.T", WertsucheFigi.yahooKuerzel(WertsucheFigi.Eintrag("7203", "JT", "Toyota", "Common Stock")))
-        assertNull(WertsucheFigi.yahooKuerzel(WertsucheFigi.Eintrag("SAPNOK", "EO", "SAP", "Common Stock")))
+    fun figiTickerForHongKongCanadaAndClassShares() {
+        assertEquals("0700.HK", WertsucheFigi.yahooTicker(WertsucheFigi.Eintrag("700", "HK", "Tencent", "Common Stock")))
+        assertEquals("BRK-B", WertsucheFigi.yahooTicker(WertsucheFigi.Eintrag("BRK/B", "US", "Berkshire", "Common Stock")))
+        assertEquals("BT-A.L", WertsucheFigi.yahooTicker(WertsucheFigi.Eintrag("BT/A", "LN", "BT", "Common Stock")))
+        assertEquals("7203.T", WertsucheFigi.yahooTicker(WertsucheFigi.Eintrag("7203", "JT", "Toyota", "Common Stock")))
+        assertNull(WertsucheFigi.yahooTicker(WertsucheFigi.Eintrag("SAPNOK", "EO", "SAP", "Common Stock")))
     }
 
     @Test
-    fun figiAnfrageEnthaeltNurDieKennung() {
-        assertEquals("""[{"idType":"ID_ISIN","idValue":"DE0007164600"}]""", WertsucheFigi.anfrage(false, "DE0007164600"))
-        assertEquals("""[{"idType":"ID_WERTPAPIER","idValue":"716460"}]""", WertsucheFigi.anfrage(true, "716460"))
-        assertEquals("""[{"idType":"ID_ISIN","idValue":"DE0007164600"}]""", WertsucheFigi.anfrage(false, "DE00\"}] 07164600"))
+    fun figiRequestContainsOnlyIdentifier() {
+        assertEquals("""[{"idType":"ID_ISIN","idValue":"DE0007164600"}]""", WertsucheFigi.buildRequest(false, "DE0007164600"))
+        assertEquals("""[{"idType":"ID_WERTPAPIER","idValue":"716460"}]""", WertsucheFigi.buildRequest(true, "716460"))
+        assertEquals("""[{"idType":"ID_ISIN","idValue":"DE0007164600"}]""", WertsucheFigi.buildRequest(false, "DE00\"}] 07164600"))
     }
 
-    // ------------------------------------------------------------ Entprellung
+    // ------------------------------------------------------------ Debouncing
 
     @Test
-    fun verspaeteteAntwortUeberschreibtNeuereNicht() {
+    fun lateResponseDoesNotOverwriteNewerOne() {
         val folge = Wertsuche.Abruffolge()
         var anzeige = ""
-        val a = folge.neu()
-        val b = folge.neu()
-        // Die Antwort auf „s“ (a) trifft nach der auf „sm“ (b) ein
-        if (folge.aktuell(b)) anzeige = "sm"
-        if (folge.aktuell(a)) anzeige = "s"
+        val a = folge.createNew()
+        val b = folge.createNew()
+        // The response to „s“ (a) arrives after the one to „sm“ (b)
+        if (folge.currentOne(b)) anzeige = "sm"
+        if (folge.currentOne(a)) anzeige = "s"
         assertEquals("sm", anzeige)
-        assertFalse(folge.aktuell(a))
-        assertTrue(folge.aktuell(b))
-        val c = folge.neu()
-        assertFalse(folge.aktuell(b))
-        assertTrue(folge.aktuell(c))
+        assertFalse(folge.currentOne(a))
+        assertTrue(folge.currentOne(b))
+        val c = folge.createNew()
+        assertFalse(folge.currentOne(b))
+        assertTrue(folge.currentOne(c))
     }
 }

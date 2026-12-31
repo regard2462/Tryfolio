@@ -1,21 +1,21 @@
 package app.tryfolio.engine
 
-// [Globus Depot 0.70] Laenderstreuung des Depots: Anteile mit und ohne ETFs und eine kleine Bilanz (Zahl der Laender,
-// Regionen, Industrie gegen Schwellenlaender, Heimat, Vergleich mit dem Weltindex, Konzentration).
+// [Globus Depot 0.70] Country diversification of the portfolio: shares with and without ETFs and a small summary (number of countries,
+// regions, industrialized against emerging countries, home, comparison with the world index, concentration).
 object DepotStreuung {
     enum class Region { NORDAMERIKA, EUROPA, ASIEN_PAZIFIK, LATEINAMERIKA, NAHOST_AFRIKA, UEBRIGE }
 
     enum class Konzentration { GERING, MAESSIG, HOCH, SEHR_HOCH }
 
-    private fun satz(s: String) = s.split(' ').toSet()
+    private fun sentenceOrRate(s: String) = s.split(' ').toSet()
 
-    private val NORDAMERIKA = satz("US CA BM GL PM")
-    private val LATEINAMERIKA = satz("MX BR AR CL CO PE UY PY BO EC VE CR PA GT HN SV NI DO CU JM TT BS BB BZ HT GY SR KY VG AW CW AI AG DM GD KN LC VC TC PR VI SX MS GP MQ")
-    private val ASIEN_PAZIFIK = satz("CN HK MO TW JP KR KP IN PK BD LK NP BT MV AF MM TH VN LA KH MY SG ID PH BN TL MN KZ UZ KG TJ TM AU NZ FJ PG WS TO VU SB NC PF")
-    private val NAHOST_AFRIKA = satz(
+    private val NORDAMERIKA = sentenceOrRate("US CA BM GL PM")
+    private val LATEINAMERIKA = sentenceOrRate("MX BR AR CL CO PE UY PY BO EC VE CR PA GT HN SV NI DO CU JM TT BS BB BZ HT GY SR KY VG AW CW AI AG DM GD KN LC VC TC PR VI SX MS GP MQ")
+    private val ASIEN_PAZIFIK = sentenceOrRate("CN HK MO TW JP KR KP IN PK BD LK NP BT MV AF MM TH VN LA KH MY SG ID PH BN TL MN KZ UZ KG TJ TM AU NZ FJ PG WS TO VU SB NC PF")
+    private val NAHOST_AFRIKA = sentenceOrRate(
         "SA AE QA KW BH OM IL JO LB IR IQ SY YE PS TR EG DZ AO BJ BW BF BI CM CV CF TD KM CG CD CI DJ GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW RE YT",
     )
-    private val EUROPA = satz(
+    private val EUROPA = sentenceOrRate(
         "GB IE FR DE NL BE LU CH AT LI IT ES PT SE NO DK FI IS PL CZ SK HU SI HR RS BA ME MK AL XK BG RO MD UA BY RU EE LV LT GR CY MT AM GE AZ JE GG IM GI FO AD MC SM VA",
     )
 
@@ -28,13 +28,13 @@ object DepotStreuung {
         else -> Region.UEBRIGE
     }
 
-    // Industrielaender nach MSCI (Developed Markets) plus Luxemburg und Island; alles andere zaehlt als Schwellen- und Frontierland
-    private val INDUSTRIE = satz("US CA JP GB FR DE CH AU NL SE DK ES IT HK SG FI BE NO IL IE NZ AT PT LU IS")
-    fun industrieland(a2: String) = a2 in INDUSTRIE
+    // Developed markets per MSCI plus Luxembourg and Iceland; everything else counts as emerging and frontier country
+    private val INDUSTRIE = sentenceOrRate("US CA JP GB FR DE CH AU NL SE DK ES IT HK SG FI BE NO IL IE NZ AT PT LU IS")
+    fun isDevelopedCountry(a2: String) = a2 in INDUSTRIE
 
-    // Anteil jedes Landes (alpha-3) an der Weltwirtschaftsleistung in laufenden US-Dollar: BIP des Landes durch die Summe
-    // der BIP aller Laender des Datensatzes (IWF-Reihe NGDPD) im Jahr. Laender ohne Wert fehlen in der Antwort.
-    fun bipAnteile(d: Imf.Datensatz, jahr: Int): Map<String, Double> {
+    // Share of each country (alpha-3) in the world economic output in current US dollars: GDP of the country divided by the sum
+    // of the GDP of all countries of the data set (IMF series NGDPD) in the year. Countries without a value are missing from the response.
+    fun gdpShares(d: Imf.Datensatz, jahr: Int): Map<String, Double> {
         val liste = d.werte[Imf.BIP].orEmpty().filterKeys { it != Imf.WELT }
             .mapNotNull { (a3, reihe) -> reihe[jahr]?.takeIf { it > 0 && it.isFinite() }?.let { a3 to it } }
         val summe = liste.sumOf { it.second }
@@ -42,11 +42,11 @@ object DepotStreuung {
         return liste.associate { it.first to it.second / summe }
     }
 
-    // Waehrung je Land (alpha-2 zu ISO-4217); Euro-Raum samt Kleinstaaten und franzoesischen Gebieten, Bulgarien seit 2026.
-    private fun waehrungsTafel(vararg gruppen: Pair<String, String>): Map<String, String> =
+    // Currency per country (alpha-2 to ISO-4217); euro area including microstates and French territories, Bulgaria since 2026.
+    private fun currencyTable(vararg gruppen: Pair<String, String>): Map<String, String> =
         gruppen.flatMap { (code, laender) -> laender.split(' ').filter { it.isNotEmpty() }.map { it to code } }.toMap()
 
-    private val WAEHRUNG: Map<String, String> = waehrungsTafel(
+    private val WAEHRUNG: Map<String, String> = currencyTable(
         "EUR" to "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK BG AD MC SM VA ME XK GP MQ RE YT GF PM BL MF",
         "USD" to "US EC SV PA PR GU VI AS MP TL FM MH PW BQ TC VG IO ZW",
         "GBP" to "GB GG JE IM GI FK", "CHF" to "CH LI", "JPY" to "JP", "CNY" to "CN", "HKD" to "HK", "MOP" to "MO", "TWD" to "TW",
@@ -71,21 +71,21 @@ object DepotStreuung {
         "XOF" to "BJ BF CI GW ML NE SN TG", "XAF" to "CM CF TD CG GQ GA",
     )
 
-    fun waehrungVon(a2: String): String? = WAEHRUNG[a2]
+    fun currencyOfCountry(a2: String): String? = WAEHRUNG[a2]
 
-    // Waehrungsanteile des Depots in Euro-Betraegen. posten: Symbol, Wert, Handelswaehrung. Fonds mit Laenderverteilung
-    // (etf) werden nach der Waehrung ihrer Laender aufgeloest (ein Welt-ETF in Euro zaehlt anteilig als Dollar, Yen ...);
-    // was die Verteilung nicht abdeckt oder keiner Waehrung zugeordnet ist, bleibt bei der Handelswaehrung des Fonds.
-    // Alles andere zaehlt in seiner Handelswaehrung.
-    // [7b] Waehrung, in der ein Posten zaehlt: ein Devisenpaar (EURUSD=X) ist ein reiner Waehrungsbestand und zaehlt als die Seite, die
-    // nicht die Heimatwaehrung ist (Euro, wenn die Fremdwaehrung des Paars die Heimat ist); alles andere in seiner Handelswaehrung.
-    fun postenWaehrung(symbol: String, handel: String, heim: String): String {
-        val fremd = Devisen.waehrung(symbol)
+    // Currency shares of the portfolio in euro amounts. posten: symbol, value, trading currency. Funds with a country allocation
+    // (etf) are resolved by the currency of their countries (a world ETF in euros counts proportionally as dollar, yen ...);
+    // what the allocation does not cover or is assigned to no currency stays with the fund's trading currency.
+    // Everything else counts in its trading currency.
+    // [7b] Currency in which an item counts: a currency pair (EURUSD=X) is a pure currency holding and counts as the side that
+    // is not the home currency (euro if the foreign currency of the pair is the home one); everything else in its trading currency.
+    fun itemCurrency(symbol: String, handel: String, heim: String): String {
+        val fremd = Devisen.currencyOf(symbol)
         if (fremd.isEmpty()) return handel
         return if (Waehrungsschock.code(fremd) == Waehrungsschock.code(heim)) "EUR" else fremd
     }
 
-    fun waehrungen(posten: List<Triple<String, Double, String>>, etf: (String) -> Map<String, Double>?): Map<String, Double> {
+    fun currencyShares(posten: List<Triple<String, Double, String>>, etf: (String) -> Map<String, Double>?): Map<String, Double> {
         val aus = HashMap<String, Double>()
         for ((symbol, wert, handel) in posten) {
             val v = etf(symbol)?.takeIf { it.isNotEmpty() }
@@ -102,16 +102,16 @@ object DepotStreuung {
         return aus
     }
 
-    // Anteile des Depotwerts je Land. etf liefert fuer ETF-Symbole die Laenderverteilung (Summe hoechstens 1) oder null;
-    // ohne etf bleiben ETFs unzuordenbar. Ein Posten mit Verteilung teilt seinen Wert, der Rest geht in unzuordenbar.
-    fun anteile(posten: List<Triple<String, Double, Boolean>>, land: (String) -> String?, etf: ((String) -> Map<String, Double>?)?): GlobusEbenen.Anteile {
+    // Shares of the portfolio value per country. etf returns the country allocation (sum at most 1) for ETF symbols, or null;
+    // without etf, ETFs stay unassignable. An item with an allocation splits its value, the rest goes into unzuordenbar.
+    fun sharesOf(posten: List<Triple<String, Double, Boolean>>, land: (String) -> String?, etf: ((String) -> Map<String, Double>?)?): GlobusEbenen.Anteile {
         val summe = posten.sumOf { kotlin.math.abs(it.second) }
         if (summe <= 0.0) return GlobusEbenen.Anteile(emptyMap(), 0.0, 0.0)
         val je = HashMap<String, Double>()
         var ohne = 0.0
-        for ((symbol, wert, istEtf) in posten) {
+        for ((symbol, wert, isEtf) in posten) {
             val w = kotlin.math.abs(wert)
-            if (istEtf) {
+            if (isEtf) {
                 val v = if (etf != null) etf(symbol) else null
                 if (v == null || v.isEmpty()) { ohne += w; continue }
                 var vergeben = 0.0
@@ -125,7 +125,7 @@ object DepotStreuung {
         return GlobusEbenen.Anteile(je.mapValues { it.value / summe }, ohne / summe, summe)
     }
 
-    // Alle Anteile beziehen sich auf den zugeordneten Teil des Depots (Summe 1); zugeordnet: dessen Anteil am ganzen Depot
+    // All shares refer to the assigned part of the portfolio (sum 1); zugeordnet: its share of the whole portfolio
     class Bilanz(
         val zugeordnet: Double,
         val laender: Int,
@@ -137,36 +137,36 @@ object DepotStreuung {
         val heim: String,
         val heimAnteil: Double,
         val weltHeim: Double,
-        // Die groessten Laender mit Anteil im Depot und im Weltindex
+        // The largest countries with share in the portfolio and in the world index
         val top: List<Triple<String, Double, Double>>,
-        // Kehrwert der Summe der quadrierten Anteile: so viele gleich grosse Laender waeren es
+        // Reciprocal of the sum of squared shares: that many equally sized countries it would be
         val effektiv: Double,
         val konzentration: Konzentration,
     )
 
-    // Gleiche Laenderzahl ist nicht gleiche Streuung: Der Kehrwert der Summe der quadrierten Anteile (effektive Laenderzahl)
-    // misst, wie gleichmaessig verteilt wird. Unter 1,3: sehr hoch, unter 2: hoch, unter 4: maessig, sonst gering. Der Weltindex
-    // liegt bei rund 2,2 (die USA haben ueber 60 Prozent).
-    fun konzentration(effektiv: Double) = when {
+    // The same number of countries is not the same diversification: the reciprocal of the sum of squared shares (effective number of countries)
+    // measures how evenly it is distributed. Below 1.3: very high, below 2: high, below 4: moderate, otherwise low. The world index
+    // is at around 2.2 (the USA has over 60 percent).
+    fun concentrationIndicator(effektiv: Double) = when {
         effektiv < 1.3 -> Konzentration.SEHR_HOCH
         effektiv < 2.0 -> Konzentration.HOCH
         effektiv < 4.0 -> Konzentration.MAESSIG
         else -> Konzentration.GERING
     }
 
-    fun bilanz(a: GlobusEbenen.Anteile, welt: Map<String, Double>, heim: String, nTop: Int = 5): Bilanz? {
+    fun balanceOf(a: GlobusEbenen.Anteile, welt: Map<String, Double>, heim: String, nTop: Int = 5): Bilanz? {
         val zu = a.nachLand.values.sum()
         if (a.leer || zu <= 0.0) return null
         val n = a.nachLand.mapValues { it.value / zu }
         val gross = n.maxByOrNull { it.value } ?: return null
-        fun regionen(m: Map<String, Double>): Map<Region, Double> =
+        fun regionShares(m: Map<String, Double>): Map<Region, Double> =
             m.entries.groupBy({ region(it.key) }, { it.value }).mapValues { it.value.sum() }
         val eff = 1.0 / n.values.sumOf { it * it }
         val top = n.entries.sortedByDescending { it.value }.take(nTop).map { Triple(it.key, it.value, welt[it.key] ?: 0.0) }
         return Bilanz(
-            zu, n.size, gross.key to gross.value, regionen(n), regionen(welt),
-            n.filterKeys { industrieland(it) }.values.sum(), welt.filterKeys { industrieland(it) }.values.sum(),
-            heim, n[heim] ?: 0.0, welt[heim] ?: 0.0, top, eff, konzentration(eff),
+            zu, n.size, gross.key to gross.value, regionShares(n), regionShares(welt),
+            n.filterKeys { isDevelopedCountry(it) }.values.sum(), welt.filterKeys { isDevelopedCountry(it) }.values.sum(),
+            heim, n[heim] ?: 0.0, welt[heim] ?: 0.0, top, eff, concentrationIndicator(eff),
         )
     }
 }

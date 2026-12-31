@@ -18,28 +18,28 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
-// Form AP des PCAOB: Fuer jeden Pruefvermerk bei einem Emittenten melden die Pruefgesellschaften die verantwortliche
-// Partnerin oder den Partner und beteiligte andere Pruefer mit ihrem Anteil. Das PCAOB stellt den ganzen Bestand als
-// Zip mit einer CSV-Datei zum Download bereit (taeglich erneuert, rund 13 MB). Die App liest die Datei einmal im Strom und
-// behaelt nur einen kleinen Index (letzte vier Berichtsjahre je Emittent, ohne Fonds und Betriebsrentenplaene);
-// Abruf nur auf Tipp der Nutzer.
+// Form AP of the PCAOB: for every audit report on an issuer, the audit firms report the responsible
+// partner and other participating auditors with their share. The PCAOB offers the whole data set as a
+// zip with a CSV file for download (renewed daily, about 13 MB). The app reads the file once as a stream and
+// keeps only a small index (last four reporting years per issuer, without funds and employee benefit plans);
+// fetch only on the user's tap.
 object Pcaob {
     const val ADRESSE = "https://assets.pcaobus.org/firm-filings/FirmFilings.zip"
     const val QUELLE = "Public Company Accounting Oversight Board (pcaobus.org)"
     const val QUELLE_ADRESSE = "https://pcaobus.org/resources/auditorsearch"
     private const val JE_EMITTENT = 4
 
-    // Anteil eines weiteren Pruefers an der Pruefung, Untergrenze in Prozent
+    // Share of another auditor in the audit, lower bound in percent
     data class Anteil(val firma: String, val ab: Int)
 
-    // ende: Ende des Geschaeftsjahrs (JJJJ-MM-TT)
+    // ende: end of the fiscal year (YYYY-MM-DD)
     data class Eintrag(val ende: String, val firmaId: String, val firma: String, val partnerId: String, val partner: String, val andere: List<Anteil>)
 
-    // neueste zuerst
+    // newest first
     data class Ergebnis(val eintraege: List<Eintrag>) {
         val aktuell: Eintrag get() = eintraege.first()
 
-        // Erstes Berichtsjahr der Reihe, in der Partner und Gesellschaft gleich bleiben (aelter als die Daten reicht Form AP nicht, ab 2017)
+        // First reporting year of the series in which partner and firm stay the same (Form AP reaches back no further than the data, from 2017)
         val partnerSeit: Int
             get() {
                 var seit = aktuell.ende.take(4).toIntOrNull() ?: 0
@@ -51,20 +51,20 @@ object Pcaob {
     }
 
     class Index(val stand: String, val werte: Map<String, List<Eintrag>>) {
-        fun fuer(cik: String): Ergebnis? = werte[cik.trim().trimStart('0')]?.takeIf { it.isNotEmpty() }?.let { Ergebnis(it) }
+        fun forItem(cik: String): Ergebnis? = werte[cik.trim().trimStart('0')]?.takeIf { it.isNotEmpty() }?.let { Ergebnis(it) }
     }
 
-    // ------------------------------------------------------------ CSV im Strom
+    // ------------------------------------------------------------ CSV as a stream
 
     internal class CsvLeser(private val r: Utf8Strom) {
         private var vorgemerkt = -2
 
-        private fun naechstes(): Int = r.lies()
+        private fun nearestSignal(): Int = r.lies()
 
-        private fun lies(): Int = if (vorgemerkt != -2) vorgemerkt.also { vorgemerkt = -2 } else naechstes()
+        private fun lies(): Int = if (vorgemerkt != -2) vorgemerkt.also { vorgemerkt = -2 } else nearestSignal()
 
-        // Ein Datensatz (Felder in Anfuehrungszeichen duerfen Zeilenumbrueche und Kommas enthalten); null am Ende
-        fun satz(): List<String>? {
+        // A record (fields in quotation marks may contain line breaks and commas); null at the end
+        fun sentenceOrRate(): List<String>? {
             val felder = ArrayList<String>(64)
             val sb = StringBuilder()
             var inAnf = false
@@ -96,8 +96,8 @@ object Pcaob {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // "7/20/2017 12:00:00 AM" zu "2017-07-20"; "" bei unlesbarem Datum
-    internal fun datum(s: String): String {
+    // "7/20/2017 12:00:00 AM" to "2017-07-20"; "" for an unreadable date
+    internal fun dateOf(s: String): String {
         val t = s.trim().substringBefore(' ').split('/')
         if (t.size != 3) return ""
         val m = t[0].toIntOrNull() ?: return ""
@@ -108,8 +108,8 @@ object Pcaob {
 
     private val ZAHL = Regex("\\d+")
 
-    // Weitere Pruefer mit Anteil ab 5 Prozent aus dem Feld „Audit Not Divided Percent Information“ (JSON-Liste)
-    internal fun andere(feld: String): List<Anteil> {
+    // Other auditors with a share of 5 percent or more from the field „Audit Not Divided Percent Information“ (JSON list)
+    internal fun oppositeEnd(feld: String): List<Anteil> {
         if (feld.isBlank()) return emptyList()
         return runCatching {
             json.parseToJsonElement(feld).jsonArray.mapNotNull { e ->
@@ -122,9 +122,9 @@ object Pcaob {
         }.getOrDefault(emptyList())
     }
 
-    // Index aus dem Zip-Strom: je Emittent (CIK) die letzten vier Berichtsjahre, nur gueltige (nicht ersetzte) Meldungen
-    // von Emittenten ohne Fonds und Betriebsrentenplaene.
-    fun bauen(zip: InputStream, stand: String): Index {
+    // Index from the zip stream: per issuer (CIK) the last four reporting years, only valid (not replaced) filings
+    // of issuers without funds and employee benefit plans.
+    fun buildFrom(zip: InputStream, stand: String): Index {
         val z = ZipInputStream(zip)
         var e = z.nextEntry
         while (e != null && !e.name.endsWith(".csv", true)) e = z.nextEntry
@@ -134,7 +134,7 @@ object Pcaob {
 
     internal fun aus(leser: Utf8Strom, stand: String): Index {
         val csv = CsvLeser(leser)
-        val kopf = csv.satz() ?: return Index(stand, emptyMap())
+        val kopf = csv.sentenceOrRate() ?: return Index(stand, emptyMap())
         fun sp(name: String) = kopf.indexOfFirst { it.trim() == name }
         val iNeu = sp("Latest Form AP Filing"); val iFirmaId = sp("Firm ID"); val iFirma = sp("Firm Name"); val iCik = sp("Issuer CIK")
         val iEnde = sp("Fiscal Period End Date"); val iNach = sp("Engagement Partner Last Name"); val iVor = sp("Engagement Partner First Name")
@@ -143,43 +143,43 @@ object Pcaob {
         if (listOf(iNeu, iFirmaId, iFirma, iCik, iEnde, iNach, iVor, iPid, iArt).any { it < 0 }) return Index(stand, emptyMap())
         val werte = HashMap<String, MutableList<Eintrag>>()
         while (true) {
-            val s = csv.satz() ?: break
+            val s = csv.sentenceOrRate() ?: break
             if (s.size != kopf.size || s[iNeu].trim() != "1") continue
             val art = s[iArt]
-            // „Issuer, other than Employee Benefit Plan or Investment Company“; Fonds und Rentenplaene haben eigene Arten
+            // „Issuer, other than Employee Benefit Plan or Investment Company“; funds and pension plans have their own types
             if (!art.startsWith("Issuer")) continue
             val cik = s[iCik].trim().trimStart('0')
-            val ende = datum(s[iEnde])
+            val ende = dateOf(s[iEnde])
             if (cik.isEmpty() || ende.isEmpty()) continue
             val partner = listOf(s[iVor], if (iMitte >= 0) s[iMitte] else "", s[iNach]).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
             val liste = werte.getOrPut(cik) { ArrayList(JE_EMITTENT + 1) }
             liste.removeAll { it.ende == ende }
-            liste.add(Eintrag(ende, s[iFirmaId].trim(), s[iFirma].trim(), s[iPid].trim(), partner, if (iAndere >= 0) andere(s[iAndere]) else emptyList()))
+            liste.add(Eintrag(ende, s[iFirmaId].trim(), s[iFirma].trim(), s[iPid].trim(), partner, if (iAndere >= 0) oppositeEnd(s[iAndere]) else emptyList()))
             if (liste.size > JE_EMITTENT) liste.remove(liste.minBy { it.ende })
         }
         return Index(stand, werte.mapValues { (_, l) -> l.sortedByDescending { it.ende } })
     }
 
-    // ------------------------------------------------------------ Ablage (kleine Textdatei)
+    // ------------------------------------------------------------ Storage (small text file)
 
-    private fun sauber(s: String) = s.replace(Regex("[\\t\\n\\r|;~^]"), " ")
+    private fun sanitized(s: String) = s.replace(Regex("[\\t\\n\\r|;~^]"), " ")
 
-    // Zeile je Emittent: cik TAB Eintrag TAB Eintrag ...; Eintrag: ende|firmaId|firma|partnerId|partner|firma~ab^firma~ab
-    fun schreiben(i: Index): String {
+    // Line per issuer: cik TAB entry TAB entry ...; entry: ende|firmaId|firma|partnerId|partner|firma~ab^firma~ab
+    fun writeOut(i: Index): String {
         val sb = StringBuilder("v1\t").append(i.stand).append('\n')
         for ((cik, l) in i.werte) {
             sb.append(cik)
             for (e in l) {
-                sb.append('\t').append(e.ende).append('|').append(sauber(e.firmaId)).append('|').append(sauber(e.firma)).append('|')
-                    .append(sauber(e.partnerId)).append('|').append(sauber(e.partner)).append('|')
-                    .append(e.andere.joinToString("^") { sauber(it.firma) + "~" + it.ab })
+                sb.append('\t').append(e.ende).append('|').append(sanitized(e.firmaId)).append('|').append(sanitized(e.firma)).append('|')
+                    .append(sanitized(e.partnerId)).append('|').append(sanitized(e.partner)).append('|')
+                    .append(e.andere.joinToString("^") { sanitized(it.firma) + "~" + it.ab })
             }
             sb.append('\n')
         }
         return sb.toString()
     }
 
-    fun lesen(text: String): Index? {
+    fun readFrom(text: String): Index? {
         val zeilen = text.lineSequence().iterator()
         if (!zeilen.hasNext()) return null
         val kopf = zeilen.next().split('\t')
@@ -200,8 +200,8 @@ object Pcaob {
     }
 }
 
-// Abruf und Speicher des Form-AP-Index. Der Index liegt als kleine Datei auf dem Geraet und gilt, bis er aelter als
-// 120 Tage ist; geladen wird nur auf ausdruecklichen Wunsch (ueber 13 MB, im Strom gelesen, nichts davon abgelegt).
+// Fetch and storage of the Form AP index. The index is a small file on the device and is valid until it is older than
+// 120 days; it is loaded only on explicit request (over 13 MB, read as a stream, none of it stored).
 object PcaobAbruf {
     private val api by lazy { MarketApi() }
     private val sperre = Mutex()
@@ -209,51 +209,51 @@ object PcaobAbruf {
     private var gelesen = false
     const val ALT_TAGE = 120L
 
-    // Der Abruf laeuft in einem eigenen Bereich, damit er nicht abbricht, wenn die Karte aus dem Bild scrollt
+    // The fetch runs in a scope of its own, so that it is not cancelled when the card scrolls out of view
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _laeuft = MutableStateFlow(false)
     private val _stand = MutableStateFlow<String?>(null)
 
-    // Ob der Index gerade geladen wird
+    // Whether the index is currently being loaded
     val laeuft: StateFlow<Boolean> = _laeuft.asStateFlow()
 
-    // Stand des Index (JJJJ-MM-TT), sobald einer da ist; aendert sich nach jedem Laden
+    // State of the index (YYYY-MM-DD) as soon as there is one; changes after every load
     val stand: StateFlow<String?> = _stand.asStateFlow()
 
-    // Der Index ohne Abruf; null, wenn es keinen gibt
-    fun vorhanden(datei: SichereDatei?): Pcaob.Index? {
+    // The index without a fetch; null if there is none
+    fun isAvailableNow(datei: SichereDatei?): Pcaob.Index? {
         index?.let { return it }
         if (gelesen || datei == null) return index
         gelesen = true
-        index = runCatching { Pcaob.lesen(datei.lesen().decodeToString()) }.getOrNull()
+        index = runCatching { Pcaob.readFrom(datei.readFrom().decodeToString()) }.getOrNull()
         _stand.value = index?.stand
         return index
     }
 
-    // Ob der Index fehlt oder zu alt ist
-    fun veraltet(datei: SichereDatei?, heute: java.time.LocalDate): Boolean {
-        val s = vorhanden(datei)?.stand ?: return true
+    // Whether the index is missing or too old
+    fun isOutdated(datei: SichereDatei?, heute: java.time.LocalDate): Boolean {
+        val s = isAvailableNow(datei)?.stand ?: return true
         val d = runCatching { java.time.LocalDate.parse(s) }.getOrNull() ?: return true
         return java.time.temporal.ChronoUnit.DAYS.between(d, heute) > ALT_TAGE
     }
 
-    // Laedt die Datei im Strom und baut den Index; null bei Netzfehler
-    suspend fun laden(datei: SichereDatei?, heute: java.time.LocalDate): Pcaob.Index? = sperre.withLock {
+    // Loads the file as a stream and builds the index; null on a network error
+    suspend fun loadFrom(datei: SichereDatei?, heute: java.time.LocalDate): Pcaob.Index? = sperre.withLock {
         val neu = runCatching {
-            api.strom(Pcaob.ADRESSE, mapOf("Accept" to "*/*")) { Pcaob.bauen(it, heute.toString()) }
+            api.streamOf(Pcaob.ADRESSE, mapOf("Accept" to "*/*")) { Pcaob.buildFrom(it, heute.toString()) }
         }.getOrNull() ?: return@withLock null
         if (neu.werte.isEmpty()) return@withLock null
         index = neu
-        if (datei != null) runCatching { datei.schreiben(Pcaob.schreiben(neu).encodeToByteArray()) }
+        if (datei != null) runCatching { datei.writeOut(Pcaob.writeOut(neu).encodeToByteArray()) }
         _stand.value = neu.stand
         neu
     }
 
-    // Startet das Laden im Hintergrund (nur auf Wunsch der Nutzer)
-    fun starten(datei: SichereDatei?, heute: java.time.LocalDate) {
+    // Starts loading in the background (only at the user's request)
+    fun startUp(datei: SichereDatei?, heute: java.time.LocalDate) {
         if (!_laeuft.compareAndSet(false, true)) return
         bereich.launch {
-            try { laden(datei, heute) } finally { _laeuft.value = false }
+            try { loadFrom(datei, heute) } finally { _laeuft.value = false }
         }
     }
 }

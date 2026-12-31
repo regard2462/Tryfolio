@@ -1,11 +1,11 @@
-# Hilfen fuer institutionen.py: Luecken im Boersensystem je Land aus weiteren offenen Quellen schliessen.
-# Alles wird aus dem Zwischenspeicher gelesen, Abrufe macht institutionen.py (holen).
+# Helpers for institutionen.py: close gaps in the exchange system per country from further open sources.
+# Everything is read from the cache, fetches are done by institutionen.py (holen).
 #
-#   ci    Chinn-Ito-Index der Kapitalverkehrsoeffnung (Chinn und Ito 2006, Daten frei mit Quellenangabe) -> Zugang fuer Auslaender
-#   mic   ISO 10383, Rechtstraeger der Boerse (LEGAL ENTITY NAME) -> Betreiber
-#   iana  IANA Zeitzonendatenbank (gemeinfrei), Standardzeit -> Zeitzone fuer Gebiete ohne Hauptstadt im Factbook
-#   eu    EU-Verordnungen 236/2012 (Leerverkauf) und 909/2014 (Abwicklung), Wiederverwendung der Rechtstexte nach EU-Beschluss 2011/833
-#         -> Leerverkauf und Abwicklung der EU- und EWR-Staaten
+#   ci    Chinn-Ito index of capital account openness (Chinn and Ito 2006, data free with source attribution) -> access for foreigners
+#   mic   ISO 10383, legal entity of the exchange (LEGAL ENTITY NAME) -> operator
+#   iana  IANA time zone database (public domain), standard time -> time zone for territories without a capital in the Factbook
+#   eu    EU Regulations 236/2012 (short selling) and 909/2014 (settlement), reuse of the legal texts under EU Decision 2011/833
+#         -> short selling and settlement of the EU and EEA states
 
 import csv
 import io
@@ -13,7 +13,7 @@ import re
 
 import boersenliste
 
-# Mitgliedstaaten der EU (die Verordnungen gelten unmittelbar)
+# Member states of the EU (the regulations apply directly)
 EU_STAATEN = {
     "AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "IRL", "ITA", "LVA", "LTU", "LUX",
     "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE",
@@ -26,7 +26,7 @@ LS_EU = {
 
 
 def eu_regeln(a3):
-    # (Leerverkauf-Text, Abwicklungstage) oder None; Abwicklung T+2 nach Artikel 5 Absatz 2 der Verordnung 909/2014
+    # (short selling text, settlement days) or None; settlement T+2 according to Article 5(2) of Regulation 909/2014
     if a3 in EU_STAATEN:
         return dict(LS_EU), 2
     return None
@@ -35,7 +35,7 @@ def eu_regeln(a3):
 # ------------------------------------------------------------ Chinn-Ito
 
 def chinn_ito(xls_bytes):
-    # {a3: (ka_open 0 bis 1, Jahr)} neuester Wert je Land
+    # {a3: (ka_open 0 to 1, year)} newest value per country
     import xlrd
     blatt = xlrd.open_workbook(file_contents=xls_bytes).sheet_by_index(0)
     kopf = [str(blatt.cell_value(0, c)) for c in range(blatt.ncols)]
@@ -52,7 +52,7 @@ def chinn_ito(xls_bytes):
 
 
 def zugang_aus_index(w, j):
-    # Grobe Einstufung: 1 offen, ab 0,4 mit Beschraenkungen, darunter Kapitalverkehrskontrollen. Der Indexwert steht im Text.
+    # Rough classification: 1 open, from 0.4 with restrictions, below that capital controls. The index value is in the text.
     zahl_de = ("%.2f" % w).replace(".", ",")
     zahl_en = "%.2f" % w
     if w >= 0.99:
@@ -76,7 +76,7 @@ def _kern(s):
 
 
 def _schoen(name):
-    # GROSSBUCHSTABEN der Liste in normale Schreibung, Rechtsformen und kurze Woerter wie in behoerden.py
+    # CAPITAL LETTERS of the list into normal spelling, legal forms and short words as in behoerden.py
     klein = {"of", "the", "and", "de", "du", "des", "la", "le", "di", "del", "da", "do", "dos", "y", "e", "der", "und", "for", "in", "on"}
     gross = {"LLC", "JSC", "PJSC", "OJSC", "SA", "AG", "NV", "BV", "AB", "AS", "ASA", "OYJ", "SE", "II", "III", "IV", "ICE", "CME", "CBOE", "TMX", "SIX",
              "NSE", "BSE", "S.A.", "S.A", "S.R.L.", "LTD.", "USA", "UK", "BRVM", "BVMAC", "ECSE", "OTC", "BM&F"}
@@ -116,8 +116,8 @@ def _woerter(s):
 
 
 def mic_betreiber(index, a3, name):
-    # Rechtstraeger der Boerse, nur wenn die Boerse eindeutig einer MIC-Zeile zugeordnet werden kann (Name enthaelt sich gegenseitig),
-    # der Rechtstraeger mindestens ein Wort des Boersennamens teilt und vom Namen der Boerse abweicht; sonst None
+    # Legal entity of the exchange, only if the exchange can be assigned unambiguously to a MIC row (name contains each other),
+    # the legal entity shares at least one word of the exchange name and differs from the name of the exchange; otherwise None
     kn = _kern(name)
     if not kn:
         return None
@@ -135,11 +135,11 @@ def mic_betreiber(index, a3, name):
     return None
 
 
-# ------------------------------------------------------------ IANA-Zeitzonen
+# ------------------------------------------------------------ IANA time zones
 
 def iana_standardzeit(zone_text, zone_name):
-    # Standardzeit-Versatz aus der letzten Zeile "Zone" (ohne Folgezeile mit Datum), z. B. 8:00 -> "UTC+8"
-    # Die letzte Zeile der Zone ist die aktuelle; Sommerzeit wird ueber die Regeln gesteuert, der Versatz ist die Standardzeit.
+    # Standard time offset from the last "Zone" line (without continuation line with date), e.g. 8:00 -> "UTC+8"
+    # The last line of the zone is the current one; daylight saving time is controlled by the rules, the offset is standard time.
     zeilen = zone_text.splitlines()
     for i, z in enumerate(zeilen):
         if re.match(r"Zone\s+" + re.escape(zone_name) + r"\s", z):
@@ -149,7 +149,7 @@ def iana_standardzeit(zone_text, zone_name):
                 j += 1
                 letzte = zeilen[j]
             teile = re.sub(r"#.*", "", letzte).split()
-            # Zeile der Zone: Zone Name STDOFF RULES FORMAT [UNTIL]; Folgezeilen: STDOFF RULES FORMAT [UNTIL]
+            # Line of the zone: Zone Name STDOFF RULES FORMAT [UNTIL]; continuation lines: STDOFF RULES FORMAT [UNTIL]
             ab = 2 if teile[0] == "Zone" else 0
             m = re.match(r"(-?)(\d+)(?::(\d+))?", teile[ab])
             if not m:
@@ -162,7 +162,7 @@ def iana_standardzeit(zone_text, zone_name):
 
 
 def iana_laender(zone_tab):
-    # {a2: [Zonen]}
+    # {a2: [zones]}
     aus = {}
     for z in zone_tab.splitlines():
         if z.startswith("#") or not z.strip():
@@ -173,10 +173,10 @@ def iana_laender(zone_tab):
     return aus
 
 
-# ------------------------------------------------------------ Handelszeiten und Betreiber von Hand mit Beleg
+# ------------------------------------------------------------ Trading hours and operators by hand with evidence
 
 def beleg_geprueft(eintrag, cache_text):
-    # eintrag["beleg"] = [Datei, regulaerer Ausdruck]; die Zwischenspeicher-Datei muss den Ausdruck enthalten
+    # eintrag["beleg"] = [file, regular expression]; the cache file must contain the expression
     datei, muster = eintrag["beleg"]
     text = cache_text(datei)
     if text is None:
@@ -191,7 +191,7 @@ ZONEN = {"HKG": "Asia/Hong_Kong", "MAC": "Asia/Macau", "PSE": "Asia/Gaza"}
 
 
 def fuellen(a3, b, kontext):
-    # Fuellt leere Felder des Boersensystems b (Dict mit q). kontext: ci, mic, tz, seed, evidenz (Funktion), kein Feld wird ueberschrieben.
+    # Fills empty fields of the exchange system b (dict with q). kontext: ci, mic, tz, seed, evidenz (function), no field is overwritten.
     q = b.setdefault("q", {})
     gesetzt = []
     eu = eu_regeln(a3)
@@ -226,7 +226,7 @@ def fuellen(a3, b, kontext):
 
 
 def gruppen(wiki):
-    # wiki: Ergebnis von boersenliste.wiki_boersen. {a3: Gruppe} nur, wenn die Spalte "Group" der Hauptboerse einen anderen Namen nennt
+    # wiki: result of boersenliste.wiki_boersen. {a3: group} only if the column "Group" of the main exchange names a different name
     aus = {}
     for a3, liste in wiki.items():
         r = boersenliste.haupt(liste)

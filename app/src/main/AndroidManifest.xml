@@ -28,14 +28,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Kurzbefehle am App-Symbol (0.88): Ziele nur aus der Positivliste von WidgetZiel -->
+            <!-- Shortcuts on the app icon (0.88): targets only from the allow list of WidgetZiel -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Aktionen an Alarm-Mitteilungen (0.88): zurueckstellen, stumm, pausieren, wieder scharf -->
+        <!-- Actions on alert notifications (0.88): snooze, mute, pause, re-arm -->
         <receiver android:name=".plattform.AlarmAktion" android:exported="false" />
 
-        <!-- Widgets auf dem Startbildschirm (seit 4.6) -->
+        <!-- Home screen widgets (since 4.6) -->
         <receiver
             android:name=".plattform.StimmungWidget"
             android:exported="false"
@@ -553,12 +553,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_news_info" />
         </receiver>
-        <!-- Zeilen der rollbaren Widget-Listen (seit 5.4); nur der Startbildschirm darf sich verbinden -->
+        <!-- Rows of the scrollable widget lists (since 5.4); only the home screen may connect -->
         <service
             android:name=".plattform.WidgetListenDienst"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
-        <!-- Nach einem Update der App die Widgets neu zeichnen -->
+        <!-- Redraw the widgets after an app update -->
         <receiver
             android:name=".plattform.WidgetsNachUpdate"
             android:exported="false">
@@ -566,7 +566,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <!-- Einstellung der Widgets (seit 4.6, seit 5.4 fuer alle ausser dem Schnellzugriff): ruft der Startbildschirm beim Hinzufuegen oder Bearbeiten auf -->
+        <!-- Widget configuration (since 4.6, since 5.4 for all except quick access): the home screen calls it when adding or editing -->
         <activity
             android:name=".plattform.WidgetEinstellung"
             android:excludeFromRecents="true"
@@ -577,7 +577,7 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
-        <!-- Teilen gespeicherter Bilder: Kopie im Unterordner geteilt des Caches, Authority aus der applicationId -->
+        <!-- Sharing saved images: copy in the subfolder geteilt of the cache, authority from the applicationId -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.bilder"

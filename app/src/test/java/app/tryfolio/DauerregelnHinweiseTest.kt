@@ -4,26 +4,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Dauerregeln fuer feste Inhalte: Urteile wie kaufen oder unterbewertet sind erlaubt, solange der Hinweis
-// "Keine Anlageberatung" (EN "Not investment advice") in den Texten vorhanden ist. Der Einleitungssatz der Werkzeuglisten
-// (ptIntro) bleibt gestrichen, die Beschreibungen je Werkzeug bleiben. Strikt, ohne Basisliste.
+// Standing rules for fixed content: verdicts such as buy or undervalued are allowed as long as the note
+// "Keine Anlageberatung" (EN "Not investment advice") is present in the texts. The introductory sentence of the tool lists
+// (ptIntro) stays removed, the descriptions per tool stay. Strict, without baseline list.
 class DauerregelnHinweiseTest {
 
     @Test
-    fun hinweisKeineAnlageberatungStehtDeutschUndEnglischInDenTexten() {
-        val texte = DauerregelnHilfe.textLiterale().map { it.text }
+    fun noInvestmentAdviceNoteExistsInGermanAndEnglish() {
+        val texte = DauerregelnHilfe.textFileLiterals().map { it.text }
         assertTrue("Dauerregel verletzt [anlageberatung]: Hinweis 'Keine Anlageberatung' fehlt in den deutschen Texten", texte.any { it.contains("Keine Anlageberatung") })
         assertTrue("Dauerregel verletzt [anlageberatung]: Hinweis 'Not investment advice' fehlt in den englischen Texten", texte.any { it.contains("Not investment advice") })
     }
 
     @Test
-    fun einleitungssatzDerWerkzeuglistenBleibtGestrichen() {
-        val funde = DauerregelnHilfe.textLiterale().filter { it.text == "ptIntro" }.map { it.datei to it.zeile }
+    fun toolListIntroSentenceStaysRemoved() {
+        val funde = DauerregelnHilfe.textFileLiterals().filter { it.text == "ptIntro" }.map { it.datei to it.zeile }
         assertTrue("Dauerregel verletzt [pt-intro]: Der Einleitungssatz ptIntro ist gestrichen, nicht wieder anlegen: $funde", funde.isEmpty())
     }
 
     @Test
-    fun suchtestFindetLiteralInTexteObjekt() {
+    fun scannerFindsLiteralInTextObject() {
         val l = DauerregelnHilfe.lex("object XTexte {\n    val a = \"ptIntro\"\n}\n", "probe.kt").literale
         assertEquals(1, l.size)
         assertEquals("ptIntro", l[0].text)

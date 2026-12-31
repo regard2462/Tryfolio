@@ -14,12 +14,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.tryfolio.i18n.S
 
-// Titel links, Einstufung (Pille) rechts. Die Pille bleibt einzeilig und in voller Schrift. Passt der Titel nicht daneben,
-// ohne mitten im Wort zu brechen, steht die Pille rechtsbuendig unter dem Titel (Zusatz) statt daneben.
-// titelEinzeilig: Der Titel soll in einer Zeile stehen, sonst genuegt, dass sein laengstes Wort daneben passt (Umbruch zwischen Woertern).
-// mitte: Titelblock und Pille stehen senkrecht mittig, sonst oben.
+// Title on the left, rating (pill) on the right. The pill stays single-line and in full font size. If the title does not fit beside it
+// without breaking mid-word, the pill stands right-aligned below the title (Zusatz) instead of beside it.
+// titelEinzeilig: the title should be on one line, otherwise it suffices that its longest word fits beside (wrap between words).
+// mitte: title block and pill are vertically centered, otherwise at the top.
 @Composable
-internal fun TitelMitPille(
+internal fun TitleWithPill(
     modifier: Modifier,
     titelEinzeilig: Boolean,
     mitte: Boolean,
@@ -27,8 +27,8 @@ internal fun TitelMitPille(
     titel: @Composable () -> Unit,
     zusatz: @Composable () -> Unit,
     pille: @Composable () -> Unit,
-    // Text und Schrift des Titels: Das laengste Wort zaehlt dann zwischen Leerzeichen, nicht an Bindestrichen (der Umbruch trennt
-    // dort nicht immer, die Eigenbreite des Titels rechnet aber so)
+    // Text and font of the title: the longest word then counts between spaces, not at hyphens (the wrapping does not always
+    // break there, but the title's intrinsic width is computed that way)
     titelText: String? = null,
     titelStil: androidx.compose.ui.text.TextStyle? = null,
 ) {
@@ -49,7 +49,7 @@ internal fun TitelMitPille(
         val p = teile.last()
         val breite = c.maxWidth
         val pb = p.measure(Constraints(maxWidth = breite))
-        val wort = if (titelText != null && titelStil != null && !titelEinzeilig) titelText.split(' ').maxOf { TextBreiten.breite(messer, it, titelStil, dichte) } else 0
+        val wort = if (titelText != null && titelStil != null && !titelEinzeilig) titelText.split(' ').maxOf { TextBreiten.breadthOf(messer, it, titelStil, dichte) } else 0
         val noetig = if (titelEinzeilig) t.maxIntrinsicWidth(Constraints.Infinity) else maxOf(t.minIntrinsicWidth(Constraints.Infinity), wort)
         if (noetig + abstand + pb.width <= breite) {
             val platz = (breite - pb.width - abstand).coerceAtLeast(0)
@@ -77,18 +77,18 @@ internal fun TitelMitPille(
     }
 }
 
-// Sparplan-Knopf der Leiste unter der Wertpapierseite: Das Symbol steht nur, wenn die Beschriftung daneben in voller Schrift
-// in eine Zeile passt. So bleibt der Knopf gleich hoch wie „Kaufen“ (Beschriftung nie zweizeilig, nie kleiner).
+// Savings plan button of the bar below the security page: the icon only shows if the label beside it fits on one line in full
+// font size. So the button stays as tall as „Kaufen“ (buy) (label never two lines, never smaller).
 @Composable
-internal fun SparplanKnopf(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SavingsPlanButton(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
     val stil = MaterialTheme.typography.labelLarge
     val label = S.savingsPlan
     BoxWithConstraints(modifier) {
-        // Rand 2 x 20 dp, Symbol 19 dp und Abstand 10 dp wie in FloatingPill
+        // Margin 2 x 20 dp, icon 19 dp and spacing 10 dp as in FloatingPill
         val platz = constraints.maxWidth - with(dichte) { (40.dp + 29.dp).roundToPx() }
-        val passt = TextBreiten.breite(messer, label, stil, dichte) <= platz
+        val passt = TextBreiten.breadthOf(messer, label, stil, dichte) <= platz
         FloatingPill(
             label = label, icon = if (passt) Icons.Filled.Autorenew else null, filled = true, enabled = enabled,
             modifier = Modifier.fillMaxWidth(), onClick = onClick,
@@ -96,11 +96,11 @@ internal fun SparplanKnopf(enabled: Boolean, modifier: Modifier = Modifier, onCl
     }
 }
 
-// Knopfzeile mit zwei Knoepfen gleicher Breite (Verkaufen, Sparplan, Kaufen). Passt das laengste Wort einer Beschriftung bei grosser
-// Systemschrift nicht mehr in die halbe Breite, stehen die Knoepfe untereinander, jeder ueber die ganze Breite. Bei normaler Schrift
-// bleibt es die Zeile mit gleich breiten Knoepfen. woerter: Beschriftung und Zusatzbreite des Knopfes (Plus-Zeichen: 29 dp).
+// Button row with two buttons of equal width (sell, savings plan, buy). If the longest word of a label no longer fits in half
+// the width at a large system font, the buttons stand one below the other, each across the full width. At normal font
+// size it stays the row with equally wide buttons. woerter: label and extra width of the button (plus sign: 29 dp).
 @Composable
-internal fun AktionsZeile(
+internal fun ActionRow(
     woerter: List<Pair<String, androidx.compose.ui.unit.Dp>>,
     modifier: Modifier = Modifier,
     inhalt: @Composable (Modifier) -> Unit,
@@ -112,7 +112,7 @@ internal fun AktionsZeile(
         val alsReihe = woerter.size < 2 || run {
             val spalte = (constraints.maxWidth - with(dichte) { 12.dp.roundToPx() }) / 2
             woerter.all { (text, extra) ->
-                val wort = text.split(' ').maxOf { TextBreiten.breite(messer, it, stil, dichte) }
+                val wort = text.split(' ').maxOf { TextBreiten.breadthOf(messer, it, stil, dichte) }
                 wort + with(dichte) { (40.dp + extra).roundToPx() } <= spalte
             }
         }

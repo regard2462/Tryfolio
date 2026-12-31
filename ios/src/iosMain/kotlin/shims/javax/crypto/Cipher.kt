@@ -17,9 +17,9 @@ import platform.CoreCrypto.kCCSuccess
 import java.security.GeneralSecurityException
 
 /*
- * Ersatz fuer javax.crypto.Cipher mit AES in den Arten, die der gemeinsame Code nutzt (verschluesselte PDFs):
- * AES/CBC/NoPadding, AES/CBC/PKCS5Padding und AES/ECB/... ueber CCCrypt aus CommonCrypto. Daten werden gesammelt
- * und in doFinal in einem Schritt verarbeitet.
+ * Substitute for javax.crypto.Cipher with AES in the modes that the shared code uses (encrypted PDFs):
+ * AES/CBC/NoPadding, AES/CBC/PKCS5Padding and AES/ECB/... via CCCrypt from CommonCrypto. Data is collected
+ * and processed in one step in doFinal.
  */
 
 open class BadPaddingException(message: String? = null) : GeneralSecurityException(message)
@@ -52,16 +52,16 @@ class Cipher private constructor(private val cbc: Boolean, private val auffuelle
         return ByteArray(0)
     }
 
-    fun doFinal(): ByteArray = abschliessen()
+    fun doFinal(): ByteArray = finishUp()
 
     fun doFinal(input: ByteArray): ByteArray = doFinal(input, 0, input.size)
 
     fun doFinal(input: ByteArray, inputOffset: Int, inputLen: Int): ByteArray {
         puffer.write(input, inputOffset, inputLen)
-        return abschliessen()
+        return finishUp()
     }
 
-    private fun abschliessen(): ByteArray {
+    private fun finishUp(): ByteArray {
         val daten = puffer.toByteArray()
         puffer.reset()
         if (!auffuellen && daten.size % 16 != 0) throw IllegalBlockSizeException("Input length not multiple of 16 bytes")

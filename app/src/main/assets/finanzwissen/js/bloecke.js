@@ -1,14 +1,14 @@
 /* ============================================================
-   bloecke.js - setzt die Bausteine einer Lektion in DOM um.
-   Vertrag fuer Inhalte: jeder Block ist {t:"<art>", ...}
+   bloecke.js - turns the building blocks of a lesson into DOM.
+   Contract for content: every block is {t:"<art>", ...}
    ============================================================ */
 (function () {
   'use strict';
 
   var el = K.el;
 
-  /* Tabellen, die nicht in die Breite passen, werden zu Karten: je Zeile ein Kasten mit
-     Spaltenkopf und Wert. Gemessen wird, sobald die Tabelle sichtbar ist und wenn sich die Breite aendert. */
+  /* Tables that do not fit in the width become cards: per row a box with
+     column header and value. Measured as soon as the table is visible and when the width changes. */
   function breiteBeobachten(h) {
     var letzte = -1;
     function pruefen() {
@@ -22,9 +22,9 @@
     else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(pruefen);
   }
 
-  /* Zahlenzellen stehen rechtsbuendig. ZAHL erkennt die deutsche Schreibweise ("1.234,5 €", "-3,2 %",
-     "4 p. a.") und damit auch Prozent ohne Leerzeichen ("5.5%"); ZAHL_EN erkennt englische Betraege mit
-     Waehrungszeichen vor der Zahl ("€1,234", "-€50", "$2.5bn", "€1.2m"). Nur die Ausrichtung haengt daran. */
+  /* Number cells are right-aligned. ZAHL recognises the German notation ("1.234,5 €", "-3,2 %",
+     "4 p. a.") and thus also percent without a space ("5.5%"); ZAHL_EN recognises English amounts with
+     a currency symbol before the number ("€1,234", "-€50", "$2.5bn", "€1.2m"). Only the alignment depends on it. */
   var ZAHL = /^[-+()]?[\d.,\s]+( ?[%€$]| ?p\. ?a\.)?$/;
   var ZAHL_EN = /^[-+()]?[€$£][\d.,]*\d(k|m|bn|tn)?$/;
   function istZahlZelle(c) {
@@ -34,7 +34,7 @@
 
   var bauer = {
 
-    /* Fliesstext mit Mini-Markdown */
+    /* Body text with mini Markdown */
     text: function (b) {
       return el('div', { class: 'inhalt', html: Mark.block(b.md || b.text || '') });
     },
@@ -43,7 +43,7 @@
       return el('div', { class: 'inhalt', html: '<h2>' + Mark.inline(b.text || '') + '</h2>' });
     },
 
-    /* farbige Kaesten */
+    /* coloured boxes */
     merk: function (b) { return kasten(b, 'merk', b.titel || K.t('Merksatz')); },
     warn: function (b) { return kasten(b, 'warn', b.titel || K.t('Vorsicht')); },
     bsp: function (b) { return kasten(b, 'bsp', b.titel || K.t('Beispiel')); },
@@ -80,7 +80,7 @@
         z.forEach(function (c, i) {
           var istZahl = zs.indexOf(i) >= 0 || (zs.length === 0 && i > 0 && istZahlZelle(c));
           var td = el('td', { class: istZahl ? 'z' : '' });
-          // Spaltenkopf fuer die gestapelte Ansicht auf schmalen Bildschirmen
+          // Column header for the stacked view on narrow screens
           if (b.kopf && b.kopf[i] !== undefined) td.setAttribute('data-k', b.kopf[i]);
           td.appendChild(el('span', { html: Mark.inline(c) }));
           tr.appendChild(td);
@@ -189,7 +189,7 @@
       if (!b || !b.t) return;
       var fn = bauer[b.t];
       if (!fn) {
-        // unbekannte Art: als Text retten, damit nie Inhalt verloren geht
+        // unknown kind: rescue as text, so that content is never lost
         if (b.md || b.text) frag.appendChild(bauer.text(b));
         return;
       }

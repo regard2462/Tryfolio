@@ -1,8 +1,8 @@
 package app.tryfolio.i18n
 
-// Texte zu Phasenzaehler (pz), Kurs und Umsatz (ku), 16-Wochen-Rhythmus (rh), Schuldentragfaehigkeit im Laenderblatt
-// (sl) und Verweisen zwischen Maerkte, Globus und Laenderblatt (vw), 0.78. Ein Schluessel je Text, Platzhalter {0},
-// {1} ... fuer Werte.
+// Texts on phase counter (pz), price and volume (ku), 16-week rhythm (rh), debt sustainability in the country sheet
+// (sl) and references between Maerkte, Globus and Laenderblatt (vw), 0.78. One key per text, placeholders {0},
+// {1} ... for values.
 internal object MarktLaenderTexte {
 
     fun text(deutsch: Boolean, key: String, w: List<String>): String {
@@ -11,8 +11,8 @@ internal object MarktLaenderTexte {
         return t
     }
 
-    // Alle Schluessel einer Sprache (der Test vergleicht beide Sprachen)
-    fun schluessel(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
+    // All keys of one language (the test compares both languages)
+    fun keyOf(deutsch: Boolean): Set<String> = (if (deutsch) DE else EN).keys
 
     private val DE = mapOf(
         "pz.titel" to "Phasenzähler (USA)", "pz.zahl" to "{0} von {1} positiv",

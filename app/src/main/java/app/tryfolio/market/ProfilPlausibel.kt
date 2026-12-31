@@ -4,46 +4,46 @@ import app.tryfolio.engine.Runde14z
 import app.tryfolio.engine.Runde16
 import app.tryfolio.engine.Runde20
 
-// Plausibilitaetsregel der Je-Aktie-Zahlen (Gewinn der letzten zwoelf Monate mehr als 2,4 mal ueber der Erwartung
-// und KGV unter 5, siehe Runde13b) fuer jedes Profil, auch fuer ein von frueher gemerktes: es hat die Pruefung beim Abruf noch nicht
-// gekannt oder die Erwartung kam erst mit dem Kurs. Wertpapierseite, Bewertung, Waage und Kennzahlen lesen dasselbe bereinigte Profil,
-// so steht aus unplausiblen Zahlen weder ein KGV noch ein fairer Wert noch ein Urteil da.
-// Zweite Regel ohne Schaetzungen (Runde16): Gewinn je Aktie mal Aktienzahl gegen den Nettogewinn, Buchwert je Aktie
-// mal Aktienzahl gegen das Eigenkapital. KGV und KBV werden dann aus den Gesamtgroessen gerechnet oder bleiben leer.
+// Plausibility rule of the per-share figures (earnings of the last twelve months more than 2.4 times above the estimate
+// and P/E under 5, see Runde13b) for every profile, including one remembered from earlier: it did not yet know the check at fetch time,
+// or the estimate only came with the quote. Security page, valuation, Waage and metrics read the same cleaned profile,
+// so implausible figures yield neither a P/E nor a fair value nor a verdict.
+// Second rule without estimates (Runde16): EPS times share count against net profit, book value per share
+// times share count against equity. P/E and P/B are then computed from the totals or stay empty.
 object ProfilPlausibel {
 
-    // [0.90] Die letzten vier Quartale, nur wenn jedes einen Gewinn hat: ein Quartal mit Gewinn 0 meldet die Quelle, wenn es fehlt (BASF 3. Quartal
-    // 2026), es ist kein Gewinn von null. Dann gilt der Jahreswert statt einer zu kleinen Summe.
-    fun vierQuartale(p: MarketApi.Profile): List<MarketApi.FinPeriod>? =
+    // [0.90] The last four quarters, only if each has earnings: the source reports a quarter with earnings 0 when it is missing (BASF Q3
+    // 2026), it is not earnings of zero. Then the annual value applies instead of a sum that is too small.
+    fun lastFourQuarters(p: MarketApi.Profile): List<MarketApi.FinPeriod>? =
         p.quarterly.takeLast(4).takeIf { q -> q.size == 4 && q.all { it.earnings != 0.0 && it.earnings.isFinite() } }
 
-    // Nettogewinn der letzten zwoelf Monate: Summe der letzten vier Quartale (alle mit Gewinn), sonst das letzte Geschaeftsjahr
-    fun nettogewinn(p: MarketApi.Profile): Double {
-        val q = vierQuartale(p)
+    // Net profit of the last twelve months: sum of the last four quarters (all with earnings), otherwise the last fiscal year
+    fun trailingNetIncome(p: MarketApi.Profile): Double {
+        val q = lastFourQuarters(p)
         return if (q != null) q.sumOf { it.earnings } else p.netIncome
     }
 
-    // erwartetKurs: erwarteter Gewinn je Aktie aus dem Kursabruf (epsForward), 0 oder null ohne
-    // kurs, boersenwert, handelsWaehrung: aus dem Kursabruf; ohne Handelswaehrung entfaellt die zweite Regel
-    fun bereinigt(
+    // erwartetKurs: expected EPS from the quote fetch (epsForward), 0 or null without
+    // kurs, boersenwert, handelsWaehrung: from the quote fetch; without trading currency the second rule is skipped
+    fun cleaned(
         p: MarketApi.Profile, erwartetKurs: Double? = null,
         kurs: Double? = null, boersenwert: Double? = null, handelsWaehrung: String? = null, aktie: Boolean = false,
         kgvKurs: Double? = null,
-    ): MarketApi.Profile = ebitdaBereinigt(
-        abgeglichen(jeAktieBereinigt(bilanzEinheit(aktienGesamt(p, kurs, boersenwert, handelsWaehrung), boersenwert, handelsWaehrung), erwartetKurs, kurs, boersenwert, handelsWaehrung, aktie), kurs, boersenwert, handelsWaehrung, kgvKurs),
+    ): MarketApi.Profile = adjustEbitda(
+        reconcileProfile(adjustPerShareFigures(alignBalanceSheetUnit(totalShareCount(p, kurs, boersenwert, handelsWaehrung), boersenwert, handelsWaehrung), erwartetKurs, kurs, boersenwert, handelsWaehrung, aktie), kurs, boersenwert, handelsWaehrung, kgvKurs),
     )
 
-    // Zeigt die Umsatzreihe einen Sprung von mehr als dem 2,2-fachen von einem Jahr zum nächsten, hat die Quelle vermutlich
-    // Konzern- und Einzelabschluss gemischt (Toyota: 37, 18, 18, 51 Billionen Yen statt 37, 45, 48, 51).
-    fun umsatzSprung(p: MarketApi.Profile): Boolean =
+    // If the revenue series shows a jump of more than 2.2 times from one year to the next, the source has probably
+    // mixed consolidated and single-entity statements (Toyota: 37, 18, 18, 51 trillion yen instead of 37, 45, 48, 51).
+    fun hasRevenueJump(p: MarketApi.Profile): Boolean =
         p.yearly.map { it.revenue }.filter { it > 0.0 }.zipWithNext().any { (a, b) -> b / a > 2.2 || a / b > 2.2 }
 
-    // Umsatz und Nettogewinn je Geschäftsjahr aus den Jahresabschlüssen (ws/fundamentals-timeseries). Der Umsatz ersetzt den Wert des
-    // Diagramms der Quelle ab einer Abweichung von einem Fünftel (das Diagramm mischt mitunter Konzern- und Einzelabschluss). Der
-    // Nettogewinn gilt ab einem Prozent Abweichung aus dem Jahresabschluss, damit Seite und Bericht dieselbe Zahl und dasselbe
-    // Wachstum nennen. Ein fehlender Gewinn des Diagramms wird aus dem Abschluss ergänzt.
-    fun jahreAbgeglichen(p0: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
-        val p = luckenGefuellt(p0, jahre)
+    // Revenue and net profit per fiscal year from the annual statements (ws/fundamentals-timeseries). The revenue replaces the value of the
+    // source's chart from a deviation of one fifth (the chart sometimes mixes consolidated and single-entity statements). The
+    // net profit is taken from the annual statement from a deviation of one percent, so that page and report state the same number and the same
+    // growth. A profit missing in the chart is filled in from the statement.
+    fun reconcileFiscalYears(p0: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
+        val p = fillProfileGaps(p0, jahre)
         if (jahre.isNullOrEmpty() || p.yearly.isEmpty()) return p
         var geaendert = false
         val neu = p.yearly.map { y ->
@@ -59,9 +59,9 @@ object ProfilPlausibel {
         return if (geaendert) p.copy(yearly = neu) else p
     }
 
-    // [0.90] Fuehrt die Quelle Umsatz oder EBITDA der letzten zwoelf Monate leer (Yahoo am 15.12.2026), gelten Umsatz und EBIT plus Abschreibungen des
-    // letzten Abschlusses (nur in derselben Waehrung). Ohne beide Angaben bleibt es leer, nie null als Wert.
-    internal fun luckenGefuellt(p: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
+    // [0.90] If the source carries revenue or EBITDA of the last twelve months empty (Yahoo on 15.12.2026), revenue and EBIT plus depreciation and
+    // amortization of the last statement apply (only in the same currency). Without both figures it stays empty, never zero as a value.
+    internal fun fillProfileGaps(p: MarketApi.Profile, jahre: List<app.tryfolio.engine.Qualitaet.Jahr>?): MarketApi.Profile {
         val l = jahre?.maxByOrNull { it.ende } ?: return p
         if (p.financialCurrency.isNotBlank() && l.waehrung.isNotBlank() && p.financialCurrency != l.waehrung) return p
         var r = p
@@ -74,28 +74,28 @@ object ProfilPlausibel {
         return r
     }
 
-    // Firmen mit mehreren Gattungen (A- und B-Aktien): zaehlt die Quelle nur eine, gilt Boersenwert durch Kurs als Gesamtzahl. Wirkt auch auf ein
-    // von frueher gemerktes Profil. Ohne verlaessliche Gesamtzahl bleibt die Zahl und das Profil merkt, dass sie nur eine Gattung zaehlt.
-    private fun aktienGesamt(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
+    // Companies with several share classes (A and B shares): if the source counts only one, market cap divided by price is taken as the total count.
+    // Also applies to a profile remembered from earlier. Without a reliable total count the number stays and the profile notes that it counts only one class.
+    private fun totalShareCount(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
         val s = p.mehr.aktien
-        // Ein beim Abruf erkannter Hinweis bleibt: dort lagen zwei Wege zur Gesamtzahl vor, die sich widersprachen
+        // A note detected at fetch time stays: there two ways to the total count were available that contradicted each other
         if (!(s > 0.0) || p.mehr.aktienNurGattung) return p
-        val k = kurs?.takeIf { it > 0.0 }?.let { Runde16.kursInHauptwaehrung(it, handelsWaehrung) }
-        val schein = app.tryfolio.engine.Aktienzahl.hinterlegung(p.longName + " " + p.shortName, p.country, handelsWaehrung)
-        val z = app.tryfolio.engine.Aktienzahl.waehle(s, null, boersenwert?.takeIf { it > 0.0 }, k, schein)
+        val k = kurs?.takeIf { it > 0.0 }?.let { Runde16.priceInMajorCurrency(it, handelsWaehrung) }
+        val schein = app.tryfolio.engine.Aktienzahl.isDepositaryReceipt(p.longName + " " + p.shortName, p.country, handelsWaehrung)
+        val z = app.tryfolio.engine.Aktienzahl.chooseValue(s, null, boersenwert?.takeIf { it > 0.0 }, k, schein)
         if (z.aktien == s) return p
         return p.copy(mehr = p.mehr.copy(aktien = z.aktien))
     }
 
-    // Bilanzsumme und Posten des Profils in Millionen oder Tausend statt Einheiten: wie in Qualitaet.einheitBereinigt auf die
-    // Einheit des Umsatzes gebracht, sonst (kein Faktor passt) ohne Bilanzsumme, Verbindlichkeiten und Eigenkapital. Der Boersenwert zaehlt nur,
-    // wenn Handels- und Berichtswaehrung dieselbe sind.
-    private fun bilanzEinheit(p: MarketApi.Profile, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
+    // Total assets and items of the profile in millions or thousands instead of units: brought to the unit of the revenue as in
+    // Qualitaet.unitCorrected, otherwise (no factor fits) without total assets, liabilities and equity. The market cap counts only
+    // if trading and reporting currency are the same.
+    private fun alignBalanceSheetUnit(p: MarketApi.Profile, boersenwert: Double?, handelsWaehrung: String?): MarketApi.Profile {
         if (!(p.totalAssets > 0.0)) return p
         val umsatz = p.revenue.takeIf { it > 0.0 } ?: p.yearly.lastOrNull()?.revenue?.takeIf { it > 0.0 }
-        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.hauptwaehrung(p.financialCurrency) == Runde16.hauptwaehrung(handelsWaehrung))
+        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.majorCurrency(p.financialCurrency) == Runde16.majorCurrency(handelsWaehrung))
         val mv = if (gleich) boersenwert?.takeIf { it > 0.0 } ?: p.marketCap.takeIf { it > 0.0 } else null
-        val f = Runde20.bilanzFaktor(p.totalAssets, umsatz, mv) ?: return p.copy(totalAssets = 0.0, totalLiabilities = 0.0, equity = 0.0)
+        val f = Runde20.balanceScaleFactor(p.totalAssets, umsatz, mv) ?: return p.copy(totalAssets = 0.0, totalLiabilities = 0.0, equity = 0.0)
         if (f == 1.0) return p
         val grenze = p.totalAssets * 1.5
         fun g(x: Double): Double = if (kotlin.math.abs(x) <= grenze) x * f else x
@@ -105,19 +105,19 @@ object ProfilPlausibel {
         )
     }
 
-    // Gesamtgroessen gehen vor: KGV, Gewinn je Aktie und Nettomarge, die den Betraegen daneben widersprechen (Runde20.abgleich),
-    // werden aus Boersenwert, Nettogewinn, Aktienzahl und Umsatz gerechnet. Modelle, Urteil und Anzeige lesen dasselbe bereinigte Profil.
-    private fun abgeglichen(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?, kgvKurs: Double?): MarketApi.Profile {
-        val q = vierQuartale(p) ?: emptyList()
+    // Totals take precedence: P/E, EPS and net margin that contradict the amounts next to them (Runde20.abgleich)
+    // are computed from market cap, net profit, share count and revenue. Models, verdict and display read the same cleaned profile.
+    private fun reconcileProfile(p: MarketApi.Profile, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?, kgvKurs: Double?): MarketApi.Profile {
+        val q = lastFourQuarters(p) ?: emptyList()
         val vier = q.size == 4
         val j = p.yearly.lastOrNull()
         val netto = if (vier) q.sumOf { it.earnings } else j?.earnings?.takeIf { it != 0.0 } ?: p.netIncome.takeIf { it != 0.0 }
         val umsatz = if (vier) q.sumOf { it.revenue } else j?.revenue?.takeIf { it > 0.0 } ?: p.revenue.takeIf { it > 0.0 }
-        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.hauptwaehrung(p.financialCurrency) == Runde16.hauptwaehrung(handelsWaehrung))
-        val a = Runde20.abgleich(
+        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.majorCurrency(p.financialCurrency) == Runde16.majorCurrency(handelsWaehrung))
+        val a = Runde20.matchUp(
             kgvGeliefert = p.trailingPe.takeIf { it > 0.0 } ?: kgvKurs?.takeIf { it > 0.0 },
             boersenwert = if (p.jeAktieGesperrt) null else boersenwert?.takeIf { it > 0.0 },
-            kurs = kurs?.takeIf { it > 0.0 }?.let { Runde16.kursInHauptwaehrung(it, handelsWaehrung) },
+            kurs = kurs?.takeIf { it > 0.0 }?.let { Runde16.priceInMajorCurrency(it, handelsWaehrung) },
             aktienQuelle = p.mehr.aktien.takeIf { it > 0.0 },
             netto = netto, umsatz = umsatz, margeGeliefert = p.profitMargin, waehrungGleich = gleich,
         )
@@ -131,14 +131,14 @@ object ProfilPlausibel {
         return r
     }
 
-    // Ein EBITDA ueber dem Bruttogewinn (aus dem Abschluss, sonst Umsatz mal Bruttomarge) entfaellt samt EBITDA-Marge; Wertpapierseite,
-    // Finanzblatt, Stabilitaet und Kennzahlen lesen dasselbe bereinigte Profil
-    private fun ebitdaBereinigt(p: MarketApi.Profile): MarketApi.Profile {
+    // An EBITDA above gross profit (from the statement, otherwise revenue times gross margin) is dropped together with the EBITDA margin; security page,
+    // financial sheet, stability and metrics read the same cleaned profile
+    private fun adjustEbitda(p: MarketApi.Profile): MarketApi.Profile {
         val umsatz = p.revenue.takeIf { it > 0.0 } ?: p.yearly.lastOrNull()?.revenue
         val brutto = p.yearly.lastOrNull()?.grossProfit
         val betragMarge = if (p.mehr.ebitdaMarge != 0.0 && umsatz != null && umsatz > 0.0) umsatz * p.mehr.ebitdaMarge / 100.0 else 0.0
-        val ebitdaWeg = Runde20.ebitdaFalsch(p.ebitda, umsatz, p.grossMargin, brutto)
-        val margeWeg = betragMarge != 0.0 && Runde20.ebitdaFalsch(betragMarge, umsatz, p.grossMargin, brutto)
+        val ebitdaWeg = Runde20.isEbitdaWrong(p.ebitda, umsatz, p.grossMargin, brutto)
+        val margeWeg = betragMarge != 0.0 && Runde20.isEbitdaWrong(betragMarge, umsatz, p.grossMargin, brutto)
         if (!ebitdaWeg && !margeWeg) return p
         return p.copy(
             ebitda = if (ebitdaWeg) 0.0 else p.ebitda,
@@ -146,33 +146,33 @@ object ProfilPlausibel {
         )
     }
 
-    private fun jeAktieBereinigt(
+    private fun adjustPerShareFigures(
         p: MarketApi.Profile, erwartetKurs: Double?, kurs: Double?, boersenwert: Double?, handelsWaehrung: String?, aktie: Boolean,
     ): MarketApi.Profile {
-        val erwartet = Runde14z.erwartetEps(
+        val erwartet = Runde14z.expectedEps(
             p.epsErwartet, p.mehr.gewinnErwartet, erwartetKurs,
             kurs = p.currentPrice, kgvErwartet = p.forwardPe,
         )
-        val alt = Runde14z.gewinnUnbrauchbar(p.eps, erwartet, p.trailingPe)
-        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.hauptwaehrung(p.financialCurrency) == Runde16.hauptwaehrung(handelsWaehrung))
-        val k = Runde16.kursInHauptwaehrung(kurs?.takeIf { it > 0.0 } ?: p.currentPrice, handelsWaehrung)
-        val neu = Runde16.pruefen(
+        val alt = Runde14z.isEarningsUnusable(p.eps, erwartet, p.trailingPe)
+        val gleich = handelsWaehrung != null && (p.financialCurrency.isBlank() || Runde16.majorCurrency(p.financialCurrency) == Runde16.majorCurrency(handelsWaehrung))
+        val k = Runde16.priceInMajorCurrency(kurs?.takeIf { it > 0.0 } ?: p.currentPrice, handelsWaehrung)
+        val neu = Runde16.verify(
             eps = p.eps, buchwert = p.mehr.buchwertJeAktie, kurs = k,
             boersenwert = boersenwert?.takeIf { it > 0.0 } ?: p.marketCap, aktien = p.mehr.aktien,
-            nettogewinn = nettogewinn(p), eigenkapital = p.equity, waehrungGleich = gleich,
+            nettogewinn = trailingNetIncome(p), eigenkapital = p.equity, waehrungGleich = gleich,
             kgvRechnen = boersenwert != null && boersenwert > 0.0,
         )
-        // Fehlt der Gewinn je Aktie (die Quelle oder die erste Pruefung beim Abruf hat ihn geleert), zeigt die Seite
-        // auch kein KGV, kein Modell mit Gewinn je Aktie und kein Urteil. Ein KGV aus dem Kursabruf zaehlt dann ebenfalls nicht: gesperrt
-        // gilt es als leer (kgvSperre in AppState). Die Pruefung gilt bei jedem Anzeigen, auch fuer ein von frueher gemerktes Profil.
+        // If EPS is missing (the source or the first check at fetch time emptied it), the page also shows
+        // no P/E, no model with EPS and no verdict. A P/E from the quote fetch then does not count either: blocked,
+        // it counts as empty (kgvSperre in AppState). The check applies on every display, including for a profile remembered from earlier.
         if (!alt && !neu.unbrauchbar) {
-            return if (Runde20.epsFehlt(p.eps, aktie) && !p.jeAktieGesperrt) {
+            return if (Runde20.isEpsMissing(p.eps, aktie) && !p.jeAktieGesperrt) {
                 p.copy(trailingPe = 0.0, mehr = p.mehr.copy(peg = 0.0), jeAktieGesperrt = true)
             } else p
         }
         val rate = p.dividendRate
         val dividendeWeg = (alt && erwartet != null && rate > erwartet) ||
-            (neu.unbrauchbar && rate > 0.0 && !Runde16.ausschuettungBelegt(rate, neu.aktien, nettogewinn(p)))
+            (neu.unbrauchbar && rate > 0.0 && !Runde16.isPayoutPlausible(rate, neu.aktien, trailingNetIncome(p)))
         return p.copy(
             eps = 0.0, trailingPe = neu.kgv ?: 0.0, priceToBook = neu.kbv ?: 0.0,
             dividendYield = if (dividendeWeg) 0.0 else p.dividendYield,

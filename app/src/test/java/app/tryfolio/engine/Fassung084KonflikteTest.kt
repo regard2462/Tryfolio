@@ -9,11 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// Reiner Offline-Unit-Test (kein Netz!) fuer Wikipedia-Konflikt-Parsing, Abgleich gegen UCDP-Konflikte
-// aus assets/globus/konflikte.json, Wikipedia-Link-Zuordnung und zweisprachige Texte.
+// pure offline unit test (no network!) for Wikipedia conflict parsing, matching against UCDP conflicts
+// from assets/globus/konflikte.json, Wikipedia link mapping and bilingual texts.
 class Fassung084KonflikteTest {
 
-    private fun ladeUcdpStand(): Konflikte.Stand {
+    private fun loadUcdpSnapshot(): Konflikte.Stand {
         val kandidaten = listOf(
             File("src/main/assets/globus/konflikte.json"),
             File("app/src/main/assets/globus/konflikte.json"),
@@ -21,16 +21,16 @@ class Fassung084KonflikteTest {
         )
         val datei = kandidaten.firstOrNull { it.isFile }
             ?: error("assets/globus/konflikte.json nicht gefunden (cwd=${File(".").absolutePath})")
-        return requireNotNull(Konflikte.lesen(datei.readText(Charsets.UTF_8)))
+        return requireNotNull(Konflikte.readFrom(datei.readText(Charsets.UTF_8)))
     }
 
-    private fun ladeErklaerungen(): LageErklaerungen.Datei? {
+    private fun loadConflictExplanations(): LageErklaerungen.Datei? {
         val kandidaten = listOf(
             File("src/main/assets/welt/erklaerungen.json"),
             File("app/src/main/assets/welt/erklaerungen.json"),
             File("../app/src/main/assets/welt/erklaerungen.json"),
         )
-        return kandidaten.firstOrNull { it.isFile }?.let { LageErklaerungen.lesen(it.readText(Charsets.UTF_8)) }
+        return kandidaten.firstOrNull { it.isFile }?.let { LageErklaerungen.readFrom(it.readText(Charsets.UTF_8)) }
     }
 
     private val beispielEnHtml = """
@@ -81,8 +81,8 @@ class Fassung084KonflikteTest {
     """.trimIndent()
 
     @Test
-    fun parseEnHtmlExtrahiertFaktenUndLinks() {
-        val stand = KonfliktWiki.parseSeite(beispielEnHtml, "en", 1_700_000_000_000L)
+    fun parseEnHtmlExtractsFactsAndLinks() {
+        val stand = KonfliktWiki.parseConflictPage(beispielEnHtml, "en", 1_700_000_000_000L)
         assertNotNull(stand)
         stand!!
         assertEquals("en", stand.sprache)
@@ -107,13 +107,13 @@ class Fassung084KonflikteTest {
         assertEquals(KonfliktWiki.INT_BEGRENZT, ecu.intensitaet)
         assertEquals("2024", ecu.beginn)
 
-        // Kein langer Fliesstext (CC BY-SA 4.0)
+        // no long running text (CC BY-SA 4.0)
         assertTrue(stand.eintraege.all { it.name.length <= 140 && it.region.length <= 60 })
     }
 
     @Test
-    fun parseDeHtmlExtrahiertRegionUndIntensitaet() {
-        val stand = KonfliktWiki.parseSeite(beispielDeHtml, "de", 1_700_000_000_000L)
+    fun parseDeHtmlExtractsRegionAndIntensity() {
+        val stand = KonfliktWiki.parseConflictPage(beispielDeHtml, "de", 1_700_000_000_000L)
         assertNotNull(stand)
         stand!!
         assertEquals("de", stand.sprache)
@@ -129,23 +129,23 @@ class Fassung084KonflikteTest {
     }
 
     @Test
-    fun fehlerhafteAntwortErgibtNullOhneAbsturz() {
-        assertNull(KonfliktWiki.parseSeite("", "en", 0L))
-        assertNull(KonfliktWiki.parseSeite("   ", "en", 0L))
-        assertNull(KonfliktWiki.parseSeite("<html><body><p>Kein Inhalt</p></body></html>", "en", 0L))
-        assertNull(KonfliktWiki.parseSeite("<table class=\"wikitable\"><tr><th>Ohne Konflikt</th></tr><tr><td>x</td></tr></table>", "de", 0L))
+    fun faultyResponseYieldsNullWithoutCrash() {
+        assertNull(KonfliktWiki.parseConflictPage("", "en", 0L))
+        assertNull(KonfliktWiki.parseConflictPage("   ", "en", 0L))
+        assertNull(KonfliktWiki.parseConflictPage("<html><body><p>Kein Inhalt</p></body></html>", "en", 0L))
+        assertNull(KonfliktWiki.parseConflictPage("<table class=\"wikitable\"><tr><th>Ohne Konflikt</th></tr><tr><td>x</td></tr></table>", "de", 0L))
     }
 
     @Test
-    fun abgleichGegenUcdpFiltertBekannteUndBehaeltNeue() {
-        val ucdp = ladeUcdpStand()
-        val erk = ladeErklaerungen()
-        val stand = requireNotNull(KonfliktWiki.parseSeite(beispielEnHtml, "en", 1_700_000_000_000L))
+    fun matchingAgainstUcdpFiltersKnownAndKeepsNew() {
+        val ucdp = loadUcdpSnapshot()
+        val erk = loadConflictExplanations()
+        val stand = requireNotNull(KonfliktWiki.parseConflictPage(beispielEnHtml, "en", 1_700_000_000_000L))
 
-        val weitere = KonfliktWiki.abgleichen(stand.eintraege, ucdp, null, erk)
+        val weitere = KonfliktWiki.reconcile(stand.eintraege, ucdp, null, erk)
         val namen = weitere.map { it.name }.toSet()
 
-        // Bereits in UCDP enthalten -> herausgefiltert
+        // already contained in UCDP -> filtered out
         assertFalse("Russo-Ukrainian war" in namen)
         assertFalse("Sudanese civil war" in namen)
         assertFalse("Myanmar civil war" in namen)
@@ -153,19 +153,19 @@ class Fassung084KonflikteTest {
         assertFalse("Gang war in Haiti" in namen)
         assertFalse("Mali War" in namen)
 
-        // Nicht in UCDP 2025 -> bleibt als Zusatzkonflikt fuer die Wikipedia-Karte
+        // not in UCDP 2025 -> stays as additional conflict for the Wikipedia card
         assertTrue("Mexican drug war" in namen)
         assertTrue("Ecuadorian conflict" in namen)
         assertEquals(2, weitere.size)
     }
 
     @Test
-    fun abgleichDeListeFiltertSudanUndBehaeltMexikoUndEcuador() {
-        val ucdp = ladeUcdpStand()
-        val erk = ladeErklaerungen()
-        val stand = requireNotNull(KonfliktWiki.parseSeite(beispielDeHtml, "de", 1_700_000_000_000L))
+    fun germanListMatchingDropsSudanKeepsMexicoAndEcuador() {
+        val ucdp = loadUcdpSnapshot()
+        val erk = loadConflictExplanations()
+        val stand = requireNotNull(KonfliktWiki.parseConflictPage(beispielDeHtml, "de", 1_700_000_000_000L))
 
-        val weitere = KonfliktWiki.abgleichen(stand.eintraege, ucdp, null, erk)
+        val weitere = KonfliktWiki.reconcile(stand.eintraege, ucdp, null, erk)
         val namen = weitere.map { it.name }.toSet()
 
         assertFalse("Krieg im Sudan" in namen)
@@ -174,20 +174,20 @@ class Fassung084KonflikteTest {
     }
 
     @Test
-    fun jederUcdpKonfliktHatGueltigenWikipediaLink() {
-        val ucdp = ladeUcdpStand()
+    fun everyUcdpConflictHasValidWikipediaLink() {
+        val ucdp = loadUcdpSnapshot()
         val alleSchluessel = ucdp.nachLand.values.flatten().map { it.seiteA + "|" + it.seiteB }.distinct()
         assertTrue("UCDP-Konflikte muessen geladen sein", alleSchluessel.size >= 50)
 
         for (schluessel in alleSchluessel) {
-            assertTrue("Kuratierten Wikipedia-Link erwartet fuer: $schluessel", KonfliktWiki.hatKuratiertenLink(schluessel))
+            assertTrue("Kuratierten Wikipedia-Link erwartet fuer: $schluessel", KonfliktWiki.hasCuratedLink(schluessel))
             val deLink = KonfliktWiki.wikiLink(schluessel, deutsch = true)
             val enLink = KonfliktWiki.wikiLink(schluessel, deutsch = false)
             assertTrue("Ungueltiger DE-Link fuer $schluessel: $deLink", deLink.startsWith("https://de.wikipedia.org/wiki/") || deLink.startsWith("https://en.wikipedia.org/wiki/"))
             assertTrue("Ungueltiger EN-Link fuer $schluessel: $enLink", enLink.startsWith("https://en.wikipedia.org/wiki/"))
         }
 
-        // Deutsch bevorzugt, sonst Englisch
+        // German preferred, otherwise English
         assertEquals(
             "https://de.wikipedia.org/wiki/Russisch-Ukrainischer_Krieg",
             KonfliktWiki.wikiLink("Government of Russia (Soviet Union)|Government of Ukraine", deutsch = true),
@@ -196,20 +196,20 @@ class Fassung084KonflikteTest {
             "https://en.wikipedia.org/wiki/Russo-Ukrainian_war",
             KonfliktWiki.wikiLink("Government of Russia (Soviet Union)|Government of Ukraine", deutsch = false),
         )
-        // Ohne deutschen Artikel faellt deutsch auf englischen Wikipedia-Artikel zurueck
+        // without German article, German falls back to the English Wikipedia article
         assertEquals(
             "https://en.wikipedia.org/wiki/Insurgency_in_Southeastern_Nigeria",
             KonfliktWiki.wikiLink("Government of Nigeria|IPOB", deutsch = true),
         )
-        // Unbekannter zukuenftiger Konflikt liefert sauberen Rueckfall-Link
+        // unknown future conflict yields a clean fallback link
         val rueckfall = KonfliktWiki.wikiLink("Government of Fantasialand|Rebellen", deutsch = true)
         assertTrue(rueckfall.startsWith("https://de.wikipedia.org/"))
     }
 
     @Test
-    fun zweisprachigeTexteVollstaendigUndRegelkonform() {
-        val deKeys = Konflikte084Texte.schluessel(true)
-        val enKeys = Konflikte084Texte.schluessel(false)
+    fun bilingualTextsCompleteAndCompliant() {
+        val deKeys = Konflikte084Texte.keyOf(true)
+        val enKeys = Konflikte084Texte.keyOf(false)
         assertEquals(deKeys, enKeys)
         for (k in deKeys) {
             val de = Konflikte084Texte.text(true, k, "5")

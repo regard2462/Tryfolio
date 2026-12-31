@@ -4,17 +4,17 @@ import app.tryfolio.engine.InsiderTrend
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// Insidergeschaefte weiterer europaeischer Laender (seit 5.8), zuerst Schweden: das oeffentliche Insynsregister der
-// Finansinspektionen (Meldungen nach Art. 19 MAR), als CSV ohne Anmeldung. Die App holt die Meldungen auf dem Geraet bei den
-// Behoerden und speichert sie nur dort: beim ersten Mal einen Zeitraum von einigen Monaten (Etappen), danach laufend.
+// Insider transactions of further European countries (since 5.8), first Sweden: the public Insynsregister of
+// Finansinspektionen (filings under Art. 19 MAR), as CSV without registration. The app fetches the filings on the device from the
+// authorities and stores them only there: the first time a period of several months (in stages), afterwards continuously.
 object EuInsider {
     const val QUELLE_SE = "Finansinspektionen, Insynshandel (fi.se)"
 
-    // Laender mit eigenem Register.
+    // Countries with a register of their own.
     val LAENDER = listOf("SE", "FR", "NL", "CH")
 
-    // Land, dessen Register eine Aktie mit dieser ISIN wahrscheinlich fuehrt (zum Nachladen, bevor sie bekannt ist).
-    fun landFuerIsin(isin: String): String? = when (isin.take(2)) {
+    // Country whose register probably carries a stock with this ISIN (for loading more before it is known).
+    fun countryForIsin(isin: String): String? = when (isin.take(2)) {
         "SE" -> "SE"
         "FR" -> "FR"
         "NL" -> "NL"
@@ -25,18 +25,18 @@ object EuInsider {
 
     @Serializable
     data class Geschaeft(
-        // Emittent, ISIN, meldende Person und (bei Nahestehenden) die Fuehrungsperson, fuer die gemeldet wird.
+        // Issuer, ISIN, reporting person and (for closely associated persons) the manager on whose behalf they report.
         val e: String,
         val isin: String,
         val p: String,
         val fuer: String = "",
-        // Rolle (S Spitze, F Fuehrung, A Aufsicht, N nahestehend) und Funktion im Wortlaut.
+        // Role (S top, F management, A supervision, N closely associated) and function verbatim.
         val r: String = "N",
         val t: String = "",
-        // Art des Instruments; Art des Geschaefts K Kauf, V Verkauf, S Sonstiges (Zeichnung, Zuteilung, Schenkung ...).
+        // Type of instrument; type of transaction K buy, V sale, S other (subscription, allotment, gift ...).
         val i: String = "",
         val art: String = "S",
-        // Tag des Geschaefts und der Veroeffentlichung, JJJJ-MM-TT.
+        // Day of the transaction and of publication, YYYY-MM-DD.
         val d: String,
         val v: String = "",
         val n: Double = 0.0,
@@ -44,31 +44,31 @@ object EuInsider {
         val wert: Double = 0.0,
         val w: String = "",
         val o: String = "",
-        // Kennung der Meldung und Link zum Original (seit 5.9, Frankreich, Niederlande, Grossbritannien und weitere).
+        // Identifier of the filing and link to the original (since 5.9, France, Netherlands, United Kingdom and others).
         val id: String = "",
         val q: String = "",
-        // Kennung an der Heimatboerse (NSE-Symbol oder BSE-Code, HKEX-Code, ASX-Kuerzel) fuer Laender ohne ISIN in der Quelle.
+        // Identifier on the home exchange (NSE symbol or BSE code, HKEX code, ASX ticker) for countries without an ISIN in the source.
         val c: String = "",
-        // Schluessel der Person, wenn der Name durch den Platzhalter ersetzt ist (nahestehende natuerliche Personen, siehe Nahestehend),
-        // und Kennung der Fuehrungsperson, fuer die sie meldet (fuer bleibt dann leer).
+        // Key of the person when the name is replaced by the placeholder (closely associated natural persons, see Nahestehend),
+        // and identifier of the manager on whose behalf they report (fuer then stays empty).
         val pk: String = "",
         val fk: String = "",
     ) {
-        // Name oder, bei nahestehenden Personen, Platzhalter mit Schluessel: fuer Gruppierung, Zaehlung und Zusammenfuehren.
-        val person: String get() = Nahestehend.person(p, pk)
+        // Name or, for closely associated persons, placeholder with key: for grouping, counting and merging.
+        val person: String get() = Nahestehend.personOf(p, pk)
 
-        // Kennung der Entscheidung: die Fuehrungsperson und ihre Angehoerigen zaehlen als eine Person. Nie zur Anzeige.
+        // Identifier of the decision: the manager and their relatives count as one person. Never for display.
         val fuehrung: String
             get() = when {
                 fk.isNotEmpty() -> fk
-                fuer.isNotBlank() -> Nahestehend.fuehrungsKennung(fuer)
+                fuer.isNotBlank() -> Nahestehend.managerPseudonym(fuer)
                 p.isBlank() -> id
-                Nahestehend.ist(p) -> person
-                else -> Nahestehend.fuehrungsKennung(p)
+                Nahestehend.isWarHeadline(p) -> person
+                else -> Nahestehend.managerPseudonym(p)
             }
 
-        // Name fuer die Anzeige, bei nahestehenden Personen mit dem Emittenten der Fuehrungsperson.
-        val anzeigeName: String get() = Nahestehend.anzeige(p, e)
+        // Name for display, for closely associated persons with the issuer of the manager.
+        val anzeigeName: String get() = Nahestehend.displayOf(p, e)
         val kauf: Boolean get() = art == "K"
         val verkauf: Boolean get() = art == "V"
         val schluessel: String get() = if (id.isNotEmpty()) "$id|$isin|$d|$art|$n" else "$person|$isin|$d|$art"
@@ -87,38 +87,38 @@ object EuInsider {
         val quelle: String = QUELLE_SE,
         val geschaefte: List<Geschaeft> = emptyList(),
         val abgerufen: Long = 0L,
-        // Land der Quelle (seit 5.9) und Kennungen schon gelesener Meldungen, auch solcher ohne Geschaeft.
+        // Country of the source (since 5.9) and identifiers of filings already read, also of those without a transaction.
         val land: String = "SE",
         val gelesen: List<String> = emptyList(),
-        // Tag des letzten Abrufs je Aktie (Symbol), fuer Laender, die je Aktie geholt werden (seit 5.91).
+        // Day of the last fetch per stock (symbol), for countries that are fetched per stock (since 5.91).
         val je: Map<String, String> = emptyMap(),
-        // Spanne ohne Daten zwischen gespeichertem Stand und nachgeholtem Zeitraum (JJJJ-MM-TT), leer ohne Luecke.
+        // Span without data between the stored state and the backfilled period (YYYY-MM-DD), empty without a gap.
         val lueckeVon: String = "",
         val lueckeBis: String = "",
-        // Beginn des Zeitraums, der noch in Etappen nachzuholen ist (JJJJ-MM-TT); leer, wenn nichts mehr nachzuholen ist.
+        // Start of the period still to be backfilled in stages (YYYY-MM-DD); empty if there is nothing left to backfill.
         val nachholVon: String = "",
     ) {
-        fun luecke(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
+        fun gapIn(): app.tryfolio.engine.Luecke.Spanne? = app.tryfolio.engine.Luecke.Spanne(lueckeVon, lueckeBis).takeIf { !it.leer }
     }
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    // Staende ohne Kennzeichen "namen" oder mit einer aelteren Stufe tragen Namen nahestehender Personen oder deren Kennung ohne
-    // Salz: beim Lesen einmal umstellen (Schweden, Frankreich, Niederlande). Geschriebene Staende tragen das Kennzeichen.
-    fun lesen(text: String): Datei? = runCatching {
+    // States without the flag "namen" or with an older stage carry names of closely associated persons or their identifier without
+    // salt: convert once on reading (Sweden, France, Netherlands). Written states carry the flag.
+    fun readFrom(text: String): Datei? = runCatching {
         val d = json.decodeFromString(Datei.serializer(), text)
-        if (Nahestehend.gekennzeichnet(text)) d else d.copy(geschaefte = d.geschaefte.map { Nahestehend.euAelter(d.land, it) })
+        if (Nahestehend.isFlaggedRelated(text)) d else d.copy(geschaefte = d.geschaefte.map { Nahestehend.anonymizeOldEu(d.land, it) })
     }.getOrNull()
 
-    fun schreiben(d: Datei): String = Nahestehend.kennzeichnen(json.encodeToString(Datei.serializer(), d))
+    fun writeOut(d: Datei): String = Nahestehend.markAnonymized(json.encodeToString(Datei.serializer(), d))
 
-    // ------------------------------------------------------------ Schweden: Export der FI
+    // ------------------------------------------------------------ Sweden: export of the FI
 
-    fun exportAdresse(von: String, bis: String): String =
+    fun exportUrl(von: String, bis: String): String =
         "https://marknadssok.fi.se/Publiceringsklient/sv-SE/Search/Search?SearchFunctionType=Insyn&Publiceringsdatum.From=$von" +
             "&Publiceringsdatum.To=$bis&button=export"
 
-    // Der Export ist UTF-16, teils ohne Byte-Order-Mark.
+    // The export is UTF-16, partly without a byte order mark.
     fun text(roh: ByteArray): String = when {
         roh.size >= 2 && roh[0] == 0xFF.toByte() && roh[1] == 0xFE.toByte() -> String(roh, 2, roh.size - 2, Charsets.UTF_16LE)
         roh.size >= 2 && roh[0] == 0xFE.toByte() && roh[1] == 0xFF.toByte() -> String(roh, 2, roh.size - 2, Charsets.UTF_16BE)
@@ -126,7 +126,7 @@ object EuInsider {
         else -> String(roh, Charsets.UTF_8)
     }
 
-    fun rolleSchweden(befattning: String, naerstaende: String): String {
+    fun swedishRole(befattning: String, naerstaende: String): String {
         if (naerstaende.trim().equals("ja", true)) return "N"
         val b = befattning.lowercase().replace('\u00A0', ' ')
         return when {
@@ -136,10 +136,10 @@ object EuInsider {
         }
     }
 
-    private fun zahl(s: String): Double? = s.replace('\u00A0', ' ').replace(" ", "").replace(",", ".").toDoubleOrNull()
+    private fun numberFrom(s: String): Double? = s.replace('\u00A0', ' ').replace(" ", "").replace(",", ".").toDoubleOrNull()
 
-    // Aktuelle Meldungen des Exports, zusammengefasst je Person, ISIN, Tag und Art.
-    fun schwedenLesen(text: String): List<Geschaeft> {
+    // Current filings of the export, combined per person, ISIN, day and type.
+    fun parseSwedishTrades(text: String): List<Geschaeft> {
         val zeilen = app.tryfolio.engine.TradeRepublicImport.csv(text.trimStart('\uFEFF'), ';')
         val kopf = zeilen.firstOrNull()?.map { it.trim() } ?: return emptyList()
         fun idx(name: String) = kopf.indexOf(name)
@@ -153,15 +153,15 @@ object EuInsider {
             fun f(i: Int) = z.getOrNull(i)?.trim().orEmpty()
             if (f(iStatus) != "Aktuell") continue
             val isin = f(iIsin)
-            val n = zahl(f(iVol)) ?: continue
+            val n = numberFrom(f(iVol)) ?: continue
             if (isin.isBlank() || n <= 0) continue
-            val p = zahl(f(iPris)) ?: 0.0
+            val p = numberFrom(f(iPris)) ?: 0.0
             val art = when (f(iArt).lowercase()) { "förvärv" -> "K"; "avyttring" -> "V"; else -> "S" }
             val meldet = f(iMeldet)
             val person = f(iPerson)
             val g = Nahestehend.eu("SE", Geschaeft(
                 e = f(iEmittent), isin = isin, p = meldet, fuer = person.takeIf { it.isNotBlank() && it != meldet }.orEmpty(),
-                r = rolleSchweden(f(iBef), f(iNah)), t = f(iBef).replace('\u00A0', ' '), i = f(iTyp), art = art,
+                r = swedishRole(f(iBef), f(iNah)), t = f(iBef).replace('\u00A0', ' '), i = f(iTyp), art = art,
                 d = f(iTag).take(10), v = f(iPubl).take(10), n = n, wert = n * p, w = f(iWaehrung), o = f(iOrt),
             ))
             val alt = aus[g.schluessel]
@@ -170,30 +170,30 @@ object EuInsider {
         return aus.values.map { it.copy(preis = if (it.n > 0) it.wert / it.n else 0.0) }
     }
 
-    // ------------------------------------------------------------ Auswertung
+    // ------------------------------------------------------------ Evaluation
 
-    fun vereinen(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
+    fun mergeTrades(alt: List<Geschaeft>, neu: List<Geschaeft>, abTag: String): List<Geschaeft> {
         val m = LinkedHashMap<String, Geschaeft>()
         (alt + neu).forEach { m[it.schluessel] = it }
-        // Tippfehler im Jahr (etwa 2926) fallen weg
+        // Typos in the year (for instance 2926) are dropped
         val morgen = java.time.LocalDate.now().plusDays(1).toString()
         return m.values.filter { it.d >= abTag && it.d <= morgen }.sortedWith(compareByDescending<Geschaeft> { it.d }.thenByDescending { it.v })
     }
 
-    // Grobe Umrechnung in Euro, nur fuer die Schwelle des Insider-Trends.
+    // Rough conversion into euros, only for the threshold of the insider trend.
     private val KURS = mapOf("EUR" to 1.0, "USD" to 0.9, "GBP" to 1.15, "CHF" to 1.05, "SEK" to 0.09, "NOK" to 0.085, "DKK" to 0.134,
         "HKD" to 0.115, "CNY" to 0.125, "INR" to 0.011, "AUD" to 0.6, "CAD" to 0.66, "JPY" to 0.006,
         "CZK" to 0.04, "HUF" to 0.0025, "ISK" to 0.0066, "PLN" to 0.23, "RON" to 0.2, "BGN" to 0.51)
 
-    // Waehrungen der Laender seit 5.91 (Sri Lanka, Oman, Aegypten, Nigeria, Kuwait, Katar).
+    // Currencies of the countries since 5.91 (Sri Lanka, Oman, Egypt, Nigeria, Kuwait, Qatar).
     private val KURS_WELT = mapOf("LKR" to 0.0029, "OMR" to 2.25, "EGP" to 0.018, "NGN" to 0.00056, "KWD" to 2.8, "QAR" to 0.24)
 
-    fun inEuro(betrag: Double, waehrung: String): Double = betrag * (KURS[waehrung.uppercase()] ?: KURS_WELT[waehrung.uppercase()] ?: 1.0)
+    fun amountInEuro(betrag: Double, waehrung: String): Double = betrag * (KURS[waehrung.uppercase()] ?: KURS_WELT[waehrung.uppercase()] ?: 1.0)
 
     fun trend(liste: List<Geschaeft>, abTag: String): InsiderTrend.Ergebnis? =
-        InsiderTrend.auswerten(
-            // Kleinstbetraege (monatliche Mitarbeiterplaene, Bruchstuecke) zaehlen nicht als Entscheidung einer Person
-            liste.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && it.wert > 0 && it.n >= 10 && inEuro(it.wert, it.w) >= 2_000 }
+        InsiderTrend.evaluate(
+            // Tiny amounts (monthly employee plans, fractions) do not count as a decision of a person
+            liste.filter { (it.kauf || it.verkauf) && it.i.equals("Aktie", true) && it.wert > 0 && it.n >= 10 && amountInEuro(it.wert, it.w) >= 2_000 }
                 .map { InsiderTrend.Geschaeft(it.fuehrung, it.rolle, it.kauf, it.wert, it.d) },
             abTag,
         )

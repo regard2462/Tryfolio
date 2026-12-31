@@ -38,14 +38,14 @@ import app.tryfolio.market.StaatsgeldAbruf
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
 
-// Baustein „Staatsgeld“ im Block „Unternehmen“ einer Aktie: was die Firma als Auftragnehmer und als Empfaenger von
-// Zuschuessen, Zahlungen und Krediten vom Staat bekommt. Kernzeile: Summe der letzten zwoelf Monate, Veraenderung zu den
-// zwoelf davor, Anteil am Umsatz. Aufgeklappt: Verlauf je Jahr, Aufteilung in Auftraege und Zuschuesse, die Quellen
-// (USA, EU, Grossbritannien, EU-Haushalt) und eingeklappt die groessten Auftraggeber, Programme und Auftraege. Die Abrufe
-// laufen im Bereich der Seite, das Modell liegt im Merker (listenAbschnitt).
+// Building block „Staatsgeld“ in the „Unternehmen“ block of a stock: what the company receives from the state as a contractor and as a
+// recipient of grants, payments and loans. Core line: total of the last twelve months, change versus the
+// twelve before, share of revenue. Expanded: history per year, split into contracts and grants, the sources
+// (USA, EU, United Kingdom, EU budget) and, collapsed, the largest clients, programs and contracts. The fetches
+// run in the page's scope, the model lives in the Merker (listSection).
 
-// Dollar je Einheit einer Waehrung aus den Wechselkursen (Einheiten je Euro); null ohne Kurs
-internal fun staatsgeldUsdJe(waehrung: String, fx: Map<String, Double>): Double? {
+// Dollars per unit of a currency from the exchange rates (units per euro); null without a rate
+internal fun usdPerUnitForPublicFunds(waehrung: String, fx: Map<String, Double>): Double? {
     if (waehrung == "USD") return 1.0
     val usd = ExchangeRates.rate("USD", fx) ?: return null
     val w = ExchangeRates.rate(waehrung, fx) ?: return null
@@ -53,24 +53,24 @@ internal fun staatsgeldUsdJe(waehrung: String, fx: Map<String, Double>): Double?
 }
 
 @Composable
-internal fun StaatsgeldKarte(state: AppState, symbol: String, name: String, langerName: String?, profil: MarketApi.Profile?, merker: SeitenMerker?) {
+internal fun PublicFundsCard(state: AppState, symbol: String, name: String, langerName: String?, profil: MarketApi.Profile?, merker: SeitenMerker?) {
     val fx by state.market.fxKurse.collectAsStateWithLifecycle()
-    var erg by gemerkt<StaatsgeldAbruf.Ergebnis?>(merker, "fa-sg/$symbol") { null }
-    var geladen by gemerkt(merker, "fa-sg/$symbol/geladen") { false }
+    var erg by remembered<StaatsgeldAbruf.Ergebnis?>(merker, "fa-sg/$symbol") { null }
+    var geladen by remembered(merker, "fa-sg/$symbol/geladen") { false }
     LaunchedEffect(symbol) {
         if (geladen) return@LaunchedEffect
         val lade: suspend CoroutineScope.() -> Unit = {
-            erg = runCatching { state.behoerden.staatsgeld(symbol, FirmaName.namenDerSeite(symbol, name, langerName)) }.getOrNull()
-            // Ohne jede Antwort bleibt der Abruf offen und startet beim naechsten Aufruf neu
+            erg = runCatching { state.behoerden.stateMoneyStatements(symbol, FirmaName.pageCompanyNames(symbol, name, langerName)) }.getOrNull()
+            // Without any response the fetch stays open and restarts on the next call
             if (erg != null) geladen = true
         }
-        if (merker != null) merker.abrufBisFertig("fa-sg/$symbol", { geladen }, lade) else lade()
+        if (merker != null) merker.fetchUntilDone("fa-sg/$symbol", { geladen }, lade) else lade()
     }
     val umsatz = remember(profil?.revenue, profil?.financialCurrency, fx) {
         val p = profil
-        if (p == null || p.revenue <= 0 || p.financialCurrency.isBlank()) null else staatsgeldUsdJe(p.financialCurrency, fx)?.let { p.revenue * it }
+        if (p == null || p.revenue <= 0 || p.financialCurrency.isBlank()) null else usdPerUnitForPublicFunds(p.financialCurrency, fx)?.let { p.revenue * it }
     }
-    val modell = remember(erg, fx, umsatz) { erg?.let { staatsgeldModell(it, fx, umsatz, symbol, merker) } }
+    val modell = remember(erg, fx, umsatz) { erg?.let { publicFundsListModel(it, fx, umsatz, symbol, merker) } }
     val quellen = remember(erg) {
         val q = erg?.posten?.map { it.quelle }.orEmpty().toSet()
         buildList {
@@ -79,71 +79,71 @@ internal fun StaatsgeldKarte(state: AppState, symbol: String, name: String, lang
             if (Staatsgeld.Quelle.EU in q) add(QuelleLink(StaatsgeldTexte.t("q.eu"), "https://ec.europa.eu/budget/financial-transparency-system/"))
         }
     }
-    if (modell != null && quellen.isNotEmpty()) QuellenMelden(*quellen.toTypedArray())
-    ModellAusgabe(merker, "fa-staatsgeld", modell)
+    if (modell != null && quellen.isNotEmpty()) ReportSources(*quellen.toTypedArray())
+    ModelOutput(merker, "fa-staatsgeld", modell)
 }
 
-internal fun staatsgeldModell(e: StaatsgeldAbruf.Ergebnis, fx: Map<String, Double>, umsatzUsd: Double?, symbol: String, merker: SeitenMerker?): ListenModell? {
-    val euro = staatsgeldUsdJe("EUR", fx)
-    val st = Staatsgeld.auswerten(
-        e.posten, Uhr.heute(), { staatsgeldUsdJe(it, fx) }, e.usaAuftraggeber, e.usaProgramme,
+internal fun publicFundsListModel(e: StaatsgeldAbruf.Ergebnis, fx: Map<String, Double>, umsatzUsd: Double?, symbol: String, merker: SeitenMerker?): ListenModell? {
+    val euro = usdPerUnitForPublicFunds("EUR", fx)
+    val st = Staatsgeld.evaluate(
+        e.posten, Uhr.heute(), { usdPerUnitForPublicFunds(it, fx) }, e.usaAuftraggeber, e.usaProgramme,
         if (euro == null) emptyList() else e.euProgramme.map { it.first to it.second * euro },
     ) ?: return null
-    val anteil = Staatsgeld.anteil(st.zwoelf, umsatzUsd)
+    val anteil = Staatsgeld.shareOf(st.zwoelf, umsatzUsd)
     val teile = buildList {
-        add(KernTeil(if (st.zwoelf > 0) StaatsgeldTexte.t("kern.zwoelf", Fmt.dollarKompakt(st.zwoelf)) else StaatsgeldTexte.t("kern.keine")))
+        add(KernTeil(if (st.zwoelf > 0) StaatsgeldTexte.t("kern.zwoelf", Fmt.compactDollar(st.zwoelf)) else StaatsgeldTexte.t("kern.keine")))
         st.aenderung?.let { a ->
             val rund = Math.round(abs(a))
             add(KernTeil(app.tryfolio.i18n.Runde10aTexte.t("sg.aenderung", Fmt.pct(abs(a), 0)), if (rund == 0L) 0.0 else if (a > 0) 1.0 else -1.0))
         }
     }
-    // Nichts in den letzten zwoelf Monaten, aber frueher: das letzte Jahr mit Betrag steht in der zweiten Zeile
+    // Nothing in the last twelve months, but earlier: the last year with an amount is in the second line
     val letztesJahr = st.jahre.lastOrNull { it.second > 0 }
     val unten = when {
-        st.zwoelf <= 0 && letztesJahr != null -> KernTeil(app.tryfolio.i18n.Runde10aTexte.t("sg.zuletzt", letztesJahr.first.toString(), Fmt.dollarKompakt(letztesJahr.second)))
+        st.zwoelf <= 0 && letztesJahr != null -> KernTeil(app.tryfolio.i18n.Runde10aTexte.t("sg.zuletzt", letztesJahr.first.toString(), Fmt.compactDollar(letztesJahr.second)))
         anteil != null -> KernTeil(if (anteil < 0.1) StaatsgeldTexte.t("kern.anteil.klein") else StaatsgeldTexte.t("kern.anteil", Fmt.pct(anteil, 1)))
-        st.auftraege > 0 && st.zuschuesse > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten", Fmt.dollarKompakt(st.auftraege), Fmt.dollarKompakt(st.zuschuesse)))
-        st.auftraege > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten.auftraege", Fmt.dollarKompakt(st.auftraege)))
-        st.zuschuesse > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten.zuschuesse", Fmt.dollarKompakt(st.zuschuesse)))
+        st.auftraege > 0 && st.zuschuesse > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten", Fmt.compactDollar(st.auftraege), Fmt.compactDollar(st.zuschuesse)))
+        st.auftraege > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten.auftraege", Fmt.compactDollar(st.auftraege)))
+        st.zuschuesse > 0 -> KernTeil(StaatsgeldTexte.t("kern.unten.zuschuesse", Fmt.compactDollar(st.zuschuesse)))
         else -> null
     }
     val zeilen = ArrayList<ZeilenDaten>()
     if (st.jahre.size >= 2) zeilen.add(ZeilenDaten("verlauf") {
         Column {
-            Zwischenkopf(StaatsgeldTexte.t("verlauf"), oben = 4.dp)
-            FirmaBalken(st.jahre.map { it.first.toString() to it.second }) { Fmt.dollarKompakt(it) }
+            IntermediateHeading(StaatsgeldTexte.t("verlauf"), oben = 4.dp)
+            CompanyBars(st.jahre.map { it.first.toString() to it.second }) { Fmt.compactDollar(it) }
         }
     })
-    if (st.auftraege > 0 && st.zuschuesse > 0) zeilen.add(ZeilenDaten("anteil") { AuftragZuschussBalken(st.auftraege, st.zuschuesse) })
-    if (st.auftraege > 0) zeilen.add(ZeilenDaten("auftraege") { FarbZeile(MaterialTheme.colorScheme.primary, StaatsgeldTexte.t("auftraege"), Fmt.dollarKompakt(st.auftraege)) })
-    if (st.zuschuesse > 0) zeilen.add(ZeilenDaten("zuschuesse") { FarbZeile(MaterialTheme.colorScheme.tertiary, StaatsgeldTexte.t("zuschuesse"), Fmt.dollarKompakt(st.zuschuesse)) })
-    if (st.kredite > 0) zeilen.add(ZeilenDaten("kredite") { KeyValueRow(StaatsgeldTexte.t("kredite"), Fmt.dollarKompakt(st.kredite), hint = StaatsgeldTexte.t("kredite.hinweis")) })
+    if (st.auftraege > 0 && st.zuschuesse > 0) zeilen.add(ZeilenDaten("anteil") { ContractGrantBars(st.auftraege, st.zuschuesse) })
+    if (st.auftraege > 0) zeilen.add(ZeilenDaten("auftraege") { ColorLegendRow(MaterialTheme.colorScheme.primary, StaatsgeldTexte.t("auftraege"), Fmt.compactDollar(st.auftraege)) })
+    if (st.zuschuesse > 0) zeilen.add(ZeilenDaten("zuschuesse") { ColorLegendRow(MaterialTheme.colorScheme.tertiary, StaatsgeldTexte.t("zuschuesse"), Fmt.compactDollar(st.zuschuesse)) })
+    if (st.kredite > 0) zeilen.add(ZeilenDaten("kredite") { KeyValueRow(StaatsgeldTexte.t("kredite"), Fmt.compactDollar(st.kredite), hint = StaatsgeldTexte.t("kredite.hinweis")) })
     if (st.zeilen.size >= 2) for (z in st.zeilen) {
         val q = z.quelle.name
         val label = if (z.quelle == Staatsgeld.Quelle.EU) StaatsgeldTexte.t("q.EU", z.jahr.toString()) else StaatsgeldTexte.t("q.$q")
-        zeilen.add(ZeilenDaten("q-$q") { KeyValueRow(label, if (z.summe > 0) Fmt.dollarKompakt(z.summe) else "–", hint = StaatsgeldTexte.t("q.$q.hinweis")) })
+        zeilen.add(ZeilenDaten("q-$q") { KeyValueRow(label, if (z.summe > 0) Fmt.compactDollar(z.summe) else "–", hint = StaatsgeldTexte.t("q.$q.hinweis")) })
     }
-    if (st.auftraggeber.isNotEmpty()) zeilen.add(ZeilenDaten("auftraggeber") { EinklappListe(StaatsgeldTexte.t("auftraggeber"), st.auftraggeber, "fu/sg/$symbol/auftraggeber", merker) })
-    if (st.programme.isNotEmpty()) zeilen.add(ZeilenDaten("programme") { EinklappListe(StaatsgeldTexte.t("programme"), st.programme, "fu/sg/$symbol/programme", merker) })
-    if (e.groesste.isNotEmpty()) zeilen.add(ZeilenDaten("groesste") { GroessteAuftraege(e.groesste, "fu/sg/$symbol/groesste", merker) })
+    if (st.auftraggeber.isNotEmpty()) zeilen.add(ZeilenDaten("auftraggeber") { CollapsibleList(StaatsgeldTexte.t("auftraggeber"), st.auftraggeber, "fu/sg/$symbol/auftraggeber", merker) })
+    if (st.programme.isNotEmpty()) zeilen.add(ZeilenDaten("programme") { CollapsibleList(StaatsgeldTexte.t("programme"), st.programme, "fu/sg/$symbol/programme", merker) })
+    if (e.groesste.isNotEmpty()) zeilen.add(ZeilenDaten("groesste") { LargestContracts(e.groesste, "fu/sg/$symbol/groesste", merker) })
     return ListenModell(
         titel = StaatsgeldTexte.t("titel"), gross = true, kern = KernZeile(teile, unten), zeilen = zeilen,
         immerZu = true, info = StaatsgeldTexte.t("info"),
     )
 }
 
-// Anteile von Auftraegen und Zuschuessen an der Summe als zweifarbiger Balken
+// Shares of contracts and grants in the total as a two-color bar
 @Composable
-private fun AuftragZuschussBalken(auftraege: Double, zuschuesse: Double) {
+private fun ContractGrantBars(auftraege: Double, zuschuesse: Double) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp))) {
         Box(Modifier.weight(auftraege.toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         Box(Modifier.weight(zuschuesse.toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.tertiary))
     }
 }
 
-// Zeile mit Farbpunkt der Balkenfarbe, Bezeichnung links, Wert rechts in einer Zeile
+// Row with a color dot in the bar color, label left, value right on one line
 @Composable
-private fun FarbZeile(farbe: Color, bezeichnung: String, wert: String) {
+private fun ColorLegendRow(farbe: Color, bezeichnung: String, wert: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(farbe))
         Spacer(Modifier.width(10.dp))
@@ -153,27 +153,27 @@ private fun FarbZeile(farbe: Color, bezeichnung: String, wert: String) {
     }
 }
 
-// Eingeklappte Liste: Titel mit dem groessten Eintrag als Zusatz, aufgeklappt Name und Betrag je Zeile
+// Collapsed list: title with the largest entry as an addition, expanded name and amount per row
 @Composable
-private fun EinklappListe(titel: String, liste: List<Pair<String, Double>>, schluessel: String, merker: SeitenMerker?) {
-    val offen = gemerkt(merker, schluessel) { false }
+private fun CollapsibleList(titel: String, liste: List<Pair<String, Double>>, schluessel: String, merker: SeitenMerker?) {
+    val offen = remembered(merker, schluessel) { false }
     Column {
-        AufklappZeile(titel, liste.first().first, offen.value) { offen.value = !offen.value }
-        if (offen.value) liste.forEach { (n, b) -> KeyValueRow(n, Fmt.dollarKompakt(b)) }
+        ExpandRow(titel, liste.first().first, offen.value) { offen.value = !offen.value }
+        if (offen.value) liste.forEach { (n, b) -> KeyValueRow(n, Fmt.compactDollar(b)) }
     }
 }
 
-// Groesste Auftraege der letzten zwoelf Monate (Betrag der ganzen Vergabe) mit Link auf die Vergabe
+// Largest contracts of the last twelve months (amount of the whole award) with a link to the award
 @Composable
-private fun GroessteAuftraege(liste: List<Behoerden.Auftrag>, schluessel: String, merker: SeitenMerker?) {
-    val offen = gemerkt(merker, schluessel) { false }
+private fun LargestContracts(liste: List<Behoerden.Auftrag>, schluessel: String, merker: SeitenMerker?) {
+    val offen = remembered(merker, schluessel) { false }
     val links = appLinks()
     Column {
-        AufklappZeile(StaatsgeldTexte.t("groesste"), Fmt.dollarKompakt(liste.first().betrag), offen.value) { offen.value = !offen.value }
+        ExpandRow(StaatsgeldTexte.t("groesste"), Fmt.compactDollar(liste.first().betrag), offen.value) { offen.value = !offen.value }
         if (offen.value) liste.forEach { x ->
             KeyValueRow(
-                x.behoerde.ifBlank { x.empfaenger }, Fmt.dollarKompakt(x.betrag),
-                onClick = x.intern.takeIf { it.isNotBlank() }?.let { i -> { links.openUri(Behoerden.auftragAdresse(i)) } },
+                x.behoerde.ifBlank { x.empfaenger }, Fmt.compactDollar(x.betrag),
+                onClick = x.intern.takeIf { it.isNotBlank() }?.let { i -> { links.openUri(Behoerden.contractUrl(i)) } },
                 hint = x.beginn.take(10).takeIf { it.isNotBlank() },
             )
         }
